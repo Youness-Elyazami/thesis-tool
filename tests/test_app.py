@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from fakes import FakeOllama
-from thesis_tool.adapter import MAX_SOURCE_WORDS
+from thesis_tool.adapter import EXCERPT_WORDS, MAX_BLOCK_WORDS
 from thesis_tool.app import DEFAULT_DB_PATH, OLLAMA_TIMEOUT_S, create_app
 from thesis_tool.profiler import get_profiler
 
@@ -23,7 +23,10 @@ OPINION = {
     "suitable_for": "Upper-intermediate readers.",
     "suggested_keywords": ["plausible"],
 }
-REWRITE = {"adapted_text": SOURCE.replace("very bad", "truly awful")}
+REWRITE = {
+    "adapted_text": "The meticulous researchers chose to abandon the plausible plan, "
+    "because the weather was truly awful and their dog was sick."
+}
 FORM = {
     "source_text": SOURCE,
     "target_level": "B1",
@@ -74,9 +77,11 @@ def test_default_database_location():
     assert DEFAULT_DB_PATH.parts[-2:] == ("data", "study_records.db")
 
 
-def test_timeout_covers_the_longest_text_on_a_cpu():
-    # About 1.5 tokens per word, at the 3 tokens/s measured on a CPU-only 16 GB PC.
-    assert OLLAMA_TIMEOUT_S >= MAX_SOURCE_WORDS * 1.5 / 3
+def test_timeout_covers_the_largest_single_reply_on_a_cpu():
+    # The limit applies per call: a 2.2 tokens/word reply budget, at the 3 tokens/s
+    # measured on a CPU-only 16 GB PC.
+    assert OLLAMA_TIMEOUT_S == 600.0
+    assert OLLAMA_TIMEOUT_S >= max(MAX_BLOCK_WORDS, EXCERPT_WORDS) * 2.2 / 3
 
 
 def test_index_offers_the_paste_form(client):
@@ -146,7 +151,8 @@ def test_model_dropdown_defaults_to_the_4b_model(client, fake):
     page = client.post("/analyze", data={"text": SOURCE}).text
 
     select = re.search(r'<select id="model".*?</select>', page, re.S).group()
-    assert re.findall(r'value="([^"]+)"', select) == ["qwen3.5:4b", "qwen3.5:2b"]
+    assert re.findall(r'value="([^"]+)"', select) == ["qwen3.5:4b", "qwen3.5:9b"]
+    assert "(high-capacity GPU)" in select
 
 
 # --- step 2 ---
@@ -188,17 +194,17 @@ def test_adapt_logs_every_mandatory_field(client, fake):
 
 
 def test_selected_model_is_used_and_logged(client, fake, db_path):
-    adapt(client, fake, model="qwen3.5:2b")
+    adapt(client, fake, model="qwen3.5:9b")
 
-    assert fake.calls[0]["model"] == "qwen3.5:2b"
+    assert fake.calls[0]["model"] == "qwen3.5:9b"
     (row,) = export(client)
-    assert row["slm_model_name"] == "qwen3.5:2b"
+    assert row["slm_model_name"] == "qwen3.5:9b"
     connection = sqlite3.connect(db_path)
     try:
         stored = connection.execute("SELECT slm_model_name FROM events").fetchall()
     finally:
         connection.close()
-    assert stored == [("qwen3.5:2b",)]
+    assert stored == [("qwen3.5:9b",)]
 
 
 def test_checked_i_plus_1_and_blank_level_are_applied(client, fake):
@@ -251,6 +257,7 @@ def test_untargeted_condition_logs_no_targeting(client, fake):
         {"participant_id": "jane@example.org"},
         {"participant_id": "P" * 65},
         {"model": "llama3"},
+        {"model": "qwen3.5:2b"},
     ],
 )
 def test_invalid_input_is_rejected_and_not_logged(client, fake, overrides):

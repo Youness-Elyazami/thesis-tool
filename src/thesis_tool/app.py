@@ -29,8 +29,8 @@ from thesis_tool.storage import StudyStore
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = PACKAGE_DIR.parents[1] / "data" / "study_records.db"
-# The longest accepted text takes over 10 minutes on a CPU-only machine.
-OLLAMA_TIMEOUT_S = 900
+# Per model call (one block), not per text; generous for CPU-only machines.
+OLLAMA_TIMEOUT_S = 600.0
 # No free text, so names and e-mail addresses are not typed into the study log.
 PARTICIPANT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
