@@ -1,14 +1,20 @@
+import json
+
 import httpx
 import ollama
 import pytest
+from pydantic import ValidationError
 
 from fakes import FakeOllama
 from thesis_tool.adapter import (
     MAX_SOURCE_WORDS,
     Adapter,
     InvalidModelOutput,
+    ModelOpinion,
     OllamaUnavailable,
+    Rewrite,
     parse_keywords,
+    split_blocks,
     within_parity,
     word_count,
 )
@@ -531,3 +537,284 @@ def test_a_rewrite_is_preferred_over_a_copy_even_if_length_is_off(profiler):
 
     assert result.adapted_text == words(30)
     assert result.within_parity is False
+
+
+# --- structured output ---
+
+
+def test_both_calls_enforce_the_pydantic_schema(profiler):
+    analysis = FakeOllama(OPINION)
+    Adapter(profiler, analysis).analyze(SOURCE)
+    _, adaptation = run(profiler, [reply(REWRITE)])
+
+    assert analysis.calls[0]["format"] == ModelOpinion.model_json_schema()
+    assert adaptation.calls[0]["format"] == Rewrite.model_json_schema()
+
+
+CLEAN = json.dumps({"adapted_text": REWRITE})
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        CLEAN + "}",
+        CLEAN + "\n}\n",
+        "{" + CLEAN + "}",
+        f"```json\n{CLEAN}\n```",
+        f"```\n{CLEAN}}}\n```",
+        f"Here it is: {CLEAN} {{done}}",
+        '{"adapted_text": "' + REWRITE.replace(" because", "\nbecause") + '"}',
+    ],
+)
+def test_stray_braces_and_fences_around_the_json_are_ignored(profiler, raw):
+    result, client = run(profiler, [raw])
+
+    assert len(client.calls) == 1
+    assert result.adapted_text.split() == REWRITE.split()
+    assert "}" not in result.adapted_text
+
+
+@pytest.mark.parametrize(
+    "leaked",
+    [
+        REWRITE + "}",
+        REWRITE + " }\n}",
+        REWRITE + '"}',
+        "{" + REWRITE,
+        "{" + REWRITE + "}",
+        f"```json\n{REWRITE}\n```",
+        f"{REWRITE}\n```",
+        CLEAN,
+        f"```json\n{CLEAN}\n```",
+    ],
+)
+def test_markup_never_leaks_into_the_adapted_text(profiler, leaked):
+    result, _ = run(profiler, [reply(leaked)])
+
+    assert result.adapted_text == REWRITE
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The dog likes the set {a, b}",
+        "{x} and {y}",
+        'The dog said "stop" and sat in a 5" box',
+    ],
+)
+def test_braces_and_quotes_that_belong_to_the_text_are_kept(profiler, text):
+    result, _ = run(profiler, [reply(text), reply(text)])
+
+    assert result.adapted_text == text
+
+
+@pytest.mark.parametrize("bad", ["}", "```\n```", "{ }"])
+def test_reply_that_is_only_markup_is_retried(profiler, bad):
+    result, client = run(profiler, [reply(bad), reply(REWRITE)])
+
+    assert len(client.calls) == 2
+    assert result.adapted_text == REWRITE
+
+
+@pytest.mark.parametrize("value", [None, 5, ["a"]])
+def test_nested_wrapper_without_text_is_rejected(value):
+    with pytest.raises(ValidationError):
+        Rewrite(adapted_text=json.dumps({"adapted_text": value}))
+
+
+def test_analysis_fields_are_stripped_of_stray_braces(profiler):
+    opinion = OPINION | {"why_this_level": "Long sentence with advanced words.}"}
+
+    analysis = Adapter(profiler, FakeOllama(opinion)).analyze(SOURCE)
+
+    assert analysis.why_this_level == "Long sentence with advanced words."
+
+
+# --- block chunking ---
+
+
+def text_of(*sizes: int) -> str:
+    """Paragraphs of exactly these word counts."""
+    return "\n\n".join(words(size) for size in sizes)
+
+
+def block_sizes(text: str) -> list[int]:
+    return [word_count(block) for block in split_blocks(text)[0]]
+
+
+def sources(client) -> list[str]:
+    """The source block sent in each call."""
+    return [
+        client.prompt(i).rsplit("<source>\n", 1)[1].split("\n</source>")[0]
+        for i in range(len(client.calls))
+    ]
+
+
+@pytest.mark.parametrize(
+    ("paragraphs", "blocks"),
+    [
+        ((70, 70), [140]),  # not over the threshold
+        ((300,), [300]),  # nothing to split on
+        ((71, 70), [71, 70]),
+        ((30,) * 8, [120, 120]),
+        ((12,) * 20, [120, 120]),  # dialogue turns
+        ((100, 30, 100), [130, 100]),
+        ((120, 180, 110), [120, 180, 110]),  # paragraphs are never cut
+        ((200, 10), [210]),  # a short fragment joins its neighbour
+        ((10, 200, 120), [210, 120]),
+    ],
+)
+def test_paragraphs_are_grouped_into_balanced_blocks(paragraphs, blocks):
+    assert block_sizes(text_of(*paragraphs)) == blocks
+
+
+def test_blocks_and_breaks_rebuild_the_original_text():
+    text = f"{words(100)}\n\n\n{words(20)}\n \n  {words(100)}\n\n{words(110)}"
+
+    blocks, breaks = split_blocks(text)
+
+    rebuilt = blocks[0] + "".join(b + block for b, block in zip(breaks, blocks[1:]))
+    assert rebuilt == text
+    assert len(blocks) == 3
+
+
+# Two blocks of 120 words; "plausible" is only in the second.
+FIRST = f"{words(60, 'cat')}\n\n{words(60, 'bird')}"
+SECOND = f"{words(60, 'plausible')}\n\n{words(60, 'fish')}"
+LONG = f"{FIRST}\n\n\n{SECOND}"
+NEW_FIRST = f"{words(60, 'horse')}\n\n{words(60, 'cow')}"
+NEW_SECOND = f"{words(60, 'plausible', 'sheep')}\n\n{words(60, 'pig')}"
+
+
+def test_each_block_is_rewritten_separately_and_reassembled(profiler):
+    result, client = run(
+        profiler, [reply(NEW_FIRST), reply(NEW_SECOND)], text=LONG
+    )
+
+    assert sources(client) == [FIRST, SECOND]
+    assert result.adapted_text == f"{NEW_FIRST}\n\n\n{NEW_SECOND}"
+    assert result.adapted_word_count == 240
+    assert result.adapted_level == profiler.diagnose(result.adapted_text).overall_level
+    assert result.attempts == 1
+    assert result.within_parity is True
+    assert result.warnings == []
+
+
+def test_paragraph_breaks_are_restored_within_a_block(profiler):
+    result, _ = run(
+        profiler,
+        [reply(NEW_FIRST.replace("\n\n", "\n")), reply(NEW_SECOND)],
+        text=LONG,
+    )
+
+    assert result.adapted_text == f"{NEW_FIRST}\n\n\n{NEW_SECOND}"
+
+
+def test_lost_paragraph_break_is_warned(profiler):
+    merged = NEW_FIRST.replace("\n\n", " ")
+
+    result, _ = run(profiler, [reply(merged), reply(NEW_SECOND)], text=LONG)
+
+    assert any("Paragraph breaks" in w and "1 of 2" in w for w in result.warnings)
+
+
+def test_keyword_is_sent_only_to_the_block_that_contains_it(profiler):
+    result, client = run(
+        profiler, [reply(NEW_FIRST), reply(NEW_SECOND)],
+        text=LONG, keywords=["plausible"],
+    )
+
+    first_instructions = client.prompt(0).rsplit("<source>", 1)[0]
+    assert "plausible" not in first_instructions
+    assert "GLOSS" not in first_instructions
+    assert "GLOSS: plausible" in client.prompt(1)
+    assert len(client.calls) == 2
+    assert result.keywords[0].in_source is True
+    assert result.keywords[0].survived is True
+
+
+def test_repeated_keyword_is_glossed_only_in_its_first_block(profiler):
+    text = f"{words(120, 'plausible')}\n\n{words(120, 'plausible', 'cat')}"
+    replies = [
+        reply(words(120, "plausible", "cow")),
+        reply(words(120, "plausible", "pig")),
+    ]
+
+    result, client = run(profiler, replies, text=text, keywords=["plausible"])
+
+    assert "\nGLOSS: plausible" in client.prompt(0)
+    assert "\nGLOSS: plausible" not in client.prompt(1)
+    assert "NO GLOSS: plausible" in client.prompt(1)
+    assert result.keywords[0].glossed is True
+
+
+def test_only_the_block_outside_parity_is_retried(profiler):
+    result, client = run(
+        profiler,
+        [reply(NEW_FIRST), reply(words(150)), reply(NEW_SECOND)],
+        text=LONG,
+    )
+
+    assert sources(client) == [FIRST, SECOND, SECOND]
+    assert "had 150 words" in client.prompt(2)
+    assert "between 106 and 134 words" in client.prompt(2)
+    assert result.attempts == 2
+    assert result.within_parity is True
+
+
+def test_block_outside_parity_is_flagged_even_if_the_total_is_not(profiler):
+    long_block, short_block = words(140), words(100)  # +20 and -20 of 120 each
+
+    result, client = run(
+        profiler,
+        [reply(long_block), reply(long_block), reply(short_block), reply(short_block)],
+        text=LONG,
+    )
+
+    assert len(client.calls) == 4
+    assert result.word_diff == 0
+    assert result.within_parity is False
+    assert any("12%" in w and "1, 2 of 2" in w for w in result.warnings)
+
+
+def test_keyword_lost_from_one_block_is_retried_and_reported(profiler):
+    text = f"{words(120, 'meticulous')}\n\n{words(120, 'meticulous', 'cat')}"
+    kept = reply(words(120, "meticulous", "cow"))
+    lost = reply(words(120, "pig"))
+
+    result, client = run(
+        profiler, [kept, lost, lost], text=text, keywords=["meticulous"]
+    )
+
+    assert len(client.calls) == 3
+    assert "lost the keywords: meticulous" in client.prompt(2)
+    assert result.missing_keywords == ["meticulous"]
+    assert result.keywords[0].survived is False
+
+
+def test_partly_copied_text_is_flagged(profiler):
+    result, _ = run(
+        profiler, [reply(NEW_FIRST), reply(SECOND), reply(SECOND)], text=LONG
+    )
+
+    assert any("unchanged" in w and "2 of 2" in w for w in result.warnings)
+
+
+def test_long_control_text_is_returned_unchanged(profiler):
+    result, client = run(
+        profiler, [], text=LONG, condition="control", keywords=["plausible"]
+    )
+
+    assert client.calls == []
+    assert result.adapted_text == LONG
+    assert result.within_parity is True
+    assert result.missing_keywords == []
+
+
+def test_prompt_protects_negation_tense_and_polarity(profiler):
+    _, client = run(profiler, [reply(REWRITE)])
+
+    prompt = client.prompt()
+    assert "Preserve negations, tense and emotional polarity" in prompt
+    assert '"didn\'t stop" into "failed to"' in prompt
+    assert '"didn\'t like" into "disliked"' in prompt

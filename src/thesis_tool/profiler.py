@@ -40,6 +40,61 @@ CALIBRATION_SHIFT = 0.5
 SHIFT_START = 1.25
 SHIFT_RAMP = 1.0
 
+# British -> American spelling. Closed stem lists, because open suffix rules would
+# also rewrite "four", "more" or "acre".
+SPELLING_RULES = tuple(
+    (re.compile(pattern), replacement)
+    for pattern, replacement in (
+        (r"anaes", "anes"),
+        (r"paed", "ped"),
+        (r"haem", "hem"),
+        (r"aemi", "emi"),
+        (r"^oestr", "estr"),
+        (r"oedema", "edema"),
+        (r"oesophag", "esophag"),
+        (r"foet", "fet"),
+        (r"rrhoea", "rrhea"),
+        (r"gynaec", "gynec"),
+        (r"faec", "fec"),
+        (r"aetio", "etio"),
+        (r"palaeo", "paleo"),
+        (r"coeliac", "celiac"),
+        (r"caesarean", "cesarean"),
+        (r"manoeuvre(?=s?$)", "maneuver"),
+        (r"manoeuvr", "maneuver"),
+        (
+            r"(arm|ard|behavi|cand|clam|col|enam|endeav|fav|ferv|flav|harb|hon|hum|"
+            r"lab|misdemean|neighb|od|parl|ranc|rig|rum|sav|savi|splend|succ|tum|"
+            r"val|vap|vig)our",
+            r"\1or",
+        ),
+        (r"(calib|cent|fib|lit|lust|meag|met|sab|sepulch|somb|spect|theat)re(s?)$",
+         r"\1er\2"),
+        (r"centr(?=ed$|ing$)", "center"),
+        (
+            r"(cancel|counsel|fuel|label|level|marvel|model|quarrel|signal|travel)"
+            r"l(?=ed|ing|er|or)",
+            r"\1",
+        ),
+        (r"jewellery", "jewelry"),
+        (r"^(enrol|fulfil|instil|distil)(?=(ment)?s?$)", r"\1l"),
+        (r"^(skil|wil)ful", r"\1lful"),
+        (r"^programme(?=s?$)", "program"),
+        (r"^(defen|offen|licen|preten)ce(?=s?$)", r"\1se"),
+        (r"^grey(?=(s|er|est|ish|ing|ed)?$)", "gray"),
+        (r"^tyre(?=s?$)", "tire"),
+        (r"^pyjama", "pajama"),
+        (r"^aluminium$", "aluminum"),
+        (r"^mould", "mold"),
+        (r"^plough", "plow"),
+    )
+)
+ISE_SUFFIX = re.compile(
+    r"(?<=[a-z]{2})(is|ys)(?=(e|ed|es|er|ers|ing|ation|ations|able)$)"
+)
+# Words whose "-ize" lookalike is a different, more frequent word.
+NOT_IZE = {"assise", "baise", "brise", "prise", "prised", "prises", "prising"}
+
 
 class TargetWord(BaseModel):
     lemma: str
@@ -182,6 +237,19 @@ def calibrate_composite(weighted: float) -> float:
     return min(weighted + CALIBRATION_SHIFT * phase, 6.0)
 
 
+def american_spelling(word: str) -> str:
+    """American form of a lowercase British spelling; other words are unchanged."""
+    for pattern, replacement in SPELLING_RULES:
+        word = pattern.sub(replacement, word)
+    if word in NOT_IZE:
+        return word
+    ize = ISE_SUFFIX.sub(lambda match: match[1][0] + "z", word)
+    # "surprise" and "exercise" are American too: take "-ize" only if it is commoner.
+    if ize != word and zipf_frequency(ize, "en") > zipf_frequency(word, "en"):
+        return ize
+    return word
+
+
 def infer_level_from_zipf(zipf: float) -> CEFRLevel:
     """Level for a word cefrpy lacks: the upper level of its frequency band."""
     if zipf >= 5.0:
@@ -229,14 +297,19 @@ class LexicalProfiler:
         self._cefr = CEFRAnalyzer()
 
     def lookup(self, lemma: str, pos: str) -> tuple[CEFRLevel, float, bool]:
-        """Return (level, Zipf frequency, is_inferred) for a lowercase lemma."""
+        """Return (level, Zipf frequency, is_inferred) for a lowercase lemma.
+
+        British spellings are rated by their American form, falling back to the
+        spelling as written. Zipf frequency is always that of the written lemma.
+        """
         zipf = zipf_frequency(lemma, "en")
-        level = self._cefr.get_word_pos_level_CEFR(
-            lemma, CONTENT_POS[pos], avg_level_not_found_pos=True
-        )
-        if level is None:
-            return infer_level_from_zipf(zipf), zipf, True
-        return level, zipf, False
+        for form in dict.fromkeys((american_spelling(lemma), lemma)):
+            level = self._cefr.get_word_pos_level_CEFR(
+                form, CONTENT_POS[pos], avg_level_not_found_pos=True
+            )
+            if level is not None:
+                return level, zipf, False
+        return infer_level_from_zipf(zipf), zipf, True
 
     def parse(self, text: str) -> Doc:
         """Tagged and lemmatised document, from the shared spaCy pipeline."""

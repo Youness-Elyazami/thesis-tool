@@ -3,6 +3,7 @@ from cefrpy import CEFRLevel
 
 from thesis_tool.profiler import (
     GRANULAR_LEVELS,
+    american_spelling,
     get_profiler,
     infer_level_from_zipf,
     resolve_target_level,
@@ -239,3 +240,73 @@ def test_resolved_target_level_is_a_valid_baseline(profiler, detected):
 
 def test_profiler_is_loaded_once():
     assert get_profiler() is get_profiler()
+
+
+# --- British-to-American orthography ---
+
+
+@pytest.mark.parametrize(
+    ("british", "american"),
+    [
+        ("colour", "color"), ("behaviour", "behavior"), ("colourful", "colorful"),
+        ("neighbourhood", "neighborhood"), ("favourite", "favorite"),
+        ("organise", "organize"), ("organised", "organized"),
+        ("organising", "organizing"), ("organisation", "organization"),
+        ("analyse", "analyze"), ("centre", "center"), ("centred", "centered"),
+        ("theatres", "theaters"), ("kilometre", "kilometer"), ("fibre", "fiber"),
+        ("anaesthetic", "anesthetic"), ("paediatric", "pediatric"),
+        ("orthopaedic", "orthopedic"), ("haemorrhage", "hemorrhage"),
+        ("leukaemia", "leukemia"), ("oestrogen", "estrogen"), ("foetus", "fetus"),
+        ("diarrhoea", "diarrhea"), ("manoeuvre", "maneuver"),
+        ("manoeuvring", "maneuvering"), ("travelling", "traveling"),
+        ("programme", "program"), ("defence", "defense"), ("grey", "gray"),
+        ("jewellery", "jewelry"), ("fulfil", "fulfill"),
+    ],
+)
+def test_british_spelling_is_normalized(british, american):
+    assert american_spelling(british) == american
+
+
+@pytest.mark.parametrize(
+    "word",
+    [
+        "four", "hour", "your", "tour", "pour", "flour", "contour", "detour",
+        "glamour", "more", "here", "acre", "genre", "massacre", "mediocre",
+        "rise", "wise", "advise", "promise", "exercise", "surprise", "enterprise",
+        "advertise", "expertise", "otherwise", "prise", "color", "organize",
+        "greyhound", "shoestring",
+    ],
+)
+def test_words_that_only_look_british_are_left_alone(word):
+    assert american_spelling(word) == word
+
+
+@pytest.mark.parametrize(
+    ("british", "american", "pos"),
+    [
+        ("haemorrhage", "hemorrhage", "NOUN"),
+        ("leukaemia", "leukemia", "NOUN"),
+        ("anaemia", "anemia", "NOUN"),
+        ("anaesthesia", "anesthesia", "NOUN"),
+        ("tyre", "tire", "NOUN"),
+    ],
+)
+def test_british_lemma_is_rated_like_the_american_one(profiler, british, american, pos):
+    level, _, is_inferred = profiler.lookup(british, pos)
+
+    assert level == profiler.lookup(american, pos)[0]
+    assert level < CEFRLevel.C2
+    assert is_inferred is False
+
+
+def test_british_and_american_texts_have_the_same_cefr_distribution(profiler):
+    british = profiler.diagnose("Doctors treated leukaemia, anaemia and a haemorrhage.")
+    american = profiler.diagnose("Doctors treated leukemia, anemia and a hemorrhage.")
+
+    assert british.lexical.cefr_distribution == american.lexical.cefr_distribution
+
+
+def test_targets_keep_the_british_lemma_from_the_text(profiler):
+    result = profiler.profile("The patient has anaemia.", "B2")
+
+    assert by_lemma(result)["anaemia"].cefr_level == "C1"
