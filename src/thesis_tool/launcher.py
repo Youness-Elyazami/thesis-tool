@@ -56,10 +56,11 @@ BROWSERS = (
 )  # fmt: skip
 SPLASH = """<!doctype html><meta charset="utf-8">
 <style>
-  :root { color-scheme: light dark; }
+  :root { color-scheme: light; }
   body { font: 16px/1.6 system-ui, sans-serif; display: grid; place-content: center;
-    min-height: 90vh; margin: 0; text-align: center; padding: 0 24px; }
-  progress { width: min(24rem, 80vw); }
+    min-height: 100vh; margin: 0; text-align: center; padding: 0 24px;
+    background: #f6f1e7; color: #2b1d14; }
+  progress { width: min(24rem, 80vw); accent-color: #d96523; }
 </style>
 <h1>STAT</h1>
 <p id="message" role="status">Starting STAT…</p>
@@ -352,7 +353,12 @@ def open_window(session: Session) -> bool:
             lambda *_: threading.Thread(target=window.destroy).start(),
         )
         try:
-            webview.start(load_window, (window, session), gui="qt" if linux else None)
+            webview.start(
+                load_window,
+                (window, session),
+                gui="qt" if linux else None,
+                private_mode=False,  # keeps the chosen theme between sessions
+            )
         finally:
             signal.signal(signal.SIGTERM, previous)
     except Exception as error:  # each missing GUI backend fails in its own way

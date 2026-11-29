@@ -1,131 +1,181 @@
+{% from "_macros.html" import icon %}
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>STAT — Smart Test Adaptation Tool</title>
   <link rel="icon" href="/static/stat-icon.svg" type="image/svg+xml">
-  <style>
-    :root {
-      color-scheme: light dark;
-      --paper: #f4f6fa; --surface: #fff; --ink: #172033; --muted: #556176;
-      --line: #d3dae6; --accent: #1d4a8a; --on-accent: #fff;
-      --marker: #ffe58a; --marker-ink: #2b2300; --warn: #b45309;
-      --display: Charter, "Bitstream Charter", "Sitka Text", Cambria, serif;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --paper: #121826; --surface: #1a2234; --ink: #e6ebf5; --muted: #a3afc4;
-        --line: #333f58; --accent: #8db5f2; --on-accent: #0f1a30;
-        --marker: #f2cf4a; --marker-ink: #231c00; --warn: #f0a23c;
-      }
-    }
-    body { font: 16px/1.55 system-ui, sans-serif; margin: 0; background: var(--paper); color: var(--ink); }
-    main, header .bar { max-width: 68rem; margin: 0 auto; padding: 16px; }
-    header { background: var(--surface); border-bottom: 1px solid var(--line); }
-    header .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding-block: 10px; }
-    .brand { display: flex; gap: 10px; align-items: center; margin-right: auto; color: inherit; text-decoration: none; }
-    .brand img { width: 32px; height: 32px; }
-    .brand b { font: 700 1.5rem/1 var(--display); letter-spacing: .02em; }
-    .brand span, .muted { color: var(--muted); }
-    h2 { font: 700 1.25rem/1.3 var(--display); margin: 4px 0 8px; } h3 { font-size: 1rem; margin: 16px 0 4px; }
-    a { color: var(--accent); }
-    section { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; }
-    textarea, input[type=text], select { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px; background: var(--surface); color: inherit; border: 1px solid var(--line); border-radius: 6px; }
-    label { display: block; margin: 10px 0 4px; font-weight: 600; }
-    label.inline { display: flex; gap: 8px; align-items: center; }
-    button, .button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--surface); color: var(--accent); cursor: pointer; text-decoration: none; display: inline-block; }
-    button.primary { background: var(--accent); color: var(--on-accent); margin-top: 14px; }
-    button:disabled { opacity: .5; cursor: default; }
-    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-    [hidden] { display: none !important; }
-    .chips, .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .actions { margin-bottom: 12px; }
-    .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 16px; }
-    .text { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .level { font: 700 2.75rem/1.1 var(--display); color: var(--accent); }
-    .ruler { display: grid; grid-template-columns: repeat(11, 1fr); gap: 2px; list-style: none; padding: 0; margin: 8px 0 16px; text-align: center; font-size: .8rem; }
-    .ruler li { min-width: 0; color: var(--muted); }
-    .ruler span { display: block; padding: 2px 0; border-bottom: 6px solid var(--line); }
-    .ruler .mark { color: var(--ink); font-weight: 700; }
-    .ruler .mark span { border-color: var(--accent); }
-    .ruler small { display: block; overflow-wrap: anywhere; }
-    .alert { border-color: var(--warn); border-left-width: 6px; }
-    .table { overflow-x: auto; }
-    table { border-collapse: collapse; width: 100%; }
-    th, td { border-bottom: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; }
-    table.compare { table-layout: fixed; overflow-wrap: anywhere; }
-    table.compare th:first-child { width: 28%; }
-    .words { max-height: 7.5rem; overflow-y: auto; display: flex; flex-wrap: wrap; gap: 4px 10px; }
-    table.compare .words { max-height: 12rem; }
-    tr.advanced th { box-shadow: inset 4px 0 var(--marker); }
-    tr.advanced .word, tr.advanced .highlight { background: var(--marker); color: var(--marker-ink); font-weight: 600; border-radius: 3px; padding: 0 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-    dialog.drawer { position: fixed; inset: 0 0 0 auto; margin: 0; padding: 0; width: min(100%, 44rem); height: 100%; max-height: 100%; max-width: 100%; box-sizing: border-box; border: 0; border-left: 1px solid var(--line); background: var(--paper); color: inherit; }
-    dialog.drawer[open] { display: flex; flex-direction: column; animation: slide-in .28s cubic-bezier(.2, .7, .2, 1); }
-    dialog.drawer.closing { animation: slide-out .2s ease-in forwards; }
-    dialog.drawer::backdrop { background: #0b142666; }
-    @keyframes slide-in { from { transform: translateX(100%); } }
-    @keyframes slide-out { to { transform: translateX(100%); } }
-    .drawer-bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--line); }
-    .drawer-bar:last-child { border: 0; border-top: 1px solid var(--line); }
-    .drawer-body { flex: 1; overflow-y: auto; padding: 16px; }
-    .records { list-style: none; margin: 0; padding: 0; }
-    .records button { width: 100%; text-align: left; margin-bottom: 8px; border-color: var(--line); color: inherit; }
-    .records span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    @media (max-width: 36rem) { .brand span { display: none; } .ruler { font-size: .65rem; } }
-    @media (prefers-reduced-motion: reduce) { dialog.drawer[open], dialog.drawer.closing { animation-duration: 1ms; } }
-    .toast { position: fixed; right: 16px; bottom: 16px; z-index: 1; width: min(24rem, calc(100% - 32px)); box-sizing: border-box; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; border-left: 6px solid var(--accent); box-shadow: 0 6px 24px #0b142640; overflow-wrap: anywhere; }
-    .toast strong, .toast span { display: block; }
-    .toast progress { width: 100%; margin: 6px 0; }
-    body.reading .researcher { display: none !important; }
-  </style>
+  <script>
+    // Before the first paint, so a dark session never flashes light.
+    try { document.documentElement.dataset.theme = localStorage.getItem("stat-theme") || "light"; } catch {}
+  </script>
+  <link rel="stylesheet" href="/static/stat.css?v={{ css_version }}">
 </head>
 <body>
+  <svg hidden>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5L19.5 7"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 4v4.5H8M12 8v4.5l3 2"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4M10 6l-6 6 6 6"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17.2v.1"/></symbol>
+  </svg>
   <header class="researcher">
     <div class="bar">
-      <a class="brand" href="/"><img src="/static/stat-icon.svg" alt=""><b>STAT</b><span>Smart Test Adaptation Tool</span></a>
-      <a class="button" href="/">New text</a>
-      {% if is_host %}<button type="button" id="open-history">History</button>{% endif %}
-      {% if can_quit %}<button type="button" id="quit">Quit STAT</button>{% endif %}
-      {% if lan_url %}<div class="muted">Classroom address: {{ lan_url }}</div>{% endif %}
+      <a class="brand" href="/">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="logo-bg" width="64" height="64" rx="16"/><rect class="logo-bar" x="12" y="38" width="10" height="14" rx="3"/><rect class="logo-bar" x="27" y="27" width="10" height="25" rx="3"/><rect class="logo-bar" x="42" y="13" width="10" height="39" rx="3"/></svg>
+        <span><b>STAT</b><small>Smart Test Adaptation Tool</small></span>
+      </a>
+      <button type="button" id="theme" class="theme-toggle quiet" aria-label="Dark theme" aria-pressed="false" title="Switch theme">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <mask id="moon-mask"><rect width="24" height="24" fill="#fff"/><circle class="moon-cut" cx="28" cy="0" r="4.6" fill="#000"/></mask>
+          <circle class="sun-core" cx="12" cy="12" r="5" mask="url(#moon-mask)"/>
+          <path class="sun-rays" d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M19.4 4.6l-1.8 1.8M6.4 17.6l-1.8 1.8"/>
+        </svg>
+      </button>
+      <a class="button" href="/">{{ icon("plus") }}New text</a>
+      {% if is_host %}
+      <button type="button" id="open-history" aria-haspopup="dialog">{{ icon("history") }}History</button>
+      <a class="button quiet" href="/admin/export.csv">{{ icon("download") }}Export CSV</a>
+      {% endif %}
+      {% if can_quit %}<button type="button" id="quit" class="quiet">{{ icon("power") }}Quit STAT</button>{% endif %}
+      {% if lan_url %}<div class="address muted">Classroom address: {{ lan_url }}</div>{% endif %}
     </div>
   </header>
   <main>
     {% block content %}{% endblock %}
   </main>
+  <div id="busy" class="busy researcher" role="status" hidden>
+    <div class="card">
+      <div class="lines" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <strong id="busy-message"></strong>
+      <div class="muted" aria-hidden="true"><span id="busy-seconds">0</span> s elapsed</div>
+    </div>
+  </div>
+  <div class="corner researcher">
+    {% if is_host %}
+    <aside id="download" class="dock researcher" aria-label="Model download" hidden>
+      <span class="dock-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path class="arrow" d="M12 4v10M8 10.5l4 4 4-4"/><path class="tick" d="M6 11l4 4 8-8.5"/><path d="M5 19.5h14"/></svg>
+      </span>
+      <strong id="download-model"></strong>
+      <output id="download-percent"></output>
+      <span id="download-status" role="status"></span>
+      <progress id="download-bar" max="100" aria-label="Download progress"></progress>
+      <button type="button" id="download-cancel">Cancel</button>
+    </aside>
+    {% endif %}
+    <div id="toasts" class="toasts" aria-live="polite"></div>
+  </div>
   {% if is_host %}
-  <aside id="download" class="toast researcher" aria-label="Model download" hidden>
-    <strong id="download-model"></strong>
-    <span id="download-status" role="status"></span>
-    <progress id="download-bar" max="100" aria-label="Download progress"></progress>
-    <button type="button" id="download-cancel">Cancel</button>
-  </aside>
   <dialog id="history" class="drawer researcher" aria-labelledby="history-title">
     <div class="drawer-bar">
       <h2 id="history-title">History</h2>
-      <button type="button" id="close-history">Close</button>
+      <button type="button" id="close-history">{{ icon("close") }}Close</button>
+    </div>
+    <div class="drawer-bar drawer-filter" id="history-filter">
+      <input type="search" id="history-search" placeholder="Search by text, participant or level" aria-label="Search saved sessions">
+      <div class="segments" role="radiogroup" aria-label="Condition group">
+        {% for value in [""] + conditions|list %}
+        <label><input class="visually-hidden" type="radio" name="history_condition" value="{{ value }}"{% if not value %} checked{% endif %}><span>{{ value or "All" }}</span></label>
+        {% endfor %}
+      </div>
     </div>
     <div class="drawer-body" id="history-body" aria-live="polite"></div>
     <div class="drawer-bar"><a href="/admin/export.csv">Export CSV</a></div>
+    <div class="corner" id="drawer-toasts" aria-live="polite"></div>
   </dialog>
   {% endif %}
   <script>
-    // Model calls take a while: show progress and prevent double submission.
-    for (const form of document.forms) {
-      const button = form.querySelector("button[type=submit]");
-      const label = button.textContent;
-      form.addEventListener("submit", () => {
-        setTimeout(() => { button.dataset.busy = "1"; button.disabled = true; button.textContent = "Working…"; });
-      });
-      // Re-enable after returning with the Back button, keeping the entered settings.
-      addEventListener("pageshow", () => { delete button.dataset.busy; button.disabled = false; button.textContent = label; });
-    }
-
+    const byId = (id) => document.getElementById(id);
     const el = (tag, props = {}, ...children) => {
       const node = Object.assign(document.createElement(tag), props);
       node.append(...children);
       return node;
     };
+    const icon = (name) => {
+      const space = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(space, "svg");
+      const use = document.createElementNS(space, "use");
+      svg.setAttribute("class", `icon i-${name}`);
+      svg.setAttribute("aria-hidden", "true");
+      use.setAttribute("href", `#i-${name}`);
+      svg.append(use);
+      return svg;
+    };
+
+    // Plays the exit animation, then calls done, unless the node was revived meanwhile.
+    async function leave(node, done) {
+      node.classList.add("leaving");
+      await Promise.allSettled(node.getAnimations().map((animation) => animation.finished));
+      if (!node.classList.contains("leaving")) return;
+      done();
+      node.classList.remove("leaving");
+    }
+
+    function toast(message, kind = "success") {
+      const close = el("button", { type: "button", className: "quiet", ariaLabel: "Dismiss" }, icon("close"));
+      const note = el("div", { className: `toast ${kind}` },
+        icon(kind === "error" ? "alert" : "check"), el("span", {}, message), close);
+      if (kind === "error") note.setAttribute("role", "alert");
+      const remove = () => leave(note, () => note.remove());
+      close.addEventListener("click", remove);
+      // The modal History panel covers the page, so it shows its own toasts.
+      byId(byId("history")?.open ? "drawer-toasts" : "toasts").append(note);
+      setTimeout(remove, kind === "error" ? 9000 : 4000);
+    }
+
+    const failure = document.querySelector("[data-error]");
+    if (failure) toast(failure.dataset.error, "error");
+
+    const themeButton = byId("theme");
+    const root = document.documentElement;
+    themeButton.ariaPressed = String(root.dataset.theme === "dark");
+    themeButton.addEventListener("click", () => {
+      const theme = root.dataset.theme === "dark" ? "light" : "dark";
+      root.classList.add("theme-transition");
+      root.dataset.theme = theme;
+      themeButton.ariaPressed = String(theme === "dark");
+      try { localStorage.setItem("stat-theme", theme); } catch {}
+      setTimeout(() => root.classList.remove("theme-transition"), 500);
+    });
+
+    // Model calls take a while: show progress and prevent double submission.
+    let busyTimer;
+    for (const form of document.querySelectorAll("form[data-busy]")) {
+      const button = form.querySelector("button[type=submit]");
+      const label = button.querySelector(".label");
+      const text = label.textContent;
+      form.addEventListener("submit", () => {
+        setTimeout(() => {
+          button.dataset.busy = "1";
+          button.disabled = true;
+          label.textContent = "Working…";
+          byId("busy-message").textContent = form.elements.condition_group?.value === "control"
+            ? "Preparing the unchanged text" : form.dataset.busy;
+          byId("busy").hidden = false;
+          const started = Date.now();
+          busyTimer = setInterval(() => {
+            byId("busy-seconds").textContent = Math.round((Date.now() - started) / 1000);
+          }, 1000);
+        });
+      });
+      // Re-enable after returning with the Back button, keeping the entered settings.
+      addEventListener("pageshow", () => {
+        delete button.dataset.busy;
+        button.disabled = false;
+        label.textContent = text;
+        clearInterval(busyTimer);
+        byId("busy").hidden = true;
+        byId("busy-seconds").textContent = "0";
+      });
+    }
 
     // Copy buttons name the element that holds the text. The async clipboard API is
     // avoided: its permission request crashes the Qt window, and plain-HTTP
@@ -133,62 +183,87 @@
     document.addEventListener("click", (event) => {
       const button = event.target.closest("[data-copy]");
       if (!button) return;
-      const area = el("textarea", { value: document.getElementById(button.dataset.copy).textContent });
+      const area = el("textarea", { value: byId(button.dataset.copy).textContent, className: "offscreen" });
       button.after(area); // inside the History dialog, if the button is
       area.select();
       const copied = document.execCommand("copy");
       area.remove();
       button.focus();
-      button.textContent = copied ? "Copied" : "Copy failed";
-      setTimeout(() => { button.textContent = "Copy text"; }, 2000);
+      button.classList.toggle("copied", copied);
+      toast(copied ? "Adapted text copied." : "Copy failed. Select the text and copy it by hand.",
+        copied ? "success" : "error");
+      setTimeout(() => button.classList.remove("copied"), 2000);
     });
 
-    document.getElementById("quit")?.addEventListener("click", async () => {
+    byId("quit")?.addEventListener("click", async () => {
       const response = await fetch("/quit", { method: "POST", headers: { "X-STAT-Quit": "1" } });
       if (response.ok) document.body.replaceChildren(el("main", {}, "STAT has stopped. You can close this tab."));
+      else toast("STAT could not quit. Press Ctrl+C in its terminal.", "error");
     });
 
     // Optional models: shows which are installed and downloads the others.
-    const select = document.getElementById("model"); // on the analysis page
-    const toast = document.getElementById("download"); // on the host computer only
-    if (select || toast) {
-      const byId = (id) => document.getElementById(id);
+    const select = byId("model"); // on the analysis page
+    const dock = byId("download"); // on the host computer only
+    if (select || dock) {
       const adaptButton = select?.form.querySelector("button[type=submit]");
-      const labels = select && [...select.options].map((option) => option.textContent);
-      let state = null, refusal = "", timer, latest = 0;
+      const cards = select ? [...document.querySelectorAll(".model-card input")] : [];
+      let state = null, refusal = "", timer, dismissal, latest = 0;
 
+      // A finished download counts at once, even if the model list is a moment older.
+      const installed = (model) => state.download?.state === "done" && state.download.model === model.name
+        ? true : model.installed;
       const selected = () => state?.models.find((model) => model.name === select.value);
 
+      function renderDock(download) {
+        if (!download) {
+          if (!dock.hidden) leave(dock, () => { dock.hidden = true; });
+          return;
+        }
+        const downloading = download.state === "downloading";
+        dock.classList.remove("leaving");
+        dock.classList.toggle("done", download.state === "done");
+        dock.classList.toggle("failed", download.state === "error");
+        dock.hidden = false;
+        byId("download-model").textContent = download.model;
+        byId("download-percent").textContent = download.percent === null || download.state === "error"
+          ? "" : `${download.percent}%`;
+        byId("download-status").textContent = downloading ? `Downloading: ${download.status}`
+          : download.state === "done" ? "Installed and ready to use." : `Download failed. ${download.status}`;
+        const bar = byId("download-bar");
+        bar.hidden = download.state === "error";
+        if (download.percent === null) bar.removeAttribute("value"); else bar.value = download.percent;
+        byId("download-cancel").textContent = downloading ? "Cancel" : "Dismiss";
+      }
+
+      function renderCard(card) {
+        const model = state.models.find((entry) => entry.name === card.value);
+        const download = state.download;
+        const [kind, text] = download?.state === "downloading" && download.model === model.name
+          ? ["downloading", download.percent === null ? "Downloading" : `Downloading ${download.percent}%`]
+          : installed(model) === null ? ["unknown", "Status unknown"]
+          : installed(model) ? (card.checked ? ["ready", "Ready"] : ["installed", "Installed"])
+          : ["missing", dock ? "Click to download" : "Not installed"];
+        const badge = card.closest(".model-card").querySelector(".badge");
+        badge.dataset.state = kind;
+        badge.textContent = text;
+      }
+
       function render() {
+        for (const card of cards) card.checked = card.value === select.value;
         if (!state) return;
         const download = state.download;
         const downloading = download?.state === "downloading";
-        if (toast) {
-          toast.hidden = !download;
-          if (download) {
-            const percent = download.percent === null ? "" : ` (${download.percent}%)`;
-            byId("download-model").textContent = download.model;
-            byId("download-status").textContent = downloading ? `Downloading: ${download.status}${percent}`
-              : download.state === "done" ? "Installed and ready to use." : `Download failed. ${download.status}`;
-            const bar = byId("download-bar");
-            bar.hidden = !downloading;
-            if (download.percent === null) bar.removeAttribute("value"); else bar.value = download.percent;
-            byId("download-cancel").textContent = downloading ? "Cancel" : "Dismiss";
-          }
-        }
+        if (dock) renderDock(download);
         if (!select) return;
-        state.models.forEach((model, index) => {
-          const suffix = model.installed === null ? "" : model.installed ? " — installed" : " — not installed";
-          select.options[index].textContent = labels[index] + suffix;
-        });
-        const missing = selected().installed === false;
+        cards.forEach(renderCard);
+        const missing = installed(selected()) === false;
         const pending = missing || (downloading && download.model === select.value);
         // The control condition calls no model, so no model can hold it back.
         adaptButton.disabled = "busy" in adaptButton.dataset ||
           (pending && select.form.elements.condition_group.value !== "control");
-        byId("model-download").hidden = !(toast && missing && !downloading);
+        byId("model-download").hidden = !(dock && missing && !downloading);
         const note = !state.ollama_available ? "Ollama is not running, so installed models cannot be checked."
-          : !missing ? "" : refusal || (toast ? "This model is not installed yet."
+          : !missing || downloading ? "" : refusal || (dock ? "This model is not installed yet."
           : "This model is not installed. Download it on the computer running STAT.");
         byId("model-note").textContent = note;
         byId("model-note").hidden = !note;
@@ -209,21 +284,37 @@
         }
         if (request !== latest) return; // a newer request replaces this one
         state = next;
+        const download = state.download;
         // A cancelled download leaves no state: return to the default model.
-        if (select && previous?.state === "downloading" && !state.download && select.value === previous.model) {
+        if (select && previous?.state === "downloading" && !download && select.value === previous.model) {
           select.value = state.default;
         }
         render();
-        if (state.download?.state === "downloading") timer = setTimeout(refresh, 1000);
+        clearTimeout(dismissal);
+        if (download?.state === "downloading") timer = setTimeout(refresh, 1000);
+        if (dock && download?.state === "done") dismissal = setTimeout(cancel, 6000);
+        if (previous?.state !== "downloading") return;
+        if (download?.state === "error") toast(`${download.model} was not downloaded. ${download.status}`, "error");
+        if (download?.state === "done") { // the dock itself celebrates
+          adaptButton?.classList.add("unlocked");
+          setTimeout(() => adaptButton?.classList.remove("unlocked"), 2400);
+        }
       }
 
       const post = (path, data) => fetch(path, {
         method: "POST", headers: { "X-STAT-Request": "1" }, body: new URLSearchParams(data),
       });
 
+      async function cancel() {
+        const response = await post("/api/models/cancel");
+        await refresh();
+        return response.ok;
+      }
+
       async function download() {
         const response = await post("/api/models/pull", { model: select.value });
         refusal = response.ok ? "" : (await response.json()).detail;
+        if (refusal) toast(refusal, "error");
         await refresh();
       }
 
@@ -231,22 +322,41 @@
         refusal = "";
         render();
         await refresh();
-        if (toast && selected()?.installed === false) await download();
+        if (dock && selected()?.installed === false) await download();
       });
+      for (const card of cards) {
+        card.addEventListener("change", () => {
+          select.value = card.value;
+          select.dispatchEvent(new Event("change"));
+        });
+        // A second click on the already chosen, missing model downloads it too.
+        card.addEventListener("click", () => {
+          if (dock && state && select.value === card.value && selected().installed === false &&
+              state.download?.state !== "downloading") download();
+        });
+      }
       select?.form.elements.condition_group.addEventListener("change", render);
       byId("model-download")?.addEventListener("click", download);
       byId("download-cancel")?.addEventListener("click", async () => {
-        await post("/api/models/cancel");
-        await refresh();
+        const stopping = state?.download?.state === "downloading" && state.download.model;
+        try {
+          if (!await cancel()) throw new Error();
+          if (stopping) toast(`Download of ${stopping} cancelled.`);
+        } catch {
+          toast("STAT did not respond, so the download was not cancelled.", "error");
+        }
       });
       // Runs on load and after Back, once the form's own handler has re-enabled it.
       addEventListener("pageshow", () => { render(); refresh(); });
     }
 
-    const drawer = document.getElementById("history");
+    const drawer = byId("history");
     if (drawer) {
-      const body = document.getElementById("history-body");
+      const body = byId("history-body");
+      const filter = byId("history-filter");
+      const search = byId("history-search");
       const when = (stamp) => new Date(stamp).toLocaleString();
+      let records = [];
 
       async function load(path, render) {
         body.replaceChildren("Loading…");
@@ -256,65 +366,82 @@
           render(await response.json());
         } catch {
           body.replaceChildren("History could not be loaded. Close this panel and try again.");
+          toast("History could not be loaded.", "error");
         }
         body.scrollTop = 0;
       }
 
-      const showList = () => load("/api/history", (records) => {
-        if (!records.length) {
-          body.replaceChildren("No texts yet. Each text you adapt is listed here.");
+      function renderList() {
+        const query = search.value.trim().toLowerCase();
+        const condition = filter.querySelector("input[type=radio]:checked").value;
+        const shown = records.filter((r) => (!condition || r.condition_group === condition) &&
+          `${r.excerpt}\n${r.participant_id}\n${r.source_level}\n${r.adapted_level}`.toLowerCase().includes(query));
+        if (!shown.length) {
+          body.replaceChildren(records.length ? "No sessions match. Clear the search or choose All."
+            : "No texts yet. Each text you adapt is listed here.");
           return;
         }
-        body.replaceChildren(el("ul", { className: "records" }, ...records.map((r) => {
+        body.replaceChildren(el("ul", { className: "records" }, ...shown.map((r) => {
           const item = el("button", { type: "button" },
-            el("span", {}, r.excerpt),
-            el("span", { className: "muted" },
-              `${r.source_level} to ${r.adapted_level}, ${r.original_word_count} to ${r.adapted_word_count} words`),
-            el("span", { className: "muted" },
-              `${when(r.session_timestamp_utc)}, ${r.participant_id}, ${r.condition_group}`));
+            el("span", { className: "excerpt" }, r.excerpt),
+            el("span", { className: "meta" },
+              el("span", { className: "badge" }, r.source_level, icon("arrow"), r.adapted_level),
+              el("span", {}, `${r.original_word_count} to ${r.adapted_word_count} words`)),
+            el("span", { className: "meta" },
+              el("span", {}, when(r.session_timestamp_utc)),
+              el("span", {}, `Participant ${r.participant_id}`),
+              el("span", {}, r.condition_group)));
           item.addEventListener("click", () => showRecord(r.id));
           return el("li", {}, item);
         })));
-      });
+      }
 
-      const showRecord = (id) => load(`/api/history/${id}`, (record) => {
-        const back = el("button", { type: "button" }, "All texts");
-        back.addEventListener("click", showList);
-        const copy = el("button", { type: "button", textContent: "Copy text" });
-        copy.dataset.copy = "history-adapted";
-        const cell = (row, text) => el("td", {}, el("div", { className: "words" },
-          el("span", { className: row.advanced_words && text !== "none" ? "highlight" : "" }, text)));
-        body.replaceChildren(
-          el("div", { className: "actions" }, back,
-            el("a", { className: "button", href: `/?record_id=${record.id}` }, "Reopen source text"),
-            copy),
-          el("p", { className: "muted" },
-            `${when(record.session_timestamp_utc)}, ${record.participant_id}, ${record.condition_group}, ${record.slm_model_name}`),
-          el("h3", {}, "What changed"),
-          el("p", {}, record.comparison.change_summary),
-          el("div", { className: "table" }, el("table", { className: "compare" },
-            el("tr", {}, el("th", {}, "Measure"), el("th", {}, "Before"), el("th", {}, "After")),
-            ...record.comparison.rows.map((row) => el("tr", { className: row.advanced_words ? "advanced" : "" },
-              el("th", { scope: "row" }, row.metric), cell(row, row.before), cell(row, row.after))))),
-          el("h3", {}, "Before"),
-          el("div", { className: "text" }, record.source_text),
-          el("h3", {}, "After"),
-          el("div", { className: "text", id: "history-adapted" }, record.adapted_text),
-        );
-      });
-
-      const close = async () => {
-        drawer.classList.add("closing");
-        // A cancelled animation (a second Escape closes at once) still ends here.
-        await Promise.allSettled(drawer.getAnimations().map((animation) => animation.finished));
-        drawer.classList.remove("closing");
-        drawer.close();
+      const showList = () => {
+        filter.hidden = false;
+        load("/api/history", (next) => { records = next; renderList(); });
       };
-      document.getElementById("open-history").addEventListener("click", () => {
+
+      const showRecord = (id) => {
+        filter.hidden = true;
+        load(`/api/history/${id}`, (record) => {
+          const back = el("button", { type: "button" }, icon("back"), "All texts");
+          back.addEventListener("click", showList);
+          const copy = el("button", { type: "button" },
+            el("span", { className: "morph" }, icon("copy"), icon("check")), "Copy text");
+          copy.dataset.copy = "history-adapted";
+          const cell = (row, text) => el("td", {}, el("div", { className: "words" },
+            ...(row.advanced_words && text !== "none"
+              ? text.split(", ").map((word) => el("span", { className: "highlight" }, word))
+              : [el("span", {}, text)])));
+          body.replaceChildren(
+            el("div", { className: "actions" }, back,
+              el("a", { className: "button", href: `/?record_id=${record.id}` }, "Reopen source text"),
+              copy),
+            el("p", { className: "muted" },
+              `${when(record.session_timestamp_utc)}. Participant ${record.participant_id}, ${record.condition_group}, model ${record.slm_model_name}.`),
+            el("section", {},
+              el("h3", {}, "What changed"),
+              el("p", {}, record.comparison.change_summary),
+              el("div", { className: "table" }, el("table", { className: "compare" },
+                el("tr", {}, ...["Measure", "Before", "After"].map((name) => el("th", { scope: "col" }, name))),
+                ...record.comparison.rows.map((row) => el("tr", { className: row.advanced_words ? "advanced" : "" },
+                  el("th", { scope: "row" }, row.metric), cell(row, row.before), cell(row, row.after)))))),
+            el("section", {}, el("h3", {}, "Before"), el("div", { className: "text" }, record.source_text)),
+            el("section", {}, el("h3", {}, "After"),
+              el("div", { className: "text", id: "history-adapted" }, record.adapted_text)),
+          );
+        });
+      };
+
+      const close = () => leave(drawer, () => drawer.close());
+      search.addEventListener("input", renderList);
+      filter.addEventListener("change", renderList);
+      byId("open-history").addEventListener("click", () => {
+        drawer.classList.remove("leaving");
         drawer.showModal();
         showList();
       });
-      document.getElementById("close-history").addEventListener("click", close);
+      byId("close-history").addEventListener("click", close);
       drawer.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
       drawer.addEventListener("click", (event) => { if (event.target === drawer) close(); });
     }

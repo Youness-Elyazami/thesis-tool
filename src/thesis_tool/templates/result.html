@@ -1,30 +1,25 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ruler %}
+{% from "_macros.html" import icon, ruler %}
 {% block content %}
 {% for warning in result.warnings %}
-<section class="alert researcher" role="status">{{ warning }}</section>
+<section class="alert researcher" role="status">{{ icon("alert") }}<div>{{ warning }}</div></section>
 {% endfor %}
 
 <div id="controls" data-event-id="{{ event_id }}">
   <p class="researcher">Starting hides everything except the adapted text. Start before the
     participant looks at the screen.</p>
   <div class="actions">
-    <button type="button" id="start">Start timed reading</button>
-    <button type="button" id="finish" hidden>Finish reading</button>
-    <button type="button" class="researcher" data-copy="adapted-text">Copy text</button>
+    <button type="button" id="start" class="primary">{{ icon("play") }}Start timed reading</button>
+    <button type="button" id="finish" class="primary" hidden>{{ icon("check") }}<span class="label">Finish reading</span></button>
+    <button type="button" class="researcher" data-copy="adapted-text"><span class="morph">{{ icon("copy") }}{{ icon("check") }}</span>Copy adapted text</button>
     <span id="status" role="status"></span>
+    <span class="tags researcher">
+      <span class="badge">Participant {{ participant_id }}</span>
+      <span class="badge">{{ result.condition }}</span>
+      <span class="badge">Target {{ result.target_level }}</span>
+      {% if result.i_plus_1 %}<span class="badge plus">i+1</span>{% endif %}
+    </span>
   </div>
-</div>
-
-<div class="columns">
-  <section class="researcher">
-    <h2>Source ({{ result.source_level }})</h2>
-    <div class="text">{{ result.source_text }}</div>
-  </section>
-  <section id="reading-pane">
-    <h2><span class="researcher">Adapted ({{ result.adapted_level }})</span></h2>
-    <div class="text" id="adapted-text">{{ result.adapted_text }}</div>
-  </section>
 </div>
 
 <section class="researcher">
@@ -37,12 +32,15 @@
   {% endif %}
   <div class="table">
     <table class="compare">
-      <tr><th>Measure</th><th>Before</th><th>After</th></tr>
+      <tr><th scope="col">Measure</th><th scope="col">Before</th><th scope="col">After</th></tr>
       {% for row in result.comparison.rows %}
       <tr{% if row.advanced_words %} class="advanced"{% endif %}>
         <th scope="row">{{ row.metric }}</th>
         {% for value in (row.before, row.after) %}
-        <td><div class="words"><span{% if row.advanced_words and value != "none" %} class="highlight"{% endif %}>{{ value }}</span></div></td>
+        <td{% if loop.last and not row.advanced_words and row.before != row.after %} class="changed"{% endif %}><div class="words">
+          {% if row.advanced_words and value != "none" %}{% for word in value.split(", ") %}<span class="highlight">{{ word }}</span>{% endfor %}
+          {% else %}<span>{{ value }}</span>{% endif %}
+        </div></td>
         {% endfor %}
       </tr>
       {% endfor %}
@@ -50,32 +48,43 @@
   </div>
 </section>
 
+<div class="columns">
+  <section class="researcher">
+    <h2>Source ({{ result.source_level }})</h2>
+    <div class="text">{{ result.source_text }}</div>
+  </section>
+  <section id="reading-pane">
+    <h2 class="researcher">Adapted ({{ result.adapted_level }})</h2>
+    <div class="text" id="adapted-text">{{ result.adapted_text }}</div>
+  </section>
+</div>
+
 <section class="researcher">
   <h2>Verification</h2>
   <div class="table">
     <table>
-      <tr><th>Participant / condition</th><td>{{ participant_id }} / {{ result.condition }}</td></tr>
-      <tr><th>Source level</th><td>{{ result.source_level }}</td></tr>
-      <tr><th>Target level</th><td>{{ result.target_level }}{% if result.i_plus_1 %} (i+1){% endif %}</td></tr>
-      <tr><th>Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>
-      <tr><th>Words</th><td>{{ result.original_word_count }} → {{ result.adapted_word_count }}
-        ({{ "%+d"|format(result.word_diff) }}, {{ "%+.2f"|format(result.word_diff_pct) }}%) —
-        {{ "within ±12%" if result.within_parity else "OUTSIDE ±12%" }}</td></tr>
-      <tr><th>Model</th><td>{{ result.model }}, {{ result.attempts }} attempt(s), {{ result.latency_ms }} ms</td></tr>
+      <tr><th scope="row">Participant / condition</th><td>{{ participant_id }} / {{ result.condition }}</td></tr>
+      <tr><th scope="row">Source level</th><td>{{ result.source_level }}</td></tr>
+      <tr><th scope="row">Target level</th><td>{{ result.target_level }}{% if result.i_plus_1 %} (i+1){% endif %}</td></tr>
+      <tr><th scope="row">Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>
+      <tr><th scope="row">Words</th><td>{{ result.original_word_count }} → {{ result.adapted_word_count }}
+        ({{ "%+d"|format(result.word_diff) }}, {{ "%+.2f"|format(result.word_diff_pct) }}%)
+        <span class="survival{{ ' lost' if not result.within_parity }}">{{ "within ±12%" if result.within_parity else "OUTSIDE ±12%" }}</span></td></tr>
+      <tr><th scope="row">Model</th><td>{{ result.model }}, {{ result.attempts }} attempt(s), {{ result.latency_ms }} ms</td></tr>
     </table>
   </div>
   {% if result.keywords %}
-  <h2>Protected keywords</h2>
+  <h3>Protected keywords</h3>
   <div class="table">
     <table>
-      <tr><th>Keyword</th><th>CEFR</th><th>Gloss requested</th><th>Gloss detected</th><th>Survived</th></tr>
+      <tr><th scope="col">Keyword</th><th scope="col">CEFR</th><th scope="col">Gloss requested</th><th scope="col">Gloss detected</th><th scope="col">Survived</th></tr>
       {% for k in result.keywords %}
       <tr>
         <td>{{ k.keyword }}</td>
         <td>{{ k.cefr_level or "unrated" }}</td>
         <td>{{ "yes" if k.glossed else "no" }}</td>
         <td>{{ result.comparison.glosses.get(k.lemma, "none") }}</td>
-        <td>{% if not k.in_source %}not in source{% elif k.survived %}yes{% else %}NO{% endif %}</td>
+        <td>{% if not k.in_source %}<span class="survival absent">not in source</span>{% elif k.survived %}<span class="survival">{{ icon("check") }}yes</span>{% else %}<span class="survival lost">{{ icon("close") }}NO</span>{% endif %}</td>
       </tr>
       {% endfor %}
     </table>
@@ -116,10 +125,12 @@
       document.body.classList.remove("reading");
       finish.hidden = true;
       status.textContent = `Reading saved: ${duration} ms, ${clicks} click(s).`;
+      toast("Reading saved.");
     } catch {
       finish.disabled = false;
-      finish.textContent = "Retry saving";
+      finish.querySelector(".label").textContent = "Retry saving";
       status.textContent = "Could not save the reading data.";
+      toast("Could not save the reading data.", "error");
     }
   });
 </script>

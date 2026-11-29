@@ -1,18 +1,25 @@
 {% extends "base.html" %}
-{% from "_macros.html" import ruler %}
+{% from "_macros.html" import icon, ruler %}
 {% block content %}
 {% for warning in analysis.warnings %}
-<section class="alert" role="status">{{ warning }}</section>
+<section class="alert" role="status">{{ icon("alert") }}<div>{{ warning }}</div></section>
 {% endfor %}
 {% set d = analysis.diagnosis %}
+<div class="workspace">
 <section>
   <h2>Diagnosis</h2>
-  <div class="level" data-level="{{ d.overall_level }}">{{ d.overall_level }}</div>
-  {{ ruler({d.overall_level: "this text"}) }}
-  <p>{{ analysis.word_count }} words · {{ d.syntactic.sentence_count }} sentences ·
-    {{ d.syntactic.mean_sentence_length }} words per sentence ·
-    {{ d.syntactic.clauses_per_sentence }} subordinate clauses per sentence ·
-    composite score {{ d.composite_score }} / 6</p>
+  <div class="verdict">
+    <div class="level" data-level="{{ d.overall_level }}">{{ d.overall_level }}</div>
+    {{ ruler({d.overall_level: "this text"}) }}
+  </div>
+  <dl class="stats">
+    <div><dt>Composite score (of 6)</dt><dd>{{ d.composite_score }}</dd>
+      <span class="meter" style="--share: {{ (d.composite_score or 0) / 6 * 100 }}%" aria-hidden="true"></span></div>
+    <div><dt>Words per sentence</dt><dd>{{ d.syntactic.mean_sentence_length }}</dd></div>
+    <div><dt>Subordinate clauses per sentence</dt><dd>{{ d.syntactic.clauses_per_sentence }}</dd></div>
+    <div><dt>Words</dt><dd>{{ analysis.word_count }}</dd></div>
+    <div><dt>Sentences</dt><dd>{{ d.syntactic.sentence_count }}</dd></div>
+  </dl>
   <h3>Why this level</h3>
   <p>{{ d.reasoning }}</p>
   {% if analysis.model_available %}
@@ -21,13 +28,14 @@
   <p><strong>Suitable for (model estimate):</strong> {{ analysis.suitable_for }}</p>
   {% endif %}
   <h3>CEFR breakdown</h3>
+  <p class="muted">Click a word to protect it in the adaptation. Click it again to release it.</p>
   <div class="table">
     <table>
-      <tr><th>CEFR band</th><th>Content words (%)</th><th>Words from this text</th></tr>
+      <tr><th scope="col">CEFR band</th><th scope="col">Content words (%)</th><th scope="col">Words from this text</th></tr>
       {% for band, pct in d.lexical.cefr_distribution_pct.items() %}
       <tr{% if band in ("B2", "C1", "C2") %} class="advanced"{% endif %}>
         <th scope="row">{{ band }}</th>
-        <td>{{ pct }}</td>
+        <td class="share">{{ pct }}<span class="meter" style="--share: {{ pct }}%" aria-hidden="true"></span></td>
         <td><div class="words">{% for word in d.lexical.cefr_examples[band] %}<span class="word">{{ word }}</span>{% else %}<span class="muted">none</span>{% endfor %}</div></td>
       </tr>
       {% endfor %}
@@ -35,17 +43,17 @@
   </div>
 </section>
 
-<section>
-  <h2>Step 2 — Configure the adaptation</h2>
+<section class="setup">
+  <h2>Step 2. Set up the adaptation</h2>
   {% if analysis.suggested_keywords %}
   <p>Suggested keywords (click to protect):</p>
   <div class="chips">
     {% for keyword in analysis.suggested_keywords %}
-    <button type="button" data-keyword="{{ keyword }}">+ {{ keyword }}</button>
+    <button type="button" class="chip" data-keyword="{{ keyword }}" aria-pressed="false">{{ icon("plus") }}{{ icon("check") }}{{ keyword }}</button>
     {% endfor %}
   </div>
   {% endif %}
-  <form method="post" action="/adapt">
+  <form method="post" action="/adapt" data-busy="Ollama is adapting your text, block by block">
     <textarea name="source_text" hidden>{{ analysis.source_text }}</textarea>
 
     <label for="protected_keywords">Protected keywords (comma-separated)</label>
@@ -57,8 +65,8 @@
       {% for level in levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
     </select>
 
-    <label class="inline"><input type="checkbox" name="i_plus_1" value="true">
-      i+1: aim one half-step above the target level</label>
+    <label class="switch"><input type="checkbox" name="i_plus_1" value="true">
+      <span><span class="badge plus">i+1</span> Aim one half-step above the target level</span></label>
 
     <label for="participant_id">Participant ID (a code, not a name)</label>
     <input type="text" id="participant_id" name="participant_id" required
@@ -70,16 +78,27 @@
       {% for condition in conditions %}<option value="{{ condition }}">{{ condition }}</option>{% endfor %}
     </select>
 
-    <label for="model">Model (control condition uses none)</label>
-    <select id="model" name="model">
-      {% for model in models %}<option value="{{ model }}">{{ model }}{{ " (default)" if loop.first else " (high-capacity GPU)" }}</option>{% endfor %}
-    </select>
-    <div class="actions">
+    <fieldset>
+      <legend>Model (control condition uses none)</legend>
+      <select id="model" name="model" class="visually-hidden" tabindex="-1" aria-hidden="true">
+        {% for model in models %}<option value="{{ model }}">{{ model }}{{ " (default)" if loop.first else " (high-capacity GPU)" }}</option>{% endfor %}
+      </select>
+      {% for model in models %}
+      <label class="model-card">
+        <input type="radio" name="model_card" form="none" value="{{ model }}"{% if loop.first %} checked{% endif %}>
+        <span class="name">{{ model }}<small>{{ "Default model" if loop.first else "Higher capacity, needs a GPU" }}</small></span>
+        <span class="badge">Checking</span>
+      </label>
+      {% endfor %}
+    </fieldset>
+    <div class="model-foot">
       <span id="model-note" class="muted" role="status" hidden></span>
-      <button type="button" id="model-download" hidden>Download model</button>
+      <button type="button" id="model-download" hidden>{{ icon("download") }}Download model</button>
     </div>
 
-    <button type="submit" class="primary">Adapt text</button>
+    <div class="setup-foot">
+      <button type="submit" class="primary"><span class="label">Adapt text</span>{{ icon("arrow") }}</button>
+    </div>
   </form>
 </section>
 
@@ -87,17 +106,37 @@
   <h2>Source text</h2>
   <div class="text">{{ analysis.source_text }}</div>
 </section>
+</div>
 
 <script>
   const box = document.getElementById("protected_keywords");
-  for (const chip of document.querySelectorAll("[data-keyword]")) {
-    chip.addEventListener("click", () => {
-      const current = box.value.split(",").map((k) => k.trim()).filter(Boolean);
-      const keyword = chip.dataset.keyword;
-      if (!current.some((k) => k.toLowerCase() === keyword.toLowerCase())) current.push(keyword);
-      box.value = current.join(", ");
-      chip.disabled = true;
+  const toggles = [...document.querySelectorAll("[data-keyword], .word")];
+  const keywordOf = (node) => node.dataset.keyword ?? node.textContent;
+  const protectedWords = () => box.value.split(/[,;]/).map((k) => k.trim()).filter(Boolean);
+  const showProtected = () => {
+    const chosen = new Set(protectedWords().map((k) => k.toLowerCase()));
+    for (const node of toggles) node.setAttribute("aria-pressed", chosen.has(keywordOf(node).toLowerCase()));
+  };
+  for (const node of toggles) {
+    if (node.tagName !== "BUTTON") {
+      node.tabIndex = 0;
+      node.setAttribute("role", "button");
+      node.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        node.click();
+      });
+    }
+    node.addEventListener("click", () => {
+      const current = protectedWords();
+      const keyword = keywordOf(node);
+      const kept = current.filter((k) => k.toLowerCase() !== keyword.toLowerCase());
+      if (kept.length === current.length) kept.push(keyword);
+      box.value = kept.join(", ");
+      showProtected();
     });
   }
+  box.addEventListener("input", showProtected);
+  addEventListener("pageshow", showProtected);
 </script>
 {% endblock %}

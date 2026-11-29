@@ -462,8 +462,8 @@ def gui(monkeypatch):
         shown.created = (title, options)
         return shown.window
 
-    def start(function, args, gui):
-        shown.backend = gui
+    def start(function, args, gui, **options):
+        shown.backend, shown.start_options = gui, options
         function(*args)
 
     monkeypatch.setattr(webview, "create_window", create_window)
@@ -487,7 +487,7 @@ def test_termination_closes_the_window_instead_of_raising_in_its_loop(
 ):
     before = signal.getsignal(signal.SIGTERM)
 
-    def terminated_while_open(function, args, gui):
+    def terminated_while_open(function, args, gui, **options):
         signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
 
     monkeypatch.setattr(webview, "start", terminated_while_open)
@@ -511,6 +511,7 @@ def test_native_window_shows_progress_then_stat(
     assert title == "STAT — Smart Test Adaptation Tool"
     assert 'id="bar"' in options["html"]
     assert gui.backend == backend
+    assert gui.start_options == {"private_mode": False}  # keeps the chosen theme
     assert webview.settings["ALLOW_DOWNLOADS"] is True
     assert gui.window.scripts == [f"show({json.dumps('Downloading \"model\" (5%)')}, 5)"]
     assert gui.window.urls == ["http://127.0.0.1:1"]
@@ -547,7 +548,7 @@ def test_sandbox_is_disabled_before_qt_is_tried(monkeypatch, on_platform, capsys
 
 
 def test_missing_webview_backend_is_reported(monkeypatch, gui, capsys):
-    def start(function, args, gui):
+    def start(function, args, gui, **options):
         raise webview.WebViewException("You must have either QT or GTK")
 
     monkeypatch.setattr(webview, "start", start)

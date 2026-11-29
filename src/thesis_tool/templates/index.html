@@ -1,18 +1,42 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, ruler %}
 {% block content %}
-{% if error %}
-<section class="alert" role="alert">
-  <strong>{{ error }}</strong>
-  <p>Use the browser's Back button to return with your settings, or start again below.</p>
-</section>
-{% endif %}
-<section>
-  <h2>Step 1 — Paste a text</h2>
-  <form method="post" action="/analyze">
-    <label for="text">Source text (English, up to 1500 words; adapted conditions
-      need a blank line at least every 400 words)</label>
-    <textarea id="text" name="text" rows="14" required>{{ text }}</textarea>
-    <button type="submit" class="primary">Analyse text</button>
-  </form>
-</section>
+<div class="paste">
+  {% if error %}
+  <section class="alert" role="alert" data-error="{{ error }}">
+    {{ icon("alert") }}
+    <div>
+      <strong>{{ error }}</strong>
+      <p>Use the browser's Back button to return with your settings, or start again below.</p>
+    </div>
+  </section>
+  {% endif %}
+  <h1>Step 1. Paste a text</h1>
+  <p class="muted">STAT places it on the CEFR scale, then adapts it for your reader.</p>
+  {{ ruler({}) }}
+  <section>
+    <form method="post" action="/analyze" data-busy="Measuring the text">
+      <label for="text">Source text (English, up to 1500 words; adapted conditions
+        need a blank line at least every 400 words)</label>
+      <textarea id="text" name="text" rows="11" required placeholder="Paste or type the English text here">{{ text }}</textarea>
+      <div class="form-foot">
+        <output id="word-count" for="text" class="muted"></output>
+        <button type="submit" class="primary"><span class="label">Analyse text</span>{{ icon("arrow") }}</button>
+      </div>
+    </form>
+  </section>
+</div>
+
+<script>
+  const source = document.getElementById("text");
+  const counter = document.getElementById("word-count");
+  const WORD_CHUNK = /\S*[\p{L}\p{N}]\S*/gu; // the server's word rule
+  const countWords = () => {
+    const words = source.value.match(WORD_CHUNK)?.length ?? 0;
+    counter.textContent = `${words} of 1500 words`;
+    counter.classList.toggle("over", words > 1500);
+  };
+  source.addEventListener("input", countWords);
+  addEventListener("pageshow", countWords);
+</script>
 {% endblock %}

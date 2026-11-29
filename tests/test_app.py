@@ -713,3 +713,57 @@ def test_generation_uses_the_same_ollama_server_as_the_model_manager(db_path):
         client = app.state.adapter._client
         assert isinstance(client, ollama.Client)
         assert str(client._client.base_url) == "http://127.0.0.1:11434"
+
+
+# --- themes, notifications and offline assets ---
+
+
+def test_pages_offer_both_themes_and_remember_the_choice(client):
+    page = client.get("/").text
+
+    assert '<html lang="en" data-theme="light">' in page
+    assert 'id="theme"' in page and 'localStorage.getItem("stat-theme")' in page
+    css = client.get("/static/stat.css").text
+    for colour in ("#f6f1e7", "#d96523", "#07101d", "#2394d6", "#5ce1a6"):
+        assert colour in css
+    assert ':root[data-theme="dark"]' in css and "prefers-reduced-motion" in css
+
+
+def test_interface_loads_nothing_from_the_internet(client, fake):
+    fake.replies.append(OPINION)
+    pages = [
+        client.get("/").text,
+        client.post("/analyze", data={"text": SOURCE}).text,
+        adapt(client, fake).text,
+        client.get("/static/stat.css").text,
+    ]
+
+    for page in pages:
+        assert not re.search(r"""(?:src|href)=["']https?:|url\(["']?https?:|@import""", page)
+
+
+def test_models_show_status_badges_without_a_second_form_field(client, fake):
+    fake.replies.append(OPINION)
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    cards = re.findall(r'<input type="radio" name="model_card" form="none" value="([^"]+)"', page)
+    assert cards == ["qwen3.5:4b", "qwen3.5:9b"]
+    assert "Click to download" in page and 'id="toasts"' in page
+
+
+def test_result_puts_the_comparison_above_the_reading_panes(client, fake):
+    page = adapt(client, fake, i_plus_1="on").text
+
+    assert page.index("What changed") < page.index('id="reading-pane"')
+    assert "Copy adapted text</button>" in page
+    assert '<span class="badge plus">i+1</span>' in page
+
+
+def test_history_panel_can_be_filtered(client):
+    page = client.get("/").text
+
+    assert 'id="history-search"' in page
+    assert re.findall(r'name="history_condition" value="([^"]*)"', page) == [
+        "", "control", "untargeted_adaptation", "i_plus_1_targeted",
+    ]

@@ -60,7 +60,12 @@ def _toolbar(request: Request) -> dict:
 templates = Jinja2Templates(
     directory=PACKAGE_DIR / "templates", context_processors=[_toolbar]
 )
-templates.env.globals["levels"] = GRANULAR_LEVELS
+templates.env.globals |= {
+    "levels": GRANULAR_LEVELS,
+    "conditions": CONDITIONS,
+    # A new stylesheet gets a new address, so the persistent web view reloads it.
+    "css_version": (PACKAGE_DIR / "static" / "stat.css").stat().st_mtime_ns,
+}
 HOST_ONLY = [Depends(_require_host)]
 
 
@@ -166,11 +171,7 @@ def create_app(
         return templates.TemplateResponse(
             request,
             "analysis.html",
-            {
-                "analysis": analysis,
-                "conditions": CONDITIONS,
-                "models": MODELS,
-            },
+            {"analysis": analysis, "models": MODELS},
         )
 
     @app.post("/adapt", response_class=HTMLResponse)

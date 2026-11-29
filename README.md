@@ -38,8 +38,9 @@ condition.
 
 ## Optional models
 
-Step 2 lists each model as installed or not installed. Selecting `qwen3.5:9b` (needs a
-GPU) downloads it in the background; **Cancel** in the notice aborts the download.
+Step 2 shows each model as ready, installed or click to download. Selecting
+`qwen3.5:9b` (needs a GPU) downloads it in the background; **Cancel** in the download
+card aborts it.
 **Adapt text** stays disabled for an adapted condition until the selected model is
 installed. Downloads can be started and cancelled only on the computer running STAT.
 
@@ -67,7 +68,12 @@ install it to get the native window.
 ## Study records
 
 Adaptations and reading times are appended to `data/study_records.db`; export them
-with **Export CSV** in the History panel.
+with **Export CSV** in the top bar or the History panel.
+
+## Appearance
+
+The sun/moon button switches between the light and dark theme; the choice is
+remembered on that computer. Use one theme for all participants in a study.
 
 ## Development
 
