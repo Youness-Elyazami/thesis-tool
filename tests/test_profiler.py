@@ -1,0 +1,202 @@
+import pytest
+from cefrpy import CEFRLevel
+
+from thesis_tool.profiler import get_profiler, infer_level_from_zipf
+
+# One content word per level: dog A1, decide A2, abandon B1,
+# crucial B2, plausible C1, meticulous C2.
+LADDER = "The dog can decide to abandon a crucial, plausible and meticulous plan."
+
+
+@pytest.fixture(scope="module")
+def profiler():
+    return get_profiler()
+
+
+def by_lemma(result):
+    return {word.lemma: word for word in result.target_words}
+
+
+@pytest.mark.parametrize(
+    ("lemma", "pos", "level"),
+    [
+        ("dog", "NOUN", CEFRLevel.A1),
+        ("decide", "VERB", CEFRLevel.A2),
+        ("abandon", "VERB", CEFRLevel.B1),
+        ("crucial", "ADJ", CEFRLevel.B2),
+        ("plausible", "ADJ", CEFRLevel.C1),
+        ("meticulous", "ADJ", CEFRLevel.C2),
+    ],
+)
+def test_lookup_returns_dictionary_level_for_every_cefr_level(profiler, lemma, pos, level):
+    found, zipf, is_inferred = profiler.lookup(lemma, pos)
+
+    assert found == level
+    assert zipf > 0
+    assert is_inferred is False
+
+
+@pytest.mark.parametrize(
+    ("baseline", "target", "level"),
+    [
+        ("A1", "decide", "A2"),
+        ("A2", "abandon", "B1"),
+        ("B1", "crucial", "B2"),
+        ("B2", "plausible", "C1"),
+        ("C1", "meticulous", "C2"),
+    ],
+)
+def test_targets_are_exactly_one_level_above_baseline(profiler, baseline, target, level):
+    result = profiler.profile(LADDER, baseline)
+
+    assert by_lemma(result)[target].cefr_level == level
+    assert {word.cefr_level for word in result.target_words} == {level}
+
+
+@pytest.mark.parametrize(
+    ("baseline", "covered"),
+    [("A1", 1), ("A2", 2), ("B1", 3), ("B2", 4), ("C1", 5)],
+)
+def test_coverage_counts_content_tokens_at_or_below_baseline(profiler, baseline, covered):
+    # "plan" is A1, so it adds one covered token at every baseline.
+    result = profiler.profile(LADDER, baseline)
+
+    assert result.content_tokens == 7
+    assert result.baseline_coverage_pct == pytest.approx((covered + 1) / 7 * 100, abs=0.01)
+
+
+def test_total_tokens_excludes_punctuation_and_whitespace(profiler):
+    result = profiler.profile("The   dog can decide,\n\n to abandon it!", "A1")
+
+    assert result.total_tokens == 7
+    assert result.content_tokens == 3
+
+
+@pytest.mark.parametrize(
+    ("zipf", "level"),
+    [
+        (7.0, CEFRLevel.A2),
+        (5.0, CEFRLevel.A2),
+        (4.99, CEFRLevel.B2),
+        (4.0, CEFRLevel.B2),
+        (3.99, CEFRLevel.C2),
+        (0.0, CEFRLevel.C2),
+    ],
+)
+def test_zipf_fallback_band_boundaries(zipf, level):
+    assert infer_level_from_zipf(zipf) == level
+
+
+def test_oov_mid_frequency_word_is_inferred_b2(profiler):
+    result = profiler.profile("I heard the podcast yesterday.", "B1")
+
+    podcast = by_lemma(result)["podcast"]
+    assert podcast.cefr_level == "B2"
+    assert podcast.is_inferred is True
+    assert 4.0 <= podcast.zipf_score < 5.0
+
+
+def test_oov_high_frequency_word_is_inferred_a2(profiler):
+    result = profiler.profile("I saw the website yesterday.", "A1")
+
+    website = by_lemma(result)["website"]
+    assert website.cefr_level == "A2"
+    assert website.is_inferred is True
+    assert website.zipf_score >= 5.0
+
+
+def test_oov_below_four_is_inferred_c2(profiler):
+    level, zipf, is_inferred = profiler.lookup("chatbot", "NOUN")
+
+    assert (level, is_inferred) == (CEFRLevel.C2, True)
+    assert zipf < 4.0
+
+
+def test_non_word_is_inferred_c2_and_ranked_last(profiler):
+    result = profiler.profile("It was a meticulous and blorptastic idea.", "C1")
+
+    assert [word.lemma for word in result.target_words] == ["meticulous", "blorptastic"]
+    assert result.target_words[-1].zipf_score == 0.0
+    assert result.target_words[-1].is_inferred is True
+
+
+def test_dictionary_word_is_not_flagged_inferred(profiler):
+    result = profiler.profile(LADDER, "B1")
+
+    assert by_lemma(result)["crucial"].is_inferred is False
+
+
+def test_targets_are_ranked_by_zipf_descending(profiler):
+    result = profiler.profile(
+        "A meticulous, candid and daunting review of an ephemeral trend.", "C1"
+    )
+
+    scores = [word.zipf_score for word in result.target_words]
+    assert len(scores) >= 3
+    assert scores == sorted(scores, reverse=True)
+
+
+def test_repeated_lemma_is_one_target_with_all_surface_forms(profiler):
+    result = profiler.profile(
+        "Environments matter. The environment changes. Protect the environment.", "B1"
+    )
+
+    environment = [w for w in result.target_words if w.lemma == "environment"]
+    assert len(environment) == 1
+    assert environment[0].surface_forms == ["environments", "environment"]
+    assert environment[0].pos == "NOUN"
+    assert result.i_plus_1_density_pct == pytest.approx(
+        3 / result.content_tokens * 100, abs=0.01
+    )
+
+
+def test_level_depends_on_part_of_speech(profiler):
+    # "water" is B2 as a verb and A1 as a noun.
+    result = profiler.profile("They water the plants. The water is cold.", "B1")
+
+    water = by_lemma(result)["water"]
+    assert water.pos == "VERB"
+    assert water.surface_forms == ["water"]
+    assert result.i_plus_1_density_pct == pytest.approx(
+        1 / result.content_tokens * 100, abs=0.01
+    )
+
+
+@pytest.mark.parametrize("text", ["", "   \n\t  "])
+def test_empty_text_gives_zeroed_result(profiler, text):
+    result = profiler.profile(text, "B1")
+
+    assert result.model_dump() == {
+        "total_tokens": 0,
+        "content_tokens": 0,
+        "baseline_coverage_pct": 0.0,
+        "i_plus_1_density_pct": 0.0,
+        "target_words": [],
+    }
+
+
+def test_all_proper_nouns_have_no_content_tokens(profiler):
+    result = profiler.profile("London, Paris and Tokyo.", "A1")
+
+    assert result.total_tokens == 4
+    assert result.content_tokens == 0
+    assert result.baseline_coverage_pct == 0.0
+    assert result.i_plus_1_density_pct == 0.0
+    assert result.target_words == []
+
+
+def test_stopwords_punctuation_and_numbers_are_not_content(profiler):
+    # "3rd" is tagged ADJ by spaCy but contains a digit.
+    result = profiler.profile("She was on the 3rd, with 20 of them!", "A1")
+
+    assert result.content_tokens == 0
+
+
+@pytest.mark.parametrize("baseline", ["C2", "D1", "", "b1"])
+def test_invalid_baseline_is_rejected(profiler, baseline):
+    with pytest.raises(ValueError, match="baseline"):
+        profiler.profile("A dog.", baseline)
+
+
+def test_profiler_is_loaded_once():
+    assert get_profiler() is get_profiler()
