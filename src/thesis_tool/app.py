@@ -15,6 +15,8 @@ from fastapi.templating import Jinja2Templates
 
 from thesis_tool.adapter import (
     CONDITIONS,
+    MODEL,
+    MODELS,
     AdaptationResult,
     Adapter,
     AdapterError,
@@ -108,7 +110,12 @@ def create_app(
         return templates.TemplateResponse(
             request,
             "analysis.html",
-            {"analysis": analysis, "levels": GRANULAR_LEVELS, "conditions": CONDITIONS},
+            {
+                "analysis": analysis,
+                "levels": GRANULAR_LEVELS,
+                "conditions": CONDITIONS,
+                "models": MODELS,
+            },
         )
 
     @app.post("/adapt", response_class=HTMLResponse)
@@ -120,6 +127,7 @@ def create_app(
         protected_keywords: Annotated[str, Form()] = "",
         participant_id: Annotated[str, Form()] = "",
         condition_group: Annotated[str, Form()] = "",
+        model: Annotated[str, Form()] = MODEL,
     ):
         participant_id = participant_id.strip()
         try:
@@ -134,6 +142,7 @@ def create_app(
                 i_plus_1,
                 parse_keywords(protected_keywords),
                 condition_group,
+                model,
             )
         except ValueError as error:
             return error_page(request, str(error), 422, source_text)

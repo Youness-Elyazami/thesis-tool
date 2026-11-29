@@ -7,6 +7,7 @@ from pydantic import ValidationError
 
 from fakes import FakeOllama
 from thesis_tool.adapter import (
+    MAX_BLOCK_WORDS,
     MAX_SOURCE_WORDS,
     Adapter,
     InvalidModelOutput,
@@ -115,8 +116,10 @@ def test_model_calls_are_reproducible_and_structured(profiler):
 
     call = client.calls[0]
     assert call["model"] == "qwen3.5:4b"
-    assert call["options"]["temperature"] == 0.2
-    assert call["options"]["seed"] == 42
+    assert call["options"] == {
+        "temperature": 0.2, "seed": 42, "num_ctx": 2048, "num_predict": 256,
+    }
+    assert call["keep_alive"] == "15m"
     assert call["think"] is False
     assert "suggested_keywords" in call["format"]["properties"]
     assert profiler.diagnose(SOURCE).overall_level in client.prompt()
@@ -462,6 +465,17 @@ def test_control_condition_returns_source_without_calling_the_model(profiler):
     assert any("control" in w for w in result.warnings)
 
 
+@pytest.mark.parametrize(("level", "i_plus_1"), [("B1", True), ("C2", False)])
+def test_control_condition_records_no_level_change(profiler, level, i_plus_1):
+    result, _ = run(
+        profiler, [], condition="control", level=level, i_plus_1=i_plus_1
+    )
+
+    assert result.i_plus_1 is False
+    assert result.target_level == result.source_level
+    assert result.selected_level == level  # the researcher's input stays on record
+
+
 def test_untargeted_condition_strips_all_lexical_targeting(profiler):
     result, client = run(
         profiler, [reply(words(20))], level="B1", i_plus_1=True,
@@ -537,6 +551,77 @@ def test_a_rewrite_is_preferred_over_a_copy_even_if_length_is_off(profiler):
 
     assert result.adapted_text == words(30)
     assert result.within_parity is False
+
+
+# --- inference budget and model choice ---
+
+
+def test_reply_budget_scales_with_the_rewritten_block(profiler):
+    _, client = run(profiler, [reply(words(200, "cat"))], text=words(200))
+
+    assert client.calls[0]["options"]["num_predict"] == 440
+    assert client.calls[0]["keep_alive"] == "15m"
+
+
+def test_analysis_budget_follows_the_excerpt_not_the_whole_text(profiler):
+    client = FakeOllama(OPINION)
+
+    Adapter(profiler, client).analyze(words(1000))
+
+    assert client.calls[0]["options"]["num_predict"] == 1320
+
+
+def test_paragraph_too_long_for_the_context_window_is_rejected(profiler):
+    client = FakeOllama()
+
+    with pytest.raises(ValueError, match=str(MAX_BLOCK_WORDS)):
+        Adapter(profiler, client).adapt(
+            words(MAX_BLOCK_WORDS + 1), "B1", False, [], "untargeted_adaptation"
+        )
+
+    assert client.calls == []
+
+
+@pytest.mark.parametrize(
+    ("text", "condition"),
+    [
+        (words(MAX_BLOCK_WORDS), "untargeted_adaptation"),
+        (words(MAX_BLOCK_WORDS + 1), "control"),  # no model call, no limit
+    ],
+)
+def test_block_limit_applies_only_to_oversized_model_input(profiler, text, condition):
+    replies = [] if condition == "control" else [reply(f"{text} --")] * 2
+
+    result, _ = run(profiler, replies, text=text, condition=condition)
+
+    assert result.source_text == text
+
+
+def test_selected_model_is_called_and_recorded(profiler):
+    client = FakeOllama(reply(REWRITE))
+
+    result = Adapter(profiler, client).adapt(
+        SOURCE, "B1", False, [], "i_plus_1_targeted", "qwen3.5:2b"
+    )
+
+    assert client.calls[0]["model"] == "qwen3.5:2b"
+    assert result.model == "qwen3.5:2b"
+
+
+def test_failure_names_the_selected_model(profiler):
+    client = FakeOllama(ollama.ResponseError("model not found", 404))
+
+    with pytest.raises(OllamaUnavailable, match="qwen3.5:2b"):
+        Adapter(profiler, client).adapt(
+            SOURCE, "B1", False, [], "i_plus_1_targeted", "qwen3.5:2b"
+        )
+
+
+def test_unlisted_model_is_rejected(profiler):
+    with pytest.raises(ValueError, match="model"):
+        Adapter(profiler, FakeOllama()).adapt(
+            SOURCE, "B1", False, [], "control", "llama3"
+        )
 
 
 # --- structured output ---

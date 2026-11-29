@@ -156,13 +156,29 @@ def _is_content(token: Token) -> bool:
     )
 
 
-def _syntactic_metrics(docs: list[Doc]) -> SyntacticMetrics:
-    sentences = [
-        words
-        for doc in docs
-        for sent in doc.sents
-        if (words := [token for token in sent if _is_word(token)])
-    ]
+def _add_form(
+    words: dict[str, TargetWord],
+    lemma: str,
+    token: Token,
+    rating: tuple[CEFRLevel, float, bool],
+) -> None:
+    """Record a surface form; the first occurrence of a lemma fixes its entry."""
+    if (word := words.get(lemma)) is None:
+        level, zipf, is_inferred = rating
+        word = words[lemma] = TargetWord(
+            lemma=lemma,
+            surface_forms=[],
+            pos=token.pos_,
+            cefr_level=level.name,
+            zipf_score=zipf,
+            is_inferred=is_inferred,
+        )
+    if token.lower_ not in word.surface_forms:
+        word.surface_forms.append(token.lower_)
+
+
+def _syntactic_metrics(sentences: list[list[Token]]) -> SyntacticMetrics:
+    """Metrics over sentences given as their non-empty lists of word tokens."""
     lengths = [len(words) for words in sentences]
     depths = [
         max(1 + sum(1 for _ in token.ancestors) for token in words)
@@ -335,26 +351,13 @@ class LexicalProfiler:
             content += 1
 
             lemma = token.lemma_.lower()
-            level, zipf, is_inferred = self.lookup(lemma, token.pos_)
+            rating = self.lookup(lemma, token.pos_)
+            level = rating[0]
             if level <= baseline_level:
                 covered += 1
-            if level.value != target_value:
-                continue
-            at_target += 1
-
-            word = targets.setdefault(
-                lemma,
-                TargetWord(
-                    lemma=lemma,
-                    surface_forms=[],
-                    pos=token.pos_,
-                    cefr_level=level.name,
-                    zipf_score=zipf,
-                    is_inferred=is_inferred,
-                ),
-            )
-            if token.lower_ not in word.surface_forms:
-                word.surface_forms.append(token.lower_)
+            if level.value == target_value:
+                at_target += 1
+                _add_form(targets, lemma, token, rating)
 
         return ProfileResult(
             total_tokens=total,
@@ -368,11 +371,16 @@ class LexicalProfiler:
 
     def diagnose(self, text: str) -> TextDiagnosis:
         # Parse paragraphs separately so unpunctuated headings stay own sentences.
-        docs = list(self._nlp.pipe(PARAGRAPH_BREAK.split(text)))
-        tokens = [token for doc in docs for token in doc if _is_word(token)]
+        sentences = [
+            words
+            for doc in self._nlp.pipe(PARAGRAPH_BREAK.split(text))
+            for sent in doc.sents
+            if (words := [token for token in sent if _is_word(token)])
+        ]
+        tokens = [token for words in sentences for token in words]
         content = [token for token in tokens if _is_content(token)]
         lexical = self._lexical_metrics(content)
-        syntactic = _syntactic_metrics(docs)
+        syntactic = _syntactic_metrics(sentences)
         lexical_score = syntactic_score = composite = level = None
         if tokens:
             lexical_score = _lexical_score(lexical)
@@ -395,30 +403,19 @@ class LexicalProfiler:
         )
 
     def _lexical_metrics(self, content: list[Token]) -> LexicalMetrics:
-        seen: dict[tuple[str, str], tuple[CEFRLevel, float]] = {}
+        # One lookup per (lemma, POS), however often the pair occurs.
+        seen: dict[tuple[str, str], tuple[CEFRLevel, float, bool]] = {}
         jargon: dict[str, TargetWord] = {}
         for token in content:
             lemma = token.lemma_.lower()
-            level, zipf, is_inferred = self.lookup(lemma, token.pos_)
-            seen[lemma, token.pos_] = level, zipf
-            if zipf >= JARGON_ZIPF:
-                continue
-            word = jargon.setdefault(
-                lemma,
-                TargetWord(
-                    lemma=lemma,
-                    surface_forms=[],
-                    pos=token.pos_,
-                    cefr_level=level.name,
-                    zipf_score=zipf,
-                    is_inferred=is_inferred,
-                ),
-            )
-            if token.lower_ not in word.surface_forms:
-                word.surface_forms.append(token.lower_)
+            key = lemma, token.pos_
+            if (rating := seen.get(key)) is None:
+                rating = seen[key] = self.lookup(*key)
+            if rating[1] < JARGON_ZIPF:
+                _add_form(jargon, lemma, token, rating)
 
         distribution = {level.name: 0 for level in CEFRLevel}
-        for level, _ in seen.values():
+        for level, _, _ in seen.values():
             distribution[level.name] += 1
         return LexicalMetrics(
             content_lemmas=len(seen),
@@ -427,7 +424,7 @@ class LexicalProfiler:
                 name: _percentage(count, len(seen))
                 for name, count in distribution.items()
             },
-            mean_zipf=_mean([zipf for _, zipf in seen.values()]),
+            mean_zipf=_mean([zipf for _, zipf, _ in seen.values()]),
             jargon_candidates=sorted(
                 jargon.values(), key=lambda w: (w.zipf_score, w.lemma)
             ),

@@ -19,11 +19,16 @@ from thesis_tool.profiler import (
     resolve_target_level,
 )
 
-MODEL = "qwen3.5:4b"
+MODELS = ("qwen3.5:4b", "qwen3.5:2b")  # default first; the second is a fast draft
+MODEL = MODELS[0]
 # One context size for both calls, so Ollama does not reload the model between them.
-OPTIONS = {"temperature": 0.2, "seed": 42, "num_ctx": 8192}
+OPTIONS = {"temperature": 0.2, "seed": 42, "num_ctx": 2048}
+KEEP_ALIVE = "15m"
 CONDITIONS = ("control", "untargeted_adaptation", "i_plus_1_targeted")
-MAX_SOURCE_WORDS = 1500  # source and rewrite must both fit in num_ctx
+MAX_SOURCE_WORDS = 1500
+# A longer block (paragraphs are never cut) and its rewrite would overflow num_ctx,
+# which Ollama truncates silently.
+MAX_BLOCK_WORDS = 400
 PARITY_PCT = 12
 MAX_ATTEMPTS = 2
 MAX_SUGGESTIONS = 8
@@ -198,10 +203,6 @@ def _clean_source(text: str) -> str:
     return text
 
 
-def _is_copy(source: str, adapted: str) -> bool:
-    return adapted.split() == source.split()
-
-
 def _split_paragraphs(text: str) -> tuple[list[str], list[str]]:
     """Paragraphs and the breaks between them, exactly as written."""
     parts = re.split(f"({PARAGRAPH_BREAK.pattern})", text)
@@ -283,7 +284,7 @@ def _parse_reply[Reply: BaseModel](content: str, schema: type[Reply]) -> Reply:
             return schema.model_validate(candidate)
         except (json.JSONDecodeError, ValidationError) as error:
             failure = error
-    raise InvalidModelOutput(f"{MODEL} did not return the requested JSON.") from failure
+    raise InvalidModelOutput("The model did not return the requested JSON.") from failure
 
 
 class Adapter:
@@ -293,16 +294,20 @@ class Adapter:
 
     # --- model access ---
 
-    def _ask[Reply: BaseModel](self, prompt: str, schema: type[Reply]) -> Reply:
+    def _ask[Reply: BaseModel](
+        self, prompt: str, schema: type[Reply], words: int, model: str
+    ) -> Reply:
+        """One structured reply; `words` is the length of the source text sent."""
         try:
             response = self._client.chat(
-                model=MODEL,
+                model=model,
                 messages=[
                     {"role": "system", "content": SYSTEM_PROMPT},
                     {"role": "user", "content": prompt},
                 ],
                 format=schema.model_json_schema(),
-                options=dict(OPTIONS),
+                options=OPTIONS | {"num_predict": max(256, int(words * 2.2))},
+                keep_alive=KEEP_ALIVE,
                 think=False,
             )
         except (
@@ -312,7 +317,7 @@ class Adapter:
             httpx.HTTPError,
         ) as error:
             raise OllamaUnavailable(
-                f"Ollama could not run {MODEL}: {error}"
+                f"Ollama could not run {model}: {error}"
             ) from error
         return _parse_reply(response["message"]["content"] or "", schema)
 
@@ -375,8 +380,14 @@ class Adapter:
         text = _clean_source(text)
         diagnosis = self._profiler.diagnose(text)
         warnings = []
+        count = word_count(text)
         try:
-            opinion = self._ask(self._analysis_prompt(text, diagnosis), ModelOpinion)
+            opinion = self._ask(
+                self._analysis_prompt(text, diagnosis),
+                ModelOpinion,
+                min(count, EXCERPT_WORDS),
+                MODEL,
+            )
         except AdapterError as error:
             opinion = None
             warnings.append(
@@ -392,17 +403,15 @@ class Adapter:
             )
             if len(keyword.split()) <= 4 and self._occurrences(keyword, tokens)
         ]
-        suggested += [word.surface_forms[0] for word in diagnosis.lexical.jargon_candidates]
+        suggested += [w.surface_forms[0] for w in diagnosis.lexical.jargon_candidates]
         return Analysis(
             source_text=text,
             diagnosis=diagnosis,
-            word_count=word_count(text),
+            word_count=count,
             model_available=opinion is not None,
-            discipline=opinion.discipline if opinion else None,
-            why_this_level=opinion.why_this_level if opinion else None,
-            suitable_for=opinion.suitable_for if opinion else None,
             suggested_keywords=parse_keywords("\n".join(suggested))[:MAX_SUGGESTIONS],
             warnings=warnings,
+            **(opinion.model_dump(exclude={"suggested_keywords"}) if opinion else {}),
         )
 
     def _analysis_prompt(self, text: str, diagnosis: TextDiagnosis) -> str:
@@ -438,9 +447,12 @@ class Adapter:
         i_plus_1: bool,
         keywords: list[str],
         condition: str,
+        model: str = MODEL,
     ) -> AdaptationResult:
         if condition not in CONDITIONS:
             raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
+        if model not in MODELS:
+            raise ValueError(f"model must be one of {MODELS}, got {model!r}")
         text = _clean_source(text)
         is_control = condition == "control"
         warnings = []
@@ -458,10 +470,18 @@ class Adapter:
             keywords, i_plus_1 = [], False
         source_level = self._profiler.diagnose(text).overall_level
         target = resolve_target_level(source_level, selected_level, i_plus_1)
+        if is_control:  # the selection is validated above but never applied
+            i_plus_1, target = False, source_level
 
         blocks, breaks = split_blocks(text)
+        if not is_control and max(map(word_count, blocks)) > MAX_BLOCK_WORDS:
+            raise ValueError(
+                f"A passage exceeds {MAX_BLOCK_WORDS} words without a paragraph "
+                "break. Add blank lines between paragraphs."
+            )
         block_tokens = [self._tokens(block) for block in blocks]
         reports = []
+        # routed[i]: reports for the keywords that occur in block i.
         routed: list[list[KeywordReport]] = [[] for _ in blocks]
         for keyword in keywords:
             matches = [self._occurrences(keyword, tokens) for tokens in block_tokens]
@@ -502,28 +522,21 @@ class Adapter:
 
         original = word_count(text)
         if is_control:
-            outputs, attempts, latency_ms, model = blocks, 0, 0, "none"
+            rewrites = [(block, 0, []) for block in blocks]
+            latency_ms, model = 0, "none"
         else:
             started = time.perf_counter()
             rewrites = [
-                self._rewrite(block, target, block_reports)
+                self._rewrite(block, target, block_reports, model)
                 for block, block_reports in zip(blocks, routed)
             ]
             latency_ms = round((time.perf_counter() - started) * 1000)
-            outputs = [
-                _restore_breaks(block, rewrite)
-                for block, (rewrite, _) in zip(blocks, rewrites)
-            ]
-            attempts = max(used for _, used in rewrites)
-            model = MODEL
+        outputs = [output for output, _, _ in rewrites]
+        attempts = max(used for _, used, _ in rewrites)
         adapted = _join(outputs, breaks)
 
         # A keyword must survive in every block that contained it.
-        lost = {
-            keyword
-            for output, block_reports in zip(outputs, routed)
-            for keyword in self._missing(output, block_reports)
-        }
+        lost = {keyword for _, _, gone in rewrites for keyword in gone}
         missing = [r.keyword for r in reports if r.keyword in lost]
         for report in reports:
             if report.in_source:
@@ -538,7 +551,7 @@ class Adapter:
         copied = [
             number
             for number, (block, output) in pairs
-            if not is_control and _is_copy(block, output)
+            if not is_control and output.split() == block.split()
         ]
         reflowed = [
             number
@@ -594,15 +607,13 @@ class Adapter:
     def _missing(self, adapted: str, reports: list[KeywordReport]) -> list[str]:
         tokens = self._tokens(adapted)
         return [
-            r.keyword
-            for r in reports
-            if r.in_source and not self._occurrences(r.keyword, tokens)
+            r.keyword for r in reports if not self._occurrences(r.keyword, tokens)
         ]
 
     def _rewrite(
-        self, text: str, target: str, reports: list[KeywordReport]
-    ) -> tuple[str, int]:
-        """Best rewrite of one block and the number of calls.
+        self, text: str, target: str, reports: list[KeywordReport], model: str
+    ) -> tuple[str, int, list[str]]:
+        """Best rewrite of one block, the number of calls and the keywords it lost.
 
         Retries once if the reply is unusable, copies the source, misses the length
         or loses a protected keyword.
@@ -612,19 +623,22 @@ class Adapter:
         high = original * (100 + PARITY_PCT) // 100
         prompt = self._rewrite_prompt(text, original, low, high, target, reports)
         feedback = ""
-        candidates: list[tuple[bool, int, int, str]] = []  # (copy, missing, gap, text)
+        # Ranked by (copy, number missing, length gap); then text and missing.
+        candidates: list[tuple[bool, int, int, str, list[str]]] = []
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
-                adapted = self._ask(prompt + feedback, Rewrite).adapted_text
+                reply = self._ask(prompt + feedback, Rewrite, original, model)
             except InvalidModelOutput:
                 if attempt == MAX_ATTEMPTS and not candidates:
                     raise
                 feedback = "\nYour previous reply was not valid JSON. Return adapted_text."
                 continue
+            adapted = _restore_breaks(text, reply.adapted_text)
             count = word_count(adapted)
             missing = self._missing(adapted, reports)
-            copied = _is_copy(text, adapted)
-            candidates.append((copied, len(missing), abs(count - original), adapted))
+            copied = adapted.split() == text.split()
+            gap = abs(count - original)
+            candidates.append((copied, len(missing), gap, adapted, missing))
             problems = []
             if copied:
                 problems.append("copied the source unchanged")
@@ -633,12 +647,13 @@ class Adapter:
             if missing:
                 problems.append(f"lost the keywords: {', '.join(missing)}")
             if not problems:
-                return adapted, attempt
+                return adapted, attempt, missing
             feedback = (
                 f"\nYour previous rewrite {' and '.join(problems)}. Rewrite the source "
                 f"again at the target level using between {low} and {high} words."
             )
-        return min(candidates, key=lambda c: c[:3])[3], MAX_ATTEMPTS
+        *_, adapted, missing = min(candidates, key=lambda c: c[:3])
+        return adapted, MAX_ATTEMPTS, missing
 
     def _rewrite_prompt(
         self,
@@ -651,9 +666,8 @@ class Adapter:
     ) -> str:
         base = target.removesuffix("+")
         half = f", slightly above {base}" if target.endswith("+") else ""
-        present = [r for r in reports if r.in_source]
-        gloss = ", ".join(r.keyword for r in present if r.glossed)
-        plain = ", ".join(r.keyword for r in present if not r.glossed)
+        gloss = ", ".join(r.keyword for r in reports if r.glossed)
+        plain = ", ".join(r.keyword for r in reports if not r.glossed)
         lines = [
             "Rewrite the source text.",
             f"Target CEFR level: {target}{half} ({LEVEL_GUIDES[base]}).",
@@ -665,7 +679,7 @@ class Adapter:
             "Paraphrase: restructure the sentences in your own words; never copy "
             "sentences from the source verbatim.",
         ]
-        if present:
+        if reports:
             lines.append(
                 "Every keyword listed below must appear in the rewrite; inflection "
                 "is allowed, replacement is not."

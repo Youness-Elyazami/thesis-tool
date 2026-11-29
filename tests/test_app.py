@@ -104,7 +104,7 @@ def test_analyze_shows_diagnosis_and_configuration_form(client, fake):
     assert 'data-keyword="plausible"' in page
     assert 'action="/adapt"' in page
     for name in ("source_text", "target_level", "i_plus_1", "protected_keywords",
-                 "participant_id", "condition_group"):
+                 "participant_id", "condition_group", "model"):
         assert f'name="{name}"' in page
     for option in ("A1", "A1+", "B2+", "C2", "control", "untargeted_adaptation",
                    "i_plus_1_targeted"):
@@ -138,6 +138,15 @@ def test_analyze_escapes_markup_from_text_and_model(client, fake):
 
     assert "<script>alert(1)" not in response.text
     assert "<img src=x" not in response.text
+
+
+def test_model_dropdown_defaults_to_the_4b_model(client, fake):
+    fake.replies.append(OPINION)
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    select = re.search(r'<select id="model".*?</select>', page, re.S).group()
+    assert re.findall(r'value="([^"]+)"', select) == ["qwen3.5:4b", "qwen3.5:2b"]
 
 
 # --- step 2 ---
@@ -176,6 +185,20 @@ def test_adapt_logs_every_mandatory_field(client, fake):
     assert row["within_parity"] == "1"
     assert row["original_word_count"] == "20"
     assert row["reading_duration_ms"] == ""
+
+
+def test_selected_model_is_used_and_logged(client, fake, db_path):
+    adapt(client, fake, model="qwen3.5:2b")
+
+    assert fake.calls[0]["model"] == "qwen3.5:2b"
+    (row,) = export(client)
+    assert row["slm_model_name"] == "qwen3.5:2b"
+    connection = sqlite3.connect(db_path)
+    try:
+        stored = connection.execute("SELECT slm_model_name FROM events").fetchall()
+    finally:
+        connection.close()
+    assert stored == [("qwen3.5:2b",)]
 
 
 def test_checked_i_plus_1_and_blank_level_are_applied(client, fake):
@@ -227,6 +250,7 @@ def test_untargeted_condition_logs_no_targeting(client, fake):
         {"participant_id": "=HYPERLINK(1)"},
         {"participant_id": "jane@example.org"},
         {"participant_id": "P" * 65},
+        {"model": "llama3"},
     ],
 )
 def test_invalid_input_is_rejected_and_not_logged(client, fake, overrides):
