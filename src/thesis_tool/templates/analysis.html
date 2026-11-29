@@ -74,6 +74,10 @@
     <select id="model" name="model">
       {% for model in models %}<option value="{{ model }}">{{ model }}{{ " (default)" if loop.first else " (high-capacity GPU)" }}</option>{% endfor %}
     </select>
+    <div class="actions">
+      <span id="model-note" class="muted" role="status" hidden></span>
+      <button type="button" id="model-download" hidden>Download model</button>
+    </div>
 
     <button type="submit" class="primary">Adapt text</button>
   </form>

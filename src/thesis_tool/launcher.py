@@ -1,6 +1,10 @@
-"""Desktop launcher: start Ollama if needed, serve STAT and open it in a window."""
+"""Desktop launcher: provision what STAT needs, serve it and open it in a window."""
 
 import argparse
+import importlib
+import json
+import os
+import shutil
 import signal
 import socket
 import subprocess
@@ -8,40 +12,122 @@ import sys
 import threading
 import time
 import webbrowser
+from contextlib import suppress
+from pathlib import Path
 
 import httpx
+import spacy
 import uvicorn
 
+from thesis_tool.adapter import MODEL
 from thesis_tool.app import DEFAULT_DB_PATH, app
+from thesis_tool.ollama_models import (
+    OLLAMA_HOST,
+    ModelPull,
+    Progress,
+    PullError,
+    installed_models,
+)
 
 TITLE = "STAT — Smart Test Adaptation Tool"
 HOST = "127.0.0.1"
 PORT = 8765
-OLLAMA_PORT = 11434
 STARTUP_TIMEOUT_S = 120  # loading the language models is slow on a first run
+OLLAMA_START_TIMEOUT_S = 30
+SPACY_MODEL = "en_core_web_sm"
+# The same wheel as in pyproject.toml, for environments that `uv sync` did not make.
+SPACY_MODEL_URL = (
+    "https://github.com/explosion/spacy-models/releases/download/"
+    f"{SPACY_MODEL}-3.8.0/{SPACY_MODEL}-3.8.0-py3-none-any.whl"
+)
+WINGET_INSTALL = (
+    "winget", "install", "--id", "Ollama.Ollama", "-e", "--silent",
+    "--accept-package-agreements", "--accept-source-agreements",
+)  # fmt: skip
+SCRIPT_INSTALL = ("sh", "-c", "curl -fsSL https://ollama.com/install.sh | sh")
+# Qt ends the whole process when it cannot start, so it is tried in a child first.
+QT_PROBE = (
+    "from qtpy import QtWebEngineWidgets; from qtpy.QtWidgets import QApplication; "
+    "QApplication(['STAT'])"
+)
+BROWSERS = (
+    "chromium", "chromium-browser", "brave", "brave-browser",
+    "microsoft-edge", "microsoft-edge-stable", "msedge",
+)  # fmt: skip
+SPLASH = """<!doctype html><meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.6 system-ui, sans-serif; display: grid; place-content: center;
+    min-height: 90vh; margin: 0; text-align: center; padding: 0 24px; }
+  progress { width: min(24rem, 80vw); }
+</style>
+<h1>STAT</h1>
+<p id="message" role="status">Starting STAT…</p>
+<progress id="bar" max="100"></progress>
+<script>
+  function show(message, percent) {
+    document.getElementById("message").textContent = message;
+    const bar = document.getElementById("bar");
+    if (percent === null) bar.removeAttribute("value"); else bar.value = percent;
+  }
+</script>"""
 
 
-def start_ollama() -> subprocess.Popen | None:
-    """A detached `ollama serve` if nothing answers on its port, else None."""
-    with socket.socket() as probe:
-        probe.settimeout(1)
-        if probe.connect_ex((HOST, OLLAMA_PORT)) == 0:
-            return None
+class SetupError(Exception):
+    """A dependency could not be installed or started."""
+
+
+# --- provisioning ---
+
+
+def run_installer(command: tuple[str, ...]) -> int:
+    """Run an installer in the current terminal, if any; Windows opens no new one."""
+    options = {}
     if sys.platform == "win32":
-        detach = {"creationflags": subprocess.CREATE_NO_WINDOW}
-    else:
-        detach = {"start_new_session": True}
-    try:
-        return subprocess.Popen(
-            ["ollama", "serve"],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            **detach,
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
+    return subprocess.run(command, **options).returncode
+
+
+def ensure_spacy_model(progress: Progress) -> None:
+    if spacy.util.is_package(SPACY_MODEL):
+        return
+    progress("Installing the English language model…", None)
+    code = run_installer((sys.executable, "-m", "pip", "install", SPACY_MODEL_URL))
+    importlib.invalidate_caches()
+    if code or not spacy.util.is_package(SPACY_MODEL):
+        raise SetupError(
+            f"The spaCy model {SPACY_MODEL} could not be installed (exit code {code}). "
+            "Run `uv sync` in the STAT folder."
         )
-    except OSError as error:
-        print(f"Ollama could not be started: {error}", file=sys.stderr)
-        return None
+
+
+def ollama_locations() -> list[Path]:
+    """Standard install paths, for a PATH that does not list Ollama (yet)."""
+    if sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA")
+        return [Path(local, "Programs", "Ollama", "ollama.exe")] if local else []
+    return [
+        Path("/Applications/Ollama.app/Contents/Resources/ollama"),
+        Path("/usr/local/bin/ollama"),
+    ]
+
+
+def find_ollama() -> str | None:
+    return shutil.which("ollama") or next(
+        (str(path) for path in ollama_locations() if path.is_file()), None
+    )
+
+
+def install_ollama(progress: Progress) -> str:
+    progress("Installing Ollama… (an administrator password may be requested)", None)
+    code = run_installer(WINGET_INSTALL if sys.platform == "win32" else SCRIPT_INSTALL)
+    # `curl | sh` exits with 0 when the download fails, so look for the program.
+    if executable := find_ollama():
+        return executable
+    raise SetupError(
+        f"Ollama could not be installed (exit code {code}). Install it from "
+        "https://ollama.com/download."
+    )
 
 
 def stop(process: subprocess.Popen) -> None:
@@ -50,6 +136,71 @@ def stop(process: subprocess.Popen) -> None:
         process.wait(timeout=10)
     except subprocess.TimeoutExpired:
         process.kill()
+
+
+def start_ollama(progress: Progress) -> subprocess.Popen | None:
+    """Make Ollama answer, installing it if needed; the server if STAT started it."""
+    if installed_models() is not None:
+        return None
+    executable = find_ollama() or install_ollama(progress)
+    if installed_models() is not None:  # the installer started it
+        return None
+    progress("Starting Ollama…", None)
+    if sys.platform == "win32":
+        detach = {"creationflags": subprocess.CREATE_NO_WINDOW}
+    else:
+        detach = {"start_new_session": True}
+    process = subprocess.Popen(
+        [executable, "serve"],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=os.environ | {"OLLAMA_HOST": OLLAMA_HOST},
+        **detach,
+    )
+    deadline = time.monotonic() + OLLAMA_START_TIMEOUT_S
+    while installed_models() is None:
+        if time.monotonic() > deadline:
+            stop(process)
+            raise SetupError("Ollama was started but does not answer.")
+        time.sleep(0.2)
+    return process
+
+
+def ensure_environment(
+    progress: Progress, pull: ModelPull | None = None
+) -> subprocess.Popen | None:
+    """Install whatever is missing; return the Ollama server if STAT started it.
+
+    Only the spaCy model is required: without Ollama or the default model, STAT
+    still opens for diagnosis and the control condition.
+    """
+    ensure_spacy_model(progress)
+    pull = pull or ModelPull(MODEL)
+    process = None
+    try:
+        process = start_ollama(progress)
+        installed = installed_models()
+        if installed is None:
+            raise SetupError("Ollama does not answer.")
+        if pull.model not in installed:
+            pull.run(
+                lambda status, percent: progress(
+                    f"Downloading {pull.model}: {status}"
+                    + ("" if percent is None else f" ({percent}%)"),
+                    percent,
+                )
+            )
+    except (SetupError, PullError, OSError) as error:
+        progress(f"{error} STAT opens without the language model.", None)
+    except BaseException:
+        if process:
+            stop(process)
+        raise
+    return process
+
+
+# --- web server ---
 
 
 def bind_socket(host: str) -> socket.socket:
@@ -87,18 +238,167 @@ def wait_until_ready(url: str, thread: threading.Thread) -> None:
     raise RuntimeError("STAT's web server did not start.")
 
 
-def open_window(url: str) -> bool:
-    """Show STAT in a native window until it is closed; False if that is impossible."""
+class Session:
+    """The processes behind one run of STAT."""
+
+    def __init__(self, lan: bool) -> None:
+        self.lan = lan
+        self.pull = ModelPull(MODEL)  # cancelled when the startup window is closed
+        self.url: str | None = None
+        self.error: Exception | None = None  # why starting in the window failed
+        self.server: uvicorn.Server | None = None
+        self.thread: threading.Thread | None = None
+        self._ollama: subprocess.Popen | None = None
+        self._lock = threading.Lock()
+
+    def start(self, progress: Progress) -> str | None:
+        """Provision and serve, once; the address, or None if cancelled."""
+        with self._lock:
+            if self.url or self.pull.cancelled.is_set():
+                return self.url
+            self._ollama = self._ollama or ensure_environment(progress, self.pull)
+            if self.pull.cancelled.is_set():
+                return None
+            progress("Loading the language tools…", None)
+            sock = bind_socket("0.0.0.0" if self.lan else HOST)
+            port = sock.getsockname()[1]
+            url = f"http://{HOST}:{port}"
+            app.state.quit = None
+            app.state.lan_url = (
+                f"http://{lan_address()}:{port}" if self.lan else None
+            )
+            # No proxy headers: the client address decides who may read study records.
+            self.server = uvicorn.Server(
+                uvicorn.Config(app, log_level="warning", proxy_headers=False)
+            )
+            self.thread = threading.Thread(
+                target=self.server.run, kwargs={"sockets": [sock]}, daemon=True
+            )
+            self.thread.start()
+            wait_until_ready(url, self.thread)
+            if self.lan:
+                print(f"Classroom address: {app.state.lan_url}")
+            self.url = url
+            return url
+
+    def close(self) -> None:
+        self.pull.cancel()
+        with self._lock:  # waits for an installer that is still running
+            if self.thread:
+                self.server.should_exit = True
+                self.thread.join(timeout=10)
+            if self._ollama:
+                stop(self._ollama)
+
+
+# --- window ---
+
+
+def print_progress(message: str, percent: int | None) -> None:
+    print(message, file=sys.stderr)
+
+
+def load_window(window, session: Session) -> None:
+    """Show progress in the window, then STAT itself. Runs beside the GUI loop."""
+
+    def progress(message: str, percent: int | None) -> None:
+        print_progress(message, percent)
+        with suppress(Exception):  # the window may have been closed
+            window.run_js(f"show({json.dumps(message)}, {json.dumps(percent)})")
+
+    try:
+        url = session.start(progress)
+    except Exception as error:
+        session.error = error
+        progress(f"STAT could not start: {error}", None)
+        return
+    if url and not session.pull.cancelled.is_set():
+        window.load_url(url)
+
+
+def qt_starts() -> bool:
+    try:
+        probe = subprocess.run(
+            [sys.executable, "-c", QT_PROBE], capture_output=True, timeout=60
+        )
+    except subprocess.TimeoutExpired:
+        return False
+    if probe.returncode:
+        print(probe.stderr.decode(errors="replace"), file=sys.stderr)
+    return probe.returncode == 0
+
+
+def open_window(session: Session) -> bool:
+    """Run STAT in a native window until it is closed; False if that is impossible."""
+    linux = sys.platform.startswith("linux")
+    if linux:
+        # Chromium's sandbox crashes with some Wayland / GBM graphics drivers.
+        os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+        if not qt_starts():
+            print("Qt could not start; using the web browser.", file=sys.stderr)
+            return False
     try:
         import webview
 
         webview.settings["ALLOW_DOWNLOADS"] = True  # for Export CSV
-        webview.create_window(TITLE, url, width=1200, height=850, text_select=True)
-        webview.start()
+        window = webview.create_window(
+            TITLE, html=SPLASH, width=1200, height=850, text_select=True
+        )
+        window.events.closed += session.pull.cancel
+        # sys.exit() raised inside the GUI loop crashes Qt and would orphan Ollama,
+        # so termination closes the window. destroy() may wait: not in the handler.
+        previous = signal.signal(
+            signal.SIGTERM,
+            lambda *_: threading.Thread(target=window.destroy).start(),
+        )
+        try:
+            webview.start(load_window, (window, session), gui="qt" if linux else None)
+        finally:
+            signal.signal(signal.SIGTERM, previous)
     except Exception as error:  # each missing GUI backend fails in its own way
         print(f"No native window ({error}); using the web browser.", file=sys.stderr)
         return False
     return True
+
+
+def app_browser() -> str | None:
+    """A Chromium-based browser, which can show STAT without tabs or address bar."""
+    if sys.platform == "win32":
+        roots = filter(None, map(os.environ.get, ("PROGRAMFILES(X86)", "PROGRAMFILES")))
+        installed = [
+            Path(root, "Microsoft", "Edge", "Application", "msedge.exe")
+            for root in roots
+        ]
+    else:
+        installed = [
+            Path("/Applications", f"{name}.app", "Contents", "MacOS", name)
+            for name in ("Chromium", "Brave Browser", "Microsoft Edge")
+        ]
+    return next(filter(None, map(shutil.which, BROWSERS)), None) or next(
+        (str(path) for path in installed if path.is_file()), None
+    )
+
+
+def open_browser(url: str) -> None:
+    if browser := app_browser():
+        try:
+            subprocess.Popen([browser, f"--app={url}"])
+            return
+        except OSError as error:
+            print(f"{browser} could not be started: {error}", file=sys.stderr)
+    webbrowser.open(url)
+
+
+def serve_in_browser(session: Session) -> None:
+    url = session.start(print_progress)
+    if not url:
+        return
+    # A browser window cannot end the program, so the page offers Quit STAT.
+    app.state.quit = lambda: setattr(session.server, "should_exit", True)
+    print(f"STAT is running at {url}; press Ctrl+C to stop.")
+    open_browser(url)
+    while session.thread.is_alive():  # a bare join() ignores Ctrl+C on Windows
+        session.thread.join(0.5)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -109,47 +409,23 @@ def main(argv: list[str] | None = None) -> None:
         help="let other devices on this network use STAT (classroom sessions)",
     )
     args = parser.parse_args(argv)
-    if sys.stderr is None:  # pythonw, used by the Windows shortcut, has no console
+    if sys.stderr is None:  # stat-gui on Windows has no console
         DEFAULT_DB_PATH.parent.mkdir(parents=True, exist_ok=True)
         log = DEFAULT_DB_PATH.parent / "stat.log"
         sys.stdout = sys.stderr = log.open("a", encoding="utf-8", buffering=1)
     # Turn termination into a normal exit, so that Ollama is stopped too.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())
 
-    ollama = start_ollama()
-    server = thread = None
+    session = Session(args.lan)
     try:
-        sock = bind_socket("0.0.0.0" if args.lan else HOST)
-        port = sock.getsockname()[1]
-        url = f"http://{HOST}:{port}"
-        app.state.quit = None
-        app.state.lan_url = f"http://{lan_address()}:{port}" if args.lan else None
-        # No proxy headers: the client address decides who may read study records.
-        server = uvicorn.Server(
-            uvicorn.Config(app, log_level="warning", proxy_headers=False)
-        )
-        thread = threading.Thread(
-            target=server.run, kwargs={"sockets": [sock]}, daemon=True
-        )
-        thread.start()
-        wait_until_ready(url, thread)
-        if args.lan:
-            print(f"Classroom address: {app.state.lan_url}")
-        if not open_window(url):
-            # A browser tab cannot end the program, so the page offers Quit STAT.
-            app.state.quit = lambda: setattr(server, "should_exit", True)
-            print(f"STAT is running at {url}; press Ctrl+C to stop.")
-            webbrowser.open(url)
-            while thread.is_alive():  # a bare join() ignores Ctrl+C on Windows
-                thread.join(0.5)
+        if not open_window(session):
+            serve_in_browser(session)
+        elif session.error:
+            raise session.error
     except KeyboardInterrupt:
         pass
     finally:
-        if thread:
-            server.should_exit = True
-            thread.join(timeout=10)
-        if ollama:
-            stop(ollama)
+        session.close()
 
 
 if __name__ == "__main__":

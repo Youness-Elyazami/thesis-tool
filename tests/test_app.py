@@ -4,12 +4,15 @@ import io
 import json
 import re
 import sqlite3
+import time
 from datetime import datetime, timedelta
 
+import ollama
 import pytest
 from fastapi.testclient import TestClient
 
 from fakes import FakeOllama
+from thesis_tool import ollama_models
 from thesis_tool.adapter import EXCERPT_WORDS, MAX_BLOCK_WORDS
 from thesis_tool.app import DEFAULT_DB_PATH, OLLAMA_TIMEOUT_S, create_app
 from thesis_tool.profiler import get_profiler
@@ -545,3 +548,168 @@ def test_copy_never_asks_for_clipboard_permission(client):
 
     assert "navigator.clipboard" not in page
     assert 'document.execCommand("copy")' in page
+
+
+# --- optional models ---
+
+PULL = {"X-STAT-Request": "1"}
+
+
+def model_status(client) -> dict:
+    return client.get("/api/models/status").json()
+
+
+def pull(client, model="qwen3.5:9b"):
+    return client.post("/api/models/pull", data={"model": model}, headers=PULL)
+
+
+def wait_for_download(client, state: str) -> dict:
+    deadline = time.monotonic() + 5
+    while (download := model_status(client)["download"]) is None or download[
+        "state"
+    ] != state:
+        assert time.monotonic() < deadline, download
+        time.sleep(0.01)
+    return download
+
+
+def test_status_lists_installed_and_missing_models(client, ollama_server):
+    assert model_status(client) == {
+        "default": "qwen3.5:4b",
+        "ollama_available": True,
+        "models": [
+            {"name": "qwen3.5:4b", "installed": True},
+            {"name": "qwen3.5:9b", "installed": False},
+        ],
+        "download": None,
+    }
+
+
+def test_status_without_ollama_reports_unknown_models(client, monkeypatch):
+    monkeypatch.setattr(ollama_models, "OLLAMA_URL", "http://127.0.0.1:9")
+
+    status = model_status(client)
+
+    assert status["ollama_available"] is False
+    assert [m["installed"] for m in status["models"]] == [None, None]
+
+
+def test_pull_downloads_an_optional_model(client, ollama_server):
+    assert pull(client).json() == {"started": True}
+
+    download = wait_for_download(client, "done")
+
+    assert download["model"] == "qwen3.5:9b" and download["percent"] == 100
+    assert model_status(client)["models"][1]["installed"] is True
+
+
+def test_installed_model_is_not_downloaded_again(client, ollama_server):
+    assert pull(client, "qwen3.5:4b").json() == {"started": False}
+
+    assert ollama_server.pulled == []
+    assert model_status(client)["download"] is None
+
+
+def test_running_download_reports_progress_and_refuses_a_second_model(
+    client, ollama_server
+):
+    ollama_server.installed.clear()
+    ollama_server.pull_lines = ollama_server.pull_lines[:2]
+    ollama_server.stall = True
+    pull(client)
+    deadline = time.monotonic() + 5
+    while model_status(client)["download"]["percent"] != 25:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+    assert pull(client).status_code == 200
+    second = pull(client, "qwen3.5:4b")
+
+    assert second.status_code == 409 and "downloading" in second.json()["detail"]
+    assert ollama_server.pulled == ["qwen3.5:9b"]
+
+
+def test_cancel_aborts_the_ollama_request_and_resets(client, ollama_server):
+    ollama_server.pull_lines = ollama_server.pull_lines[:2]
+    ollama_server.stall = True
+    pull(client)
+    wait_for_download(client, "downloading")
+    deadline = time.monotonic() + 5
+    while not ollama_server.pulled:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+    response = client.post("/api/models/cancel", headers=PULL)
+
+    assert response.json() == {"cancelled": True}
+    assert ollama_server.disconnected.wait(3)
+    assert model_status(client)["download"] is None
+
+
+def test_download_error_is_reported(client, ollama_server):
+    ollama_server.pull_lines = [{"error": "no space left"}]
+    pull(client)
+
+    assert wait_for_download(client, "error")["status"] == "no space left"
+
+
+@pytest.mark.parametrize("model", ["llama3", "qwen3.5:2b"])
+def test_only_allowed_models_can_be_downloaded(client, ollama_server, model):
+    assert pull(client, model).status_code == 422
+    assert ollama_server.pulled == []
+
+
+@pytest.mark.parametrize("path", ["/api/models/pull", "/api/models/cancel"])
+def test_model_controls_need_the_host_and_stats_own_page(
+    client, remote, ollama_server, path
+):
+    data = {"model": "qwen3.5:9b"}
+    client.app.state.downloads.cancel = lambda: pytest.fail("cancelled")
+
+    assert remote.post(path, data=data, headers=PULL).status_code == 403
+    assert client.post(path, data=data).status_code == 403
+    assert ollama_server.pulled == []
+    del client.app.state.downloads.cancel  # shutdown cancels too
+
+
+def test_stopping_stat_cancels_the_download(fake, db_path, ollama_server):
+    ollama_server.pull_lines = ollama_server.pull_lines[:2]
+    ollama_server.stall = True
+    app = create_app(get_profiler(), fake, db_path)
+    with TestClient(app, client=("127.0.0.1", 50000)) as running:
+        pull(running)
+        deadline = time.monotonic() + 5
+        while app.state.downloads.snapshot()["percent"] != 25:
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+
+    assert ollama_server.disconnected.wait(3)
+
+
+def test_analysis_page_offers_model_download_controls(client, fake):
+    fake.replies.append(OPINION)
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    for element in ("model-note", "model-download", "download", "download-cancel"):
+        assert f'id="{element}"' in page
+    assert "/api/models/status" in page and "/api/models/cancel" in page
+
+
+def test_download_notice_is_on_every_host_page_and_hidden_while_reading(client, fake):
+    for page in client.get("/").text, adapt(client, fake).text:
+        assert re.search(r'<aside id="download" class="[^"]*\bresearcher\b', page)
+
+
+def test_other_devices_get_no_download_controls(client, remote):
+    page = remote.get("/").text
+
+    assert 'id="download"' not in page and 'id="download-cancel"' not in page
+
+
+def test_generation_uses_the_same_ollama_server_as_the_model_manager(db_path):
+    app = create_app(get_profiler(), None, db_path)
+    with TestClient(app):
+        client = app.state.adapter._client
+        assert isinstance(client, ollama.Client)
+        assert str(client._client.base_url) == "http://127.0.0.1:11434"

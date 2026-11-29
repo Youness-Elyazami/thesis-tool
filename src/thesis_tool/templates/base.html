@@ -74,6 +74,9 @@
     .records span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     @media (max-width: 36rem) { .brand span { display: none; } .ruler { font-size: .65rem; } }
     @media (prefers-reduced-motion: reduce) { dialog.drawer[open], dialog.drawer.closing { animation-duration: 1ms; } }
+    .toast { position: fixed; right: 16px; bottom: 16px; z-index: 1; width: min(24rem, calc(100% - 32px)); box-sizing: border-box; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; border-left: 6px solid var(--accent); box-shadow: 0 6px 24px #0b142640; overflow-wrap: anywhere; }
+    .toast strong, .toast span { display: block; }
+    .toast progress { width: 100%; margin: 6px 0; }
     body.reading .researcher { display: none !important; }
   </style>
 </head>
@@ -91,6 +94,12 @@
     {% block content %}{% endblock %}
   </main>
   {% if is_host %}
+  <aside id="download" class="toast researcher" aria-label="Model download" hidden>
+    <strong id="download-model"></strong>
+    <span id="download-status" role="status"></span>
+    <progress id="download-bar" max="100" aria-label="Download progress"></progress>
+    <button type="button" id="download-cancel">Cancel</button>
+  </aside>
   <dialog id="history" class="drawer researcher" aria-labelledby="history-title">
     <div class="drawer-bar">
       <h2 id="history-title">History</h2>
@@ -106,10 +115,10 @@
       const button = form.querySelector("button[type=submit]");
       const label = button.textContent;
       form.addEventListener("submit", () => {
-        setTimeout(() => { button.disabled = true; button.textContent = "Working…"; });
+        setTimeout(() => { button.dataset.busy = "1"; button.disabled = true; button.textContent = "Working…"; });
       });
       // Re-enable after returning with the Back button, keeping the entered settings.
-      addEventListener("pageshow", () => { button.disabled = false; button.textContent = label; });
+      addEventListener("pageshow", () => { delete button.dataset.busy; button.disabled = false; button.textContent = label; });
     }
 
     const el = (tag, props = {}, ...children) => {
@@ -138,6 +147,101 @@
       const response = await fetch("/quit", { method: "POST", headers: { "X-STAT-Quit": "1" } });
       if (response.ok) document.body.replaceChildren(el("main", {}, "STAT has stopped. You can close this tab."));
     });
+
+    // Optional models: shows which are installed and downloads the others.
+    const select = document.getElementById("model"); // on the analysis page
+    const toast = document.getElementById("download"); // on the host computer only
+    if (select || toast) {
+      const byId = (id) => document.getElementById(id);
+      const adaptButton = select?.form.querySelector("button[type=submit]");
+      const labels = select && [...select.options].map((option) => option.textContent);
+      let state = null, refusal = "", timer, latest = 0;
+
+      const selected = () => state?.models.find((model) => model.name === select.value);
+
+      function render() {
+        if (!state) return;
+        const download = state.download;
+        const downloading = download?.state === "downloading";
+        if (toast) {
+          toast.hidden = !download;
+          if (download) {
+            const percent = download.percent === null ? "" : ` (${download.percent}%)`;
+            byId("download-model").textContent = download.model;
+            byId("download-status").textContent = downloading ? `Downloading: ${download.status}${percent}`
+              : download.state === "done" ? "Installed and ready to use." : `Download failed. ${download.status}`;
+            const bar = byId("download-bar");
+            bar.hidden = !downloading;
+            if (download.percent === null) bar.removeAttribute("value"); else bar.value = download.percent;
+            byId("download-cancel").textContent = downloading ? "Cancel" : "Dismiss";
+          }
+        }
+        if (!select) return;
+        state.models.forEach((model, index) => {
+          const suffix = model.installed === null ? "" : model.installed ? " — installed" : " — not installed";
+          select.options[index].textContent = labels[index] + suffix;
+        });
+        const missing = selected().installed === false;
+        const pending = missing || (downloading && download.model === select.value);
+        // The control condition calls no model, so no model can hold it back.
+        adaptButton.disabled = "busy" in adaptButton.dataset ||
+          (pending && select.form.elements.condition_group.value !== "control");
+        byId("model-download").hidden = !(toast && missing && !downloading);
+        const note = !state.ollama_available ? "Ollama is not running, so installed models cannot be checked."
+          : !missing ? "" : refusal || (toast ? "This model is not installed yet."
+          : "This model is not installed. Download it on the computer running STAT.");
+        byId("model-note").textContent = note;
+        byId("model-note").hidden = !note;
+      }
+
+      async function refresh() {
+        clearTimeout(timer);
+        const request = ++latest;
+        const previous = state?.download;
+        let next;
+        try {
+          const response = await fetch("/api/models/status");
+          if (!response.ok) throw new Error(response.status);
+          next = await response.json();
+        } catch {
+          timer = setTimeout(refresh, 5000);
+          return;
+        }
+        if (request !== latest) return; // a newer request replaces this one
+        state = next;
+        // A cancelled download leaves no state: return to the default model.
+        if (select && previous?.state === "downloading" && !state.download && select.value === previous.model) {
+          select.value = state.default;
+        }
+        render();
+        if (state.download?.state === "downloading") timer = setTimeout(refresh, 1000);
+      }
+
+      const post = (path, data) => fetch(path, {
+        method: "POST", headers: { "X-STAT-Request": "1" }, body: new URLSearchParams(data),
+      });
+
+      async function download() {
+        const response = await post("/api/models/pull", { model: select.value });
+        refusal = response.ok ? "" : (await response.json()).detail;
+        await refresh();
+      }
+
+      select?.addEventListener("change", async () => {
+        refusal = "";
+        render();
+        await refresh();
+        if (toast && selected()?.installed === false) await download();
+      });
+      select?.form.elements.condition_group.addEventListener("change", render);
+      byId("model-download")?.addEventListener("click", download);
+      byId("download-cancel")?.addEventListener("click", async () => {
+        await post("/api/models/cancel");
+        await refresh();
+      });
+      // Runs on load and after Back, once the form's own handler has re-enabled it.
+      addEventListener("pageshow", () => { render(); refresh(); });
+    }
 
     const drawer = document.getElementById("history");
     if (drawer) {

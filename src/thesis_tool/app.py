@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from thesis_tool import ollama_models
 from thesis_tool.adapter import (
     CONDITIONS,
     MODEL,
@@ -61,6 +62,16 @@ templates = Jinja2Templates(
 )
 templates.env.globals["levels"] = GRANULAR_LEVELS
 HOST_ONLY = [Depends(_require_host)]
+
+
+def _require_stat_page(x_stat_request: Annotated[str | None, Header()] = None) -> None:
+    # Another website cannot send this header without a refused CORS preflight.
+    if x_stat_request is None:
+        raise HTTPException(403, "Use the model controls in STAT.")
+
+
+# Downloads change the host computer: only STAT's own page on it may control them.
+MODEL_CONTROL = [*HOST_ONLY, Depends(_require_stat_page)]
 
 
 def _now() -> str:
@@ -114,16 +125,19 @@ def create_app(
     async def lifespan(app: FastAPI):
         app.state.adapter = Adapter(
             profiler or get_profiler(),
-            client or ollama.Client(timeout=OLLAMA_TIMEOUT_S),
+            client
+            or ollama.Client(host=ollama_models.OLLAMA_URL, timeout=OLLAMA_TIMEOUT_S),
         )
         app.state.store = StudyStore(db_path or DEFAULT_DB_PATH)
         yield
+        app.state.downloads.cancel()
 
     app = FastAPI(title="STAT — Smart Test Adaptation Tool", lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=PACKAGE_DIR / "static"), name="static")
     # Set by the desktop launcher when it needs a Quit button or serves the network.
     app.state.quit = None
     app.state.lan_url = None
+    app.state.downloads = ollama_models.ModelDownloads()
 
     def error_page(request: Request, message: str, status: int, text: str):
         return templates.TemplateResponse(
@@ -219,6 +233,37 @@ def create_app(
             }
         )
         return {"logged": True, "id": new_id}
+
+    @app.get("/api/models/status")
+    def model_status(request: Request):
+        installed = ollama_models.installed_models()
+        return {
+            "default": MODEL,
+            "ollama_available": installed is not None,
+            "models": [
+                {
+                    "name": name,
+                    "installed": None if installed is None else name in installed,
+                }
+                for name in MODELS
+            ],
+            "download": request.app.state.downloads.snapshot(),
+        }
+
+    @app.post("/api/models/pull", dependencies=MODEL_CONTROL)
+    def pull_model(request: Request, model: Annotated[str, Form()]):
+        if model not in MODELS:
+            raise HTTPException(422, f"model must be one of {MODELS}.")
+        if model in (ollama_models.installed_models() or ()):
+            return {"started": False}
+        if not request.app.state.downloads.start(model):
+            raise HTTPException(409, "Another model is downloading. Wait or cancel it.")
+        return {"started": True}
+
+    @app.post("/api/models/cancel", dependencies=MODEL_CONTROL)
+    def cancel_model(request: Request):
+        request.app.state.downloads.cancel()
+        return {"cancelled": True}
 
     @app.get("/api/history", dependencies=HOST_ONLY)
     def history(request: Request):

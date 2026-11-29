@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "cefrpy>=1.0.3",
-    "en-core-web-sm",
+    "en-core-web-sm==3.8.0",
     "fastapi>=0.165.0",
     "httpx>=0.29.0",
     "jinja2>=3.1.6",
@@ -15,7 +15,7 @@ dependencies = [
     "pip>=26.3",
     "pytest>=9.2.0",
     "python-multipart>=0.0.34",
-    "pywebview>=6.2.1",
+    "pywebview>=6.2.1 ; sys_platform != 'linux'",
     "pywebview[qt]>=6.2.1 ; sys_platform == 'linux'",
     "spacy>=3.8.18",
     "uvicorn[standard]>=0.55.0",
@@ -25,6 +25,9 @@ dependencies = [
 [project.scripts]
 thesis-tool = "thesis_tool:main"
 stat-app = "thesis_tool.launcher:main"
+
+[project.gui-scripts]
+stat-gui = "thesis_tool.launcher:main"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
