@@ -1,16 +1,43 @@
-"""Offline lexical profiler: baseline coverage and i+1 target words."""
+"""Offline text profiler: CEFR diagnosis, baseline coverage and i+1 target words."""
 
+import math
+import re
 from functools import lru_cache
 
 import spacy
 from cefrpy import CEFRAnalyzer, CEFRLevel
 from pydantic import BaseModel
+from spacy.tokens import Doc, Token
 from wordfreq import zipf_frequency
 
-BASELINES = ("A1", "A2", "B1", "B2", "C1")
+# "X+" sits halfway between X and the next level. Index i is score 1.0 + i / 2.
+GRANULAR_LEVELS = (
+    "A1", "A1+", "A2", "A2+", "B1", "B1+", "B2", "B2+", "C1", "C1+", "C2",
+)
 
 # Content-word POS -> base Penn tag used for the cefrpy lookup of a lemma.
 CONTENT_POS = {"NOUN": "NN", "VERB": "VB", "ADJ": "JJ", "ADV": "RB"}
+
+# Content lemmas rarer than this (or rated C1/C2) are jargon candidates.
+JARGON_ZIPF = 3.5
+
+# spaCy (ClearNLP) dependency labels.
+CLAUSE_DEPS = {"mark", "advcl", "relcl", "ccomp", "xcomp"}
+PASSIVE_DEPS = {"nsubjpass", "csubjpass", "auxpass"}
+NOMINAL_MODIFIER_DEPS = {
+    "amod", "compound", "poss", "prep", "relcl", "acl", "appos", "nmod",
+}
+PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
+
+# Composite weighting; the syntactic score gets the remainder. The weights and
+# scoring anchors are heuristics, not validated against a graded corpus.
+LEXICAL_WEIGHT = 0.6
+
+# The weighted score underrates texts above A1, so it is shifted up by half a CEFR
+# band, phased in from the A1 ceiling (no shift) over SHIFT_RAMP points.
+CALIBRATION_SHIFT = 0.5
+SHIFT_START = 1.25
+SHIFT_RAMP = 1.0
 
 
 class TargetWord(BaseModel):
@@ -30,6 +57,130 @@ class ProfileResult(BaseModel):
     target_words: list[TargetWord]
 
 
+class LexicalMetrics(BaseModel):
+    content_lemmas: int  # unique (lemma, POS) pairs
+    cefr_distribution: dict[str, int]
+    cefr_distribution_pct: dict[str, float]
+    mean_zipf: float
+    jargon_candidates: list[TargetWord]  # rarest first
+
+
+class SyntacticMetrics(BaseModel):
+    sentence_count: int
+    mean_sentence_length: float
+    clauses_per_sentence: float
+    mean_tree_depth: float
+    passives_per_sentence: float
+    complex_nominal_ratio: float  # share of head nouns that carry a modifier
+
+
+class TextDiagnosis(BaseModel):
+    total_tokens: int
+    content_tokens: int
+    lexical: LexicalMetrics
+    syntactic: SyntacticMetrics
+    # Scores run from 1.0 (A1) to 6.0 (C2); all None when the text has no words.
+    lexical_score: float | None
+    syntactic_score: float | None
+    composite_score: float | None
+    overall_level: str | None
+
+
+def _is_word(token: Token) -> bool:
+    return not (token.is_space or token.is_punct)
+
+
+def _is_content(token: Token) -> bool:
+    return not (
+        token.pos_ not in CONTENT_POS
+        or token.is_stop
+        or token.like_url
+        or token.like_email
+        or any(char.isdigit() for char in token.text)
+    )
+
+
+def _syntactic_metrics(docs: list[Doc]) -> SyntacticMetrics:
+    sentences = [
+        words
+        for doc in docs
+        for sent in doc.sents
+        if (words := [token for token in sent if _is_word(token)])
+    ]
+    lengths = [len(words) for words in sentences]
+    depths = [
+        max(1 + sum(1 for _ in token.ancestors) for token in words)
+        for words in sentences
+    ]
+    # A clause is identified by its verb: a "mark" points to it via its head, so
+    # "because ... wanted" (mark + advcl) counts once.
+    clauses = [
+        len(
+            {
+                t.head.i if t.dep_ == "mark" else t.i
+                for t in words
+                if t.dep_ in CLAUSE_DEPS
+            }
+        )
+        for words in sentences
+    ]
+    passives = [
+        len({t.head.i for t in words if t.dep_ in PASSIVE_DEPS})
+        for words in sentences
+    ]
+    nominals = [
+        any(child.dep_ in NOMINAL_MODIFIER_DEPS for child in token.children)
+        for words in sentences
+        for token in words
+        if token.pos_ == "NOUN" and token.dep_ != "compound"
+    ]
+    return SyntacticMetrics(
+        sentence_count=len(sentences),
+        mean_sentence_length=_mean(lengths),
+        clauses_per_sentence=_mean(clauses),
+        mean_tree_depth=_mean(depths),
+        passives_per_sentence=_mean(passives),
+        complex_nominal_ratio=_mean(nominals),
+    )
+
+
+def _scale(value: float, easiest: float, hardest: float) -> float:
+    """Map a metric linearly onto 1.0..6.0, clipped; `hardest` may be the smaller."""
+    share = (value - easiest) / (hardest - easiest)
+    return 1.0 + 5.0 * min(max(share, 0.0), 1.0)
+
+
+def _lexical_score(lexical: LexicalMetrics) -> float:
+    if not lexical.content_lemmas:
+        return 1.0
+    mean_level = sum(
+        CEFRLevel.from_str(name).value * count
+        for name, count in lexical.cefr_distribution.items()
+    ) / lexical.content_lemmas
+    return round(
+        0.7 * _scale(mean_level, 1.2, 3.8)
+        + 0.3 * _scale(lexical.mean_zipf, 5.6, 3.6),
+        2,
+    )
+
+
+def _syntactic_score(syntax: SyntacticMetrics) -> float:
+    return round(
+        0.35 * _scale(syntax.mean_sentence_length, 5, 30)
+        + 0.25 * _scale(syntax.clauses_per_sentence, 0, 3)
+        + 0.25 * _scale(syntax.mean_tree_depth, 3, 9)
+        + 0.10 * _scale(syntax.complex_nominal_ratio, 0.1, 0.8)
+        + 0.05 * _scale(syntax.passives_per_sentence, 0, 0.6),
+        2,
+    )
+
+
+def calibrate_composite(weighted: float) -> float:
+    """Calibrated composite for a weighted lexical + syntactic score, capped at 6.0."""
+    phase = min(max((weighted - SHIFT_START) / SHIFT_RAMP, 0.0), 1.0)
+    return min(weighted + CALIBRATION_SHIFT * phase, 6.0)
+
+
 def infer_level_from_zipf(zipf: float) -> CEFRLevel:
     """Level for a word cefrpy lacks: the upper level of its frequency band."""
     if zipf >= 5.0:
@@ -39,13 +190,41 @@ def infer_level_from_zipf(zipf: float) -> CEFRLevel:
     return CEFRLevel.C2
 
 
+def level_from_score(score: float) -> str:
+    """Nearest granular level for a score on the 1.0 (A1) to 6.0 (C2) scale."""
+    step = math.floor((score - 1.0) * 2 + 0.5)
+    return GRANULAR_LEVELS[min(max(step, 0), len(GRANULAR_LEVELS) - 1)]
+
+
+def _level_step(level: str) -> int:
+    if level not in GRANULAR_LEVELS:
+        raise ValueError(f"level must be one of {GRANULAR_LEVELS}, got {level!r}")
+    return GRANULAR_LEVELS.index(level)
+
+
+def resolve_target_level(
+    detected_level: str, selected_level: str | None, i_plus_1: bool
+) -> str:
+    """Level to adapt to: the selected (else detected) level, one step up if i+1."""
+    step = _level_step(detected_level)
+    if selected_level is not None:
+        step = _level_step(selected_level)
+    if i_plus_1:
+        step = min(step + 1, len(GRANULAR_LEVELS) - 1)
+    return GRANULAR_LEVELS[step]
+
+
 def _percentage(part: int, whole: int) -> float:
     return round(part / whole * 100, 2) if whole else 0.0
 
 
+def _mean(values: list[float]) -> float:
+    return round(sum(values) / len(values), 2) if values else 0.0
+
+
 class LexicalProfiler:
     def __init__(self) -> None:
-        self._nlp = spacy.load("en_core_web_sm", exclude=["parser", "ner"])
+        self._nlp = spacy.load("en_core_web_sm", exclude=["ner"])
         self._cefr = CEFRAnalyzer()
 
     def lookup(self, lemma: str, pos: str) -> tuple[CEFRLevel, float, bool]:
@@ -59,24 +238,21 @@ class LexicalProfiler:
         return level, zipf, False
 
     def profile(self, text: str, baseline: str) -> ProfileResult:
-        if baseline not in BASELINES:
-            raise ValueError(f"baseline must be one of {BASELINES}, got {baseline!r}")
-        baseline_level = CEFRLevel.from_str(baseline)
-        target_level = CEFRLevel(baseline_level.value + 1)
+        if baseline not in GRANULAR_LEVELS:
+            raise ValueError(
+                f"baseline must be one of {GRANULAR_LEVELS}, got {baseline!r}"
+            )
+        # Words are rated in whole levels, so "X+" covers and targets like "X".
+        baseline_level = CEFRLevel.from_str(baseline.removesuffix("+"))
+        target_value = baseline_level.value + 1  # no word matches above C2
 
         total = content = covered = at_target = 0
         targets: dict[str, TargetWord] = {}
-        for token in self._nlp(text):
-            if token.is_space or token.is_punct:
+        for token in self._nlp(text, disable=["parser"]):
+            if not _is_word(token):
                 continue
             total += 1
-            if (
-                token.pos_ not in CONTENT_POS
-                or token.is_stop
-                or token.like_url
-                or token.like_email
-                or any(char.isdigit() for char in token.text)
-            ):
+            if not _is_content(token):
                 continue
             content += 1
 
@@ -84,7 +260,7 @@ class LexicalProfiler:
             level, zipf, is_inferred = self.lookup(lemma, token.pos_)
             if level <= baseline_level:
                 covered += 1
-            if level != target_level:
+            if level.value != target_value:
                 continue
             at_target += 1
 
@@ -109,6 +285,73 @@ class LexicalProfiler:
             i_plus_1_density_pct=_percentage(at_target, content),
             target_words=sorted(
                 targets.values(), key=lambda w: (-w.zipf_score, w.lemma)
+            ),
+        )
+
+    def diagnose(self, text: str) -> TextDiagnosis:
+        # Parse paragraphs separately so unpunctuated headings stay own sentences.
+        docs = list(self._nlp.pipe(PARAGRAPH_BREAK.split(text)))
+        tokens = [token for doc in docs for token in doc if _is_word(token)]
+        content = [token for token in tokens if _is_content(token)]
+        lexical = self._lexical_metrics(content)
+        syntactic = _syntactic_metrics(docs)
+        lexical_score = syntactic_score = composite = level = None
+        if tokens:
+            lexical_score = _lexical_score(lexical)
+            syntactic_score = _syntactic_score(syntactic)
+            weighted = (
+                LEXICAL_WEIGHT * lexical_score
+                + (1 - LEXICAL_WEIGHT) * syntactic_score
+            )
+            composite = round(calibrate_composite(weighted), 2)
+            level = level_from_score(composite)
+        return TextDiagnosis(
+            total_tokens=len(tokens),
+            content_tokens=len(content),
+            lexical=lexical,
+            syntactic=syntactic,
+            lexical_score=lexical_score,
+            syntactic_score=syntactic_score,
+            composite_score=composite,
+            overall_level=level,
+        )
+
+    def _lexical_metrics(self, content: list[Token]) -> LexicalMetrics:
+        seen: dict[tuple[str, str], tuple[CEFRLevel, float]] = {}
+        jargon: dict[str, TargetWord] = {}
+        for token in content:
+            lemma = token.lemma_.lower()
+            level, zipf, is_inferred = self.lookup(lemma, token.pos_)
+            seen[lemma, token.pos_] = level, zipf
+            if zipf >= JARGON_ZIPF and level < CEFRLevel.C1:
+                continue
+            word = jargon.setdefault(
+                lemma,
+                TargetWord(
+                    lemma=lemma,
+                    surface_forms=[],
+                    pos=token.pos_,
+                    cefr_level=level.name,
+                    zipf_score=zipf,
+                    is_inferred=is_inferred,
+                ),
+            )
+            if token.lower_ not in word.surface_forms:
+                word.surface_forms.append(token.lower_)
+
+        distribution = {level.name: 0 for level in CEFRLevel}
+        for level, _ in seen.values():
+            distribution[level.name] += 1
+        return LexicalMetrics(
+            content_lemmas=len(seen),
+            cefr_distribution=distribution,
+            cefr_distribution_pct={
+                name: _percentage(count, len(seen))
+                for name, count in distribution.items()
+            },
+            mean_zipf=_mean([zipf for _, zipf in seen.values()]),
+            jargon_candidates=sorted(
+                jargon.values(), key=lambda w: (w.zipf_score, w.lemma)
             ),
         )
 

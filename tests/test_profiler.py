@@ -1,7 +1,12 @@
 import pytest
 from cefrpy import CEFRLevel
 
-from thesis_tool.profiler import get_profiler, infer_level_from_zipf
+from thesis_tool.profiler import (
+    GRANULAR_LEVELS,
+    get_profiler,
+    infer_level_from_zipf,
+    resolve_target_level,
+)
 
 # One content word per level: dog A1, decide A2, abandon B1,
 # crucial B2, plausible C1, meticulous C2.
@@ -192,10 +197,44 @@ def test_stopwords_punctuation_and_numbers_are_not_content(profiler):
     assert result.content_tokens == 0
 
 
-@pytest.mark.parametrize("baseline", ["C2", "D1", "", "b1"])
+@pytest.mark.parametrize("baseline", ["C2+", "D1", "", "b1"])
 def test_invalid_baseline_is_rejected(profiler, baseline):
     with pytest.raises(ValueError, match="baseline"):
         profiler.profile("A dog.", baseline)
+
+
+@pytest.mark.parametrize(
+    ("baseline", "covered", "target_level"),
+    [
+        ("A1+", 1, "A2"),
+        ("A2+", 2, "B1"),
+        ("B1+", 3, "B2"),
+        ("B2+", 4, "C1"),
+        ("C1+", 5, "C2"),
+    ],
+)
+def test_half_level_covers_and_targets_like_its_lower_level(
+    profiler, baseline, covered, target_level
+):
+    result = profiler.profile(LADDER, baseline)
+
+    assert result.baseline_coverage_pct == pytest.approx((covered + 1) / 7 * 100, abs=0.01)
+    assert {word.cefr_level for word in result.target_words} == {target_level}
+
+
+def test_c2_baseline_covers_everything_and_has_no_targets(profiler):
+    result = profiler.profile(LADDER, "C2")
+
+    assert result.baseline_coverage_pct == 100.0
+    assert result.i_plus_1_density_pct == 0.0
+    assert result.target_words == []
+
+
+@pytest.mark.parametrize("detected", GRANULAR_LEVELS)
+def test_resolved_target_level_is_a_valid_baseline(profiler, detected):
+    target = resolve_target_level(detected, None, True)
+
+    assert profiler.profile(LADDER, target).content_tokens == 7
 
 
 def test_profiler_is_loaded_once():
