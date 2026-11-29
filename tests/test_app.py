@@ -1,4 +1,5 @@
 import csv
+import html
 import io
 import json
 import re
@@ -54,8 +55,14 @@ def fake():
 @pytest.fixture
 def client(fake, db_path):
     app = create_app(profiler=get_profiler(), client=fake, db_path=db_path)
-    with TestClient(app) as test_client:
+    with TestClient(app, client=("127.0.0.1", 50000)) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def remote(client):
+    """Another device on the network, reaching the same app."""
+    return TestClient(client.app, client=("192.168.1.20", 50000))
 
 
 def export(client) -> list[dict]:
@@ -355,7 +362,7 @@ def test_records_survive_an_app_restart(client, fake, db_path):
     adapt(client, fake)
 
     app = create_app(profiler=get_profiler(), client=FakeOllama(), db_path=db_path)
-    with TestClient(app) as restarted:
+    with TestClient(app, client=("127.0.0.1", 50000)) as restarted:
         assert len(export(restarted)) == 1
 
 
@@ -374,3 +381,167 @@ def test_export_keeps_unicode_and_neutralises_formulas(client, fake):
 
     (row,) = export(client)
     assert row["adapted_text"] == "'" + text
+
+
+# --- STAT interface ---
+
+
+def test_pages_carry_the_stat_name_and_toolbar(client):
+    page = client.get("/").text
+
+    assert "STAT — Smart Test Adaptation Tool" in page
+    assert ">New text</a>" in page and ">History</button>" in page
+    assert 'href="/admin/export.csv"' in page
+    assert client.get("/static/stat-icon.svg").status_code == 200
+
+
+def test_analysis_explains_the_level_without_the_model(client, fake):
+    fake.replies.append(ConnectionError("refused"))
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    assert get_profiler().diagnose(SOURCE).reasoning in page
+    assert "Why this level" in page
+
+
+def test_analysis_table_lists_words_per_band_and_marks_advanced_ones(client, fake):
+    fake.replies.append(OPINION)
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    row = re.search(r'<tr class="advanced">\s*<th[^>]*>.*?C2.*?</tr>', page, re.S)
+    assert row and "meticulous" in row.group()
+    assert '<span class="word">dog</span>' in page
+
+
+def test_result_shows_changes_comparison_and_copy_button(client, fake):
+    page = adapt(client, fake).text
+
+    for expected in (
+        "What changed", "Syntax: average sentence length", "Words per sentence",
+        "Subordinate clauses per sentence", "Composite score (of 6)", "C2 words",
+        "Copy text",
+    ):
+        assert expected in page
+
+
+def test_toolbar_is_hidden_during_timed_reading(client, fake):
+    page = adapt(client, fake).text
+
+    assert re.search(r'<header class="[^"]*\bresearcher\b', page)
+    assert re.search(r'<dialog id="history" class="[^"]*\bresearcher\b', page)
+
+
+# --- history ---
+
+
+def test_history_lists_adaptations_newest_first(client, fake):
+    adapt(client, fake)
+    client.post(
+        "/reading",
+        data={"event_id": 1, "reading_duration_ms": 10, "interaction_count": 0},
+    )
+    adapt(client, fake, participant_id="P002")
+
+    records = client.get("/api/history").json()
+
+    assert [r["id"] for r in records] == [3, 1]
+    newest = records[0]
+    assert newest["participant_id"] == "P002"
+    assert newest["condition_group"] == "i_plus_1_targeted"
+    assert newest["excerpt"] == SOURCE[:120]
+    assert {"session_timestamp_utc", "source_level", "adapted_level",
+            "original_word_count", "adapted_word_count"} <= newest.keys()
+
+
+def test_history_record_reopens_texts_with_the_same_comparison(client, fake):
+    page = adapt(client, fake).text
+
+    record = client.get("/api/history/1").json()
+
+    assert record["source_text"] == SOURCE
+    assert record["adapted_text"] == REWRITE["adapted_text"]
+    assert record["comparison"]["change_summary"] in html.unescape(page)
+    assert record["comparison"]["rows"][0]["metric"] == "Measured CEFR level"
+
+
+@pytest.mark.parametrize("record_id", [2, 99])
+def test_history_has_no_record_for_readings_or_unknown_ids(client, fake, record_id):
+    adapt(client, fake)
+    client.post(
+        "/reading",
+        data={"event_id": 1, "reading_duration_ms": 10, "interaction_count": 0},
+    )
+
+    assert client.get(f"/api/history/{record_id}").status_code == 404
+    assert client.get(f"/?record_id={record_id}").status_code == 404
+
+
+def test_saved_source_text_reopens_in_the_paste_form(client, fake):
+    adapt(client, fake)
+
+    page = client.get("/?record_id=1").text
+
+    assert f">{SOURCE}</textarea>" in page
+    assert len(fake.calls) == 1
+
+
+# --- other devices on the network ---
+
+
+@pytest.mark.parametrize(
+    "path", ["/api/history", "/api/history/1", "/?record_id=1", "/admin/export.csv"]
+)
+def test_study_records_stay_on_the_host_computer(client, fake, remote, path):
+    adapt(client, fake)
+
+    assert remote.get(path).status_code == 403
+
+
+def test_other_devices_can_analyse_but_see_no_record_controls(client, fake, remote):
+    fake.replies.append(OPINION)
+
+    response = remote.post("/analyze", data={"text": SOURCE})
+
+    assert response.status_code == 200
+    assert ">History</button>" not in response.text
+    assert "/admin/export.csv" not in response.text
+
+
+def test_quit_is_offered_only_when_the_launcher_asks_for_it(client):
+    headers = {"X-STAT-Quit": "1"}
+    assert ">Quit STAT</button>" not in client.get("/").text
+    assert client.post("/quit", headers=headers).status_code == 404
+
+    quits = []
+    client.app.state.quit = lambda: quits.append(True)
+
+    assert ">Quit STAT</button>" in client.get("/").text
+    assert client.post("/quit").status_code == 403
+    assert quits == []
+    assert client.post("/quit", headers=headers).status_code == 200
+    assert quits == [True]
+
+
+def test_quit_is_refused_from_other_devices(client, remote):
+    client.app.state.quit = lambda: pytest.fail("quit from another device")
+
+    response = remote.post("/quit", headers={"X-STAT-Quit": "1"})
+
+    assert response.status_code == 403
+
+
+def test_classroom_address_is_shown_on_the_host_only(client, remote):
+    client.app.state.lan_url = "http://192.168.1.2:8765"
+
+    assert "http://192.168.1.2:8765" in client.get("/").text
+    assert "http://192.168.1.2:8765" not in remote.get("/").text
+
+
+def test_copy_never_asks_for_clipboard_permission(client):
+    # pywebview 6.2.1 on Qt answers any permission request with a TypeError, which
+    # aborts the native window; execCommand copies without asking.
+    page = client.get("/").text
+
+    assert "navigator.clipboard" not in page
+    assert 'document.execCommand("copy")' in page

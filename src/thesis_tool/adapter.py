@@ -57,6 +57,22 @@ WORD = re.compile(r"\w+(?:'\w+)*")
 # A code fence opening or closing a string.
 FENCE = re.compile(r"\A```[\w-]*|```\Z")
 
+ADVANCED_BANDS = ("B2", "C1", "C2")
+# Text right after a keyword that reads as an inline gloss: ", x," "(x)" or "— x —".
+APPOSITIVE = re.compile(
+    r"\s*(?:,\s*([^,.;:!?()\n]+)(?=[,.;:!?]|$)"
+    r"|\(([^()\n]+)\)"
+    r"|[—–]\s*([^—–.!?\n]+?)\s*(?=[—–.!?]|$))"
+)
+# A comma segment opening with one of these continues the sentence; it is no gloss.
+NOT_GLOSS_OPENERS = frozenset(
+    "after also although and as because before but he however if i it nor since so "
+    "she then there they this though unless until we when where whereas which while "
+    "who yet you".split()
+)
+MAX_GLOSS_WORDS = 10
+MAX_LISTED_WORDS = 8  # words named per list in the change summary
+
 
 def _is_wrapped(text: str) -> bool:
     """Whether the first and last characters are one matching pair of braces."""
@@ -154,6 +170,19 @@ class KeywordReport(BaseModel):
     survived: bool | None  # None when the keyword was not in the source
 
 
+class ComparisonRow(BaseModel):
+    metric: str
+    before: str
+    after: str
+    advanced_words: bool = False  # a list of B2, C1 or C2 words
+
+
+class Comparison(BaseModel):
+    rows: list[ComparisonRow]
+    glosses: dict[str, str]  # keyword lemma -> inline gloss detected after it
+    change_summary: str
+
+
 class AdaptationResult(BaseModel):
     source_text: str
     adapted_text: str
@@ -174,6 +203,7 @@ class AdaptationResult(BaseModel):
     latency_ms: int
     model: str
     warnings: list[str]
+    comparison: Comparison
 
 
 def parse_keywords(raw: str) -> list[str]:
@@ -277,6 +307,99 @@ def _in_blocks(numbers: list[int], total: int) -> str:
     if total == 1:
         return ""
     return f" in block(s) {', '.join(map(str, numbers))} of {total}"
+
+
+def _trend(before: float, after: float) -> str:
+    if before == after:
+        return f"stayed at {before}"
+    return f"{'rose' if after > before else 'fell'} from {before} to {after}"
+
+
+def _listed(words: set[str]) -> str:
+    names = sorted(words)
+    extra = len(names) - MAX_LISTED_WORDS
+    more = f" and {extra} more" if extra > 0 else ""
+    return ", ".join(names[:MAX_LISTED_WORDS]) + more
+
+
+def _table_rows(
+    before: TextDiagnosis, after: TextDiagnosis, original: int, count: int
+) -> list[ComparisonRow]:
+    delta = (count - original) / original * 100
+    measures = [
+        ("Measured CEFR level", before.overall_level, after.overall_level),
+        ("Composite score (of 6)", before.composite_score, after.composite_score),
+        ("Words", original, f"{count} ({delta:+.2f}%)"),
+        (
+            "Words per sentence",
+            before.syntactic.mean_sentence_length,
+            after.syntactic.mean_sentence_length,
+        ),
+        (
+            "Subordinate clauses per sentence",
+            before.syntactic.clauses_per_sentence,
+            after.syntactic.clauses_per_sentence,
+        ),
+    ]
+    rows = [
+        ComparisonRow(metric=metric, before=str(old), after=str(new))
+        for metric, old, new in measures
+    ]
+    return rows + [
+        ComparisonRow(
+            metric=f"{band} words",
+            before=", ".join(before.lexical.cefr_examples[band]) or "none",
+            after=", ".join(after.lexical.cefr_examples[band]) or "none",
+            advanced_words=True,
+        )
+        for band in ADVANCED_BANDS
+    ]
+
+
+def _change_summary(
+    before: TextDiagnosis,
+    after: TextDiagnosis,
+    lemmas: list[str],
+    requested: list[str],
+    glosses: dict[str, str],
+) -> str:
+    """One paragraph on the measured syntactic, lexical and glossing changes."""
+    old, new = before.syntactic, after.syntactic
+    parts = [
+        "Syntax: average sentence length "
+        f"{_trend(old.mean_sentence_length, new.mean_sentence_length)} words, "
+        "subordinate clauses per sentence "
+        f"{_trend(old.clauses_per_sentence, new.clauses_per_sentence)}, and the "
+        f"sentence count {_trend(old.sentence_count, new.sentence_count)}."
+    ]
+    shares = [
+        round(sum(d.lexical.cefr_distribution_pct[b] for b in ADVANCED_BANDS))
+        for d in (before, after)
+    ]
+    parts.append(
+        "Vocabulary: the percentage of distinct content words at B2–C2 "
+        f"{_trend(*shares)}."
+    )
+    for label, here, there in (("Removed", before, after), ("Introduced", after, before)):
+        advanced = {w for b in ADVANCED_BANDS for w in here.lexical.cefr_examples[b]}
+        if only := advanced.difference(*there.lexical.cefr_examples.values()):
+            parts.append(f"{label} B2–C2 words: {_listed(only)}.")
+
+    if not lemmas:
+        parts.append(
+            "Glosses: no protected keywords, so none were requested or checked."
+        )
+    else:
+        found = "; ".join(f"{lemma} (“{gloss}”)" for lemma, gloss in glosses.items())
+        parts.append(
+            f"Glosses: inline gloss detected after {found}."
+            if found
+            else "Glosses: no inline gloss detected."
+        )
+        if absent := [lemma for lemma in requested if lemma not in glosses]:
+            parts.append(f"Requested but not detected: {', '.join(absent)}.")
+        parts.append("Gloss detection reads punctuation only; confirm it by reading.")
+    return " ".join(parts)
 
 
 def _wrap_source(text: str) -> str:
@@ -387,6 +510,72 @@ class Adapter:
         ]
         return max(levels).name if levels else None
 
+    def _find_gloss(
+        self, keyword: str, tokens: list[Token], adapted: str, source: str
+    ) -> str | None:
+        """Appositive directly after the keyword that the source does not contain."""
+        for window in self._occurrences(keyword, tokens):
+            last = window[-1]
+            if match := APPOSITIVE.match(adapted, last.idx + len(last)):
+                gloss = next(filter(None, match.groups())).strip()
+                words = gloss.casefold().split()
+                if (
+                    0 < len(words) <= MAX_GLOSS_WORDS
+                    and words[0] not in NOT_GLOSS_OPENERS
+                    and gloss.casefold() not in source.casefold()
+                ):
+                    return gloss
+        return None
+
+    # --- before / after comparison ---
+
+    def compare(
+        self,
+        source: str,
+        adapted: str,
+        lemmas: list[str],
+        requested: list[str],
+        condition: str,
+    ) -> Comparison:
+        """Measure a stored source and adaptation again and describe the changes."""
+        return self._comparison(
+            self._profiler.diagnose(source),
+            self._profiler.diagnose(adapted),
+            source,
+            adapted,
+            lemmas,
+            requested,
+            condition,
+        )
+
+    def _comparison(
+        self,
+        before: TextDiagnosis,
+        after: TextDiagnosis,
+        source: str,
+        adapted: str,
+        lemmas: list[str],
+        requested: list[str],
+        condition: str,
+    ) -> Comparison:
+        glosses: dict[str, str] = {}
+        if condition == "control":
+            summary = (
+                "Nothing was changed: the control condition shows the source text "
+                "unchanged."
+            )
+        else:
+            tokens = self._tokens(adapted)
+            for lemma in lemmas:
+                if gloss := self._find_gloss(lemma, tokens, adapted, source):
+                    glosses[lemma] = gloss
+            summary = _change_summary(before, after, lemmas, requested, glosses)
+        return Comparison(
+            rows=_table_rows(before, after, word_count(source), word_count(adapted)),
+            glosses=glosses,
+            change_summary=summary,
+        )
+
     # --- pre-adaptation analysis ---
 
     def analyze(self, text: str) -> Analysis:
@@ -430,20 +619,23 @@ class Adapter:
     def _analysis_prompt(self, text: str, diagnosis: TextDiagnosis) -> str:
         syntax = diagnosis.syntactic
         rare = ", ".join(w.lemma for w in diagnosis.lexical.jargon_candidates[:20])
-        distribution = diagnosis.lexical.cefr_distribution_pct
-        advanced = distribution["C1"] + distribution["C2"]
+        shares = ", ".join(
+            f"{band} {pct:.0f}%"
+            for band, pct in diagnosis.lexical.cefr_distribution_pct.items()
+        )
         excerpt = " ".join(text.split()[:EXCERPT_WORDS])
         return "\n".join(
             [
                 f"CEFR level measured by the profiler (final): {diagnosis.overall_level}",
+                f"CEFR share of distinct content words: {shares}",
                 f"Mean sentence length: {syntax.mean_sentence_length} words; "
-                f"clauses per sentence: {syntax.clauses_per_sentence}; "
-                f"C1-C2 share of content words: {advanced:.0f}%",
+                f"subordinate clauses per sentence: {syntax.clauses_per_sentence}",
                 f"Low-frequency words: {rare or 'none'}",
                 "Return:",
                 "- discipline: the subject domain, e.g. General, Applied Linguistics, "
                 "Medicine, Computer Science, Law, Economics",
-                "- why_this_level: at most 2 sentences on why the text is at this level",
+                "- why_this_level: at most 2 sentences linking the CEFR band shares "
+                "and the sentence length and subordinate clauses to the level",
                 "- suitable_for: 1 sentence on which readers it suits",
                 f"- suggested_keywords: up to {MAX_SUGGESTIONS} discipline or advanced "
                 "terms copied from the text",
@@ -481,7 +673,8 @@ class Adapter:
                     "keywords and i+1 setting were ignored."
                 )
             keywords, i_plus_1 = [], False
-        source_level = self._profiler.diagnose(text).overall_level
+        before = self._profiler.diagnose(text)
+        source_level = before.overall_level
         target = resolve_target_level(source_level, selected_level, i_plus_1)
         if is_control:  # the selection is validated above but never applied
             i_plus_1, target = False, source_level
@@ -595,6 +788,8 @@ class Adapter:
                 "Paragraph breaks differ from the source"
                 f"{_in_blocks(reflowed, len(blocks))}."
             )
+        after = self._profiler.diagnose(adapted)
+        present = [r for r in reports if r.in_source]
         return AdaptationResult(
             source_text=text,
             adapted_text=adapted,
@@ -603,7 +798,7 @@ class Adapter:
             selected_level=selected_level,
             i_plus_1=i_plus_1,
             target_level=target,
-            adapted_level=self._profiler.diagnose(adapted).overall_level or "A1",
+            adapted_level=after.overall_level or "A1",
             original_word_count=original,
             adapted_word_count=count,
             word_diff=count - original,
@@ -615,6 +810,15 @@ class Adapter:
             latency_ms=latency_ms,
             model=model,
             warnings=warnings,
+            comparison=self._comparison(
+                before,
+                after,
+                text,
+                adapted,
+                [r.lemma for r in present],
+                [r.lemma for r in present if r.glossed],
+                condition,
+            ),
         )
 
     def _missing(self, adapted: str, reports: list[KeywordReport]) -> list[str]:

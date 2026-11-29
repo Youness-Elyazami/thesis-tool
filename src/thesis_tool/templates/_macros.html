@@ -1,0 +1,8 @@
+{# The 11-step CEFR scale; `marks` maps a level to the label shown under it. #}
+{% macro ruler(marks) %}
+<ol class="ruler" aria-label="CEFR scale">
+  {% for level in levels %}
+  <li{% if level in marks %} class="mark" aria-current="true"{% endif %}><span>{{ level }}</span>{% if level in marks %}<small>{{ marks[level] }}</small>{% endif %}</li>
+  {% endfor %}
+</ol>
+{% endmacro %}

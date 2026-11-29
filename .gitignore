@@ -3,6 +3,7 @@ __pycache__/
 .pytest_cache/
 .env
 data/*.db*
+data/*.log
 *.sqlite*
 .DS_Store
 Thumbs.db

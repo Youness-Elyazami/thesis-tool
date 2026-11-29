@@ -117,6 +117,7 @@ class LexicalMetrics(BaseModel):
     content_lemmas: int  # unique (lemma, POS) pairs
     cefr_distribution: dict[str, int]
     cefr_distribution_pct: dict[str, float]
+    cefr_examples: dict[str, list[str]]  # unique lemmas per band, sorted
     mean_zipf: float
     jargon_candidates: list[TargetWord]  # rarest first
 
@@ -140,6 +141,7 @@ class TextDiagnosis(BaseModel):
     syntactic_score: float | None
     composite_score: float | None
     overall_level: str | None
+    reasoning: str | None  # why the text is at this level
 
 
 def _is_word(token: Token) -> bool:
@@ -303,6 +305,35 @@ def _percentage(part: int, whole: int) -> float:
     return round(part / whole * 100, 2) if whole else 0.0
 
 
+def _explain_level(
+    lexical: LexicalMetrics,
+    syntax: SyntacticMetrics,
+    lexical_score: float,
+    syntactic_score: float,
+    composite: float,
+    level: str,
+) -> str:
+    """Deterministic account of the lexical and syntactic evidence for a level."""
+    if total := lexical.content_lemmas:
+        counts = lexical.cefr_distribution
+        low, mid, high = (
+            f"{sum(counts[band] for band in bands) / total:.0%}"
+            for bands in (("A1", "A2"), ("B1",), ("B2", "C1", "C2"))
+        )
+        words = (
+            f"Of {total} distinct content words, {low} are A1–A2, {mid} B1 and "
+            f"{high} B2–C2"
+        )
+    else:
+        words = "No content words were rated"
+    return (
+        f"{words} (lexical score {lexical_score} of 6). Sentences average "
+        f"{syntax.mean_sentence_length} words with {syntax.clauses_per_sentence} "
+        f"subordinate clauses per sentence (syntactic score {syntactic_score} of 6). "
+        f"The composite score of {composite} places the text at {level}."
+    )
+
+
 def _mean(values: list[float]) -> float:
     return round(sum(values) / len(values), 2) if values else 0.0
 
@@ -381,7 +412,7 @@ class LexicalProfiler:
         content = [token for token in tokens if _is_content(token)]
         lexical = self._lexical_metrics(content)
         syntactic = _syntactic_metrics(sentences)
-        lexical_score = syntactic_score = composite = level = None
+        lexical_score = syntactic_score = composite = level = reasoning = None
         if tokens:
             lexical_score = _lexical_score(lexical)
             syntactic_score = _syntactic_score(syntactic)
@@ -391,6 +422,9 @@ class LexicalProfiler:
             )
             composite = round(calibrate_composite(weighted), 2)
             level = level_from_score(composite)
+            reasoning = _explain_level(
+                lexical, syntactic, lexical_score, syntactic_score, composite, level
+            )
         return TextDiagnosis(
             total_tokens=len(tokens),
             content_tokens=len(content),
@@ -400,6 +434,7 @@ class LexicalProfiler:
             syntactic_score=syntactic_score,
             composite_score=composite,
             overall_level=level,
+            reasoning=reasoning,
         )
 
     def _lexical_metrics(self, content: list[Token]) -> LexicalMetrics:
@@ -415,8 +450,10 @@ class LexicalProfiler:
                 _add_form(jargon, lemma, token, rating)
 
         distribution = {level.name: 0 for level in CEFRLevel}
-        for level, _, _ in seen.values():
+        examples: dict[str, set[str]] = {level.name: set() for level in CEFRLevel}
+        for (lemma, _), (level, _, _) in seen.items():
             distribution[level.name] += 1
+            examples[level.name].add(lemma)
         return LexicalMetrics(
             content_lemmas=len(seen),
             cefr_distribution=distribution,
@@ -424,6 +461,7 @@ class LexicalProfiler:
                 name: _percentage(count, len(seen))
                 for name, count in distribution.items()
             },
+            cefr_examples={name: sorted(found) for name, found in examples.items()},
             mean_zipf=_mean([zipf for _, zipf, _ in seen.values()]),
             jargon_candidates=sorted(
                 jargon.values(), key=lambda w: (w.zipf_score, w.lemma)

@@ -767,6 +767,126 @@ def test_analysis_fields_are_stripped_of_stray_braces(profiler):
     assert analysis.why_this_level == "Long sentence with advanced words."
 
 
+# --- level reasoning ---
+
+
+def test_analysis_prompt_gives_band_shares_and_syntax(profiler):
+    client = FakeOllama(OPINION)
+
+    Adapter(profiler, client).analyze(SOURCE)
+
+    prompt = client.prompt()
+    diagnosis = profiler.diagnose(SOURCE)
+    for band, pct in diagnosis.lexical.cefr_distribution_pct.items():
+        assert f"{band} {pct:.0f}%" in prompt
+    assert (
+        f"subordinate clauses per sentence: {diagnosis.syntactic.clauses_per_sentence}"
+        in prompt
+    )
+    assert (
+        "why_this_level: at most 2 sentences linking the CEFR band shares and the "
+        "sentence length and subordinate clauses to the level" in prompt
+    )
+
+
+# --- before / after comparison ---
+
+SIMPLE = (
+    "The careful researchers decided to leave the good plan. Their dog was sick. "
+    "The weather was very bad."
+)
+GLOSSED = (
+    "The meticulous researchers chose to abandon the plausible, or believable, "
+    "plan because their dog was sick and the weather was awful."
+)
+
+
+def rows(result) -> dict[str, tuple[str, str]]:
+    return {row.metric: (row.before, row.after) for row in result.comparison.rows}
+
+
+def test_comparison_table_covers_every_measure(profiler):
+    result, _ = run(profiler, [reply(REWRITE)])
+
+    table = rows(result)
+    assert list(table) == [
+        "Measured CEFR level", "Composite score (of 6)", "Words",
+        "Words per sentence", "Subordinate clauses per sentence",
+        "B2 words", "C1 words", "C2 words",
+    ]
+    assert table["Measured CEFR level"] == (result.source_level, result.adapted_level)
+    assert table["Words"] == ("20", "20 (+0.00%)")
+    assert table["Words per sentence"][0] == "20.0"
+    assert "plausible" in table["C1 words"][0]
+    assert "meticulous" in table["C2 words"][1]
+    assert [r.metric for r in result.comparison.rows if r.advanced_words] == [
+        "B2 words", "C1 words", "C2 words",
+    ]
+
+
+def test_change_summary_reports_syntax_and_vocabulary_shifts(profiler):
+    result, _ = run(profiler, [reply(SIMPLE)], condition="untargeted_adaptation")
+
+    summary = result.comparison.change_summary
+    assert "Syntax: average sentence length fell from 20.0 to" in summary
+    assert "sentence count rose from 1 to 3" in summary
+    assert "Vocabulary: the percentage of distinct content words at B2–C2 fell from" in summary
+    removed = summary.split("Removed B2–C2 words: ")[1].split(".")[0]
+    assert "meticulous" in removed and "plausible" in removed
+    assert "Glosses: no protected keywords, so none were requested or checked." in summary
+
+
+@pytest.mark.parametrize(
+    ("adapted", "gloss"),
+    [
+        (GLOSSED, "or believable"),
+        (GLOSSED.replace(", or believable,", " (believable)"), "believable"),
+        (GLOSSED.replace(", or believable,", " — a believable one —"), "a believable one"),
+    ],
+)
+def test_inline_gloss_after_a_keyword_is_detected(profiler, adapted, gloss):
+    result, _ = run(profiler, [reply(adapted)] * 2, keywords=["plausible"])
+
+    assert result.comparison.glosses == {"plausible": gloss}
+    assert f"plausible (“{gloss}”)" in result.comparison.change_summary
+    assert "not detected" not in result.comparison.change_summary
+
+
+@pytest.mark.parametrize(
+    "adapted",
+    [
+        REWRITE,
+        "The plan of the meticulous researchers was plausible, but they chose to "
+        "abandon it because their dog was sick.",
+    ],
+)
+def test_ordinary_punctuation_is_not_taken_for_a_gloss(profiler, adapted):
+    result, _ = run(profiler, [reply(adapted)] * 2, keywords=["plausible"])
+
+    assert result.comparison.glosses == {}
+    assert (
+        "Requested but not detected: plausible." in result.comparison.change_summary
+    )
+
+
+def test_apposition_already_in_the_source_is_not_an_added_gloss(profiler):
+    result, _ = run(
+        profiler, [reply(GLOSSED)] * 2, text=GLOSSED, keywords=["plausible"]
+    )
+
+    assert result.comparison.glosses == {}
+
+
+def test_control_comparison_reports_no_change(profiler):
+    result, _ = run(profiler, [], condition="control", keywords=["plausible"])
+
+    assert result.comparison.change_summary == (
+        "Nothing was changed: the control condition shows the source text unchanged."
+    )
+    assert all(row.before == row.after.split(" (")[0] for row in result.comparison.rows)
+    assert result.comparison.glosses == {}
+
+
 # --- block chunking ---
 
 

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ruler %}
 {% block content %}
 {% for warning in analysis.warnings %}
 <section class="alert" role="status">{{ warning }}</section>
@@ -7,19 +8,29 @@
 <section>
   <h2>Diagnosis</h2>
   <div class="level" data-level="{{ d.overall_level }}">{{ d.overall_level }}</div>
+  {{ ruler({d.overall_level: "this text"}) }}
   <p>{{ analysis.word_count }} words · {{ d.syntactic.sentence_count }} sentences ·
     {{ d.syntactic.mean_sentence_length }} words per sentence ·
     {{ d.syntactic.clauses_per_sentence }} subordinate clauses per sentence ·
     composite score {{ d.composite_score }} / 6</p>
+  <h3>Why this level</h3>
+  <p>{{ d.reasoning }}</p>
   {% if analysis.model_available %}
+  <p><strong>Model comment (estimate):</strong> {{ analysis.why_this_level }}</p>
   <p><strong>Discipline (model estimate):</strong> {{ analysis.discipline }}</p>
-  <p><strong>Why this level:</strong> {{ analysis.why_this_level }}</p>
-  <p><strong>Suitable for:</strong> {{ analysis.suitable_for }}</p>
+  <p><strong>Suitable for (model estimate):</strong> {{ analysis.suitable_for }}</p>
   {% endif %}
+  <h3>CEFR breakdown</h3>
   <div class="table">
     <table>
-      <tr><th>CEFR band</th>{% for band in d.lexical.cefr_distribution_pct %}<th>{{ band }}</th>{% endfor %}</tr>
-      <tr><td>Content words (%)</td>{% for pct in d.lexical.cefr_distribution_pct.values() %}<td>{{ pct }}</td>{% endfor %}</tr>
+      <tr><th>CEFR band</th><th>Content words (%)</th><th>Words from this text</th></tr>
+      {% for band, pct in d.lexical.cefr_distribution_pct.items() %}
+      <tr{% if band in ("B2", "C1", "C2") %} class="advanced"{% endif %}>
+        <th scope="row">{{ band }}</th>
+        <td>{{ pct }}</td>
+        <td><div class="words">{% for word in d.lexical.cefr_examples[band] %}<span class="word">{{ word }}</span>{% else %}<span class="muted">none</span>{% endfor %}</div></td>
+      </tr>
+      {% endfor %}
     </table>
   </div>
 </section>

@@ -91,6 +91,36 @@ def test_distribution_counts_unique_content_lemmas_per_band(profiler):
     assert result.lexical.cefr_distribution_pct["C2"] == pytest.approx(14.29)
 
 
+def test_examples_are_unique_sorted_content_lemmas_per_band(profiler):
+    result = profiler.diagnose(LADDER + " The dog can decide.")
+
+    assert result.lexical.cefr_examples == {
+        "A1": ["dog", "plan"], "A2": ["decide"], "B1": ["abandon"],
+        "B2": ["crucial"], "C1": ["plausible"], "C2": ["meticulous"],
+    }
+
+
+def test_reasoning_cites_band_shares_and_syntax(profiler):
+    result = profiler.diagnose(LADDER)
+
+    syntax = result.syntactic
+    for expected in (
+        "7 distinct content words, 43% are A1–A2, 14% B1 and 43% B2–C2",
+        f"{syntax.mean_sentence_length} words",
+        f"{syntax.clauses_per_sentence} subordinate clauses per sentence",
+        f"lexical score {result.lexical_score} of 6",
+        f"syntactic score {result.syntactic_score} of 6",
+        f"places the text at {result.overall_level}",
+    ):
+        assert expected in result.reasoning
+
+
+def test_reasoning_without_content_words_says_so(profiler):
+    result = profiler.diagnose("It is what it is.")
+
+    assert result.reasoning.startswith("No content words were rated")
+
+
 def test_mean_zipf_is_over_unique_lemmas(profiler):
     result = profiler.diagnose("The dog saw a dog and a meticulous dog.")
 
@@ -161,6 +191,8 @@ def test_text_without_words_has_zeroed_lexical_metrics(profiler, text):
     assert set(result.lexical.cefr_distribution_pct.values()) == {0.0}
     assert result.lexical.mean_zipf == 0.0
     assert result.lexical.jargon_candidates == []
+    assert set(map(len, result.lexical.cefr_examples.values())) == {0}
+    assert result.reasoning is None
 
 
 # --- syntactic metrics ---

@@ -1,4 +1,4 @@
-"""Web UI: diagnose a text, adapt it, and log reading behaviour."""
+"""STAT web UI: diagnose a text, adapt it, revisit it and log reading behaviour."""
 
 import hashlib
 import json
@@ -9,8 +9,9 @@ from pathlib import Path
 from typing import Annotated
 
 import ollama
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from thesis_tool.adapter import (
@@ -33,8 +34,33 @@ DEFAULT_DB_PATH = PACKAGE_DIR.parents[1] / "data" / "study_records.db"
 OLLAMA_TIMEOUT_S = 600.0
 # No free text, so names and e-mail addresses are not typed into the study log.
 PARTICIPANT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+# Study records and shutdown stay on this computer, also in --lan sessions.
+LOCAL_CLIENTS = {"127.0.0.1", "::1"}
 
-templates = Jinja2Templates(directory=PACKAGE_DIR / "templates")
+
+def _is_host(request: Request) -> bool:
+    return request.client is not None and request.client.host in LOCAL_CLIENTS
+
+
+def _require_host(request: Request) -> None:
+    if not _is_host(request):
+        raise HTTPException(403, "Available only on the computer running STAT.")
+
+
+def _toolbar(request: Request) -> dict:
+    host = _is_host(request)
+    return {
+        "is_host": host,
+        "can_quit": host and request.app.state.quit is not None,
+        "lan_url": request.app.state.lan_url if host else None,
+    }
+
+
+templates = Jinja2Templates(
+    directory=PACKAGE_DIR / "templates", context_processors=[_toolbar]
+)
+templates.env.globals["levels"] = GRANULAR_LEVELS
+HOST_ONLY = [Depends(_require_host)]
 
 
 def _now() -> str:
@@ -71,6 +97,14 @@ def _adaptation_record(result: AdaptationResult, participant_id: str) -> dict:
     }
 
 
+def _record(request: Request, event_id: int) -> dict:
+    """The logged adaptation with this id, else 404."""
+    record = request.app.state.store.get(event_id)
+    if record is None or record["event_type"] != "adaptation":
+        raise HTTPException(404, "No adaptation with this id.")
+    return record
+
+
 def create_app(
     profiler: LexicalProfiler | None = None,
     client: ChatClient | None = None,
@@ -85,7 +119,11 @@ def create_app(
         app.state.store = StudyStore(db_path or DEFAULT_DB_PATH)
         yield
 
-    app = FastAPI(title="Thesis text adapter", lifespan=lifespan)
+    app = FastAPI(title="STAT — Smart Test Adaptation Tool", lifespan=lifespan)
+    app.mount("/static", StaticFiles(directory=PACKAGE_DIR / "static"), name="static")
+    # Set by the desktop launcher when it needs a Quit button or serves the network.
+    app.state.quit = None
+    app.state.lan_url = None
 
     def error_page(request: Request, message: str, status: int, text: str):
         return templates.TemplateResponse(
@@ -98,8 +136,12 @@ def create_app(
     # Plain `def` routes run in a thread pool, so slow model calls do not block.
 
     @app.get("/", response_class=HTMLResponse)
-    def index(request: Request):
-        return templates.TemplateResponse(request, "index.html", {"text": ""})
+    def index(request: Request, record_id: int | None = None):
+        text = ""
+        if record_id is not None:  # reopen a saved source text
+            _require_host(request)
+            text = _record(request, record_id)["source_text"]
+        return templates.TemplateResponse(request, "index.html", {"text": text})
 
     @app.post("/analyze", response_class=HTMLResponse)
     def analyze(request: Request, text: Annotated[str, Form()] = ""):
@@ -112,7 +154,6 @@ def create_app(
             "analysis.html",
             {
                 "analysis": analysis,
-                "levels": GRANULAR_LEVELS,
                 "conditions": CONDITIONS,
                 "models": MODELS,
             },
@@ -165,12 +206,9 @@ def create_app(
         reading_duration_ms: Annotated[int, Form(ge=0, le=86_400_000)],
         interaction_count: Annotated[int, Form(ge=0, le=1_000_000)],
     ):
-        store: StudyStore = request.app.state.store
-        source = store.get(event_id)
-        if source is None or source["event_type"] != "adaptation":
-            raise HTTPException(404, "No adaptation with this event_id.")
+        source = _record(request, event_id)
         del source["id"]
-        new_id = store.append(
+        new_id = request.app.state.store.append(
             source
             | {
                 "event_type": "reading",
@@ -182,7 +220,36 @@ def create_app(
         )
         return {"logged": True, "id": new_id}
 
-    @app.get("/admin/export.csv")
+    @app.get("/api/history", dependencies=HOST_ONLY)
+    def history(request: Request):
+        return request.app.state.store.history()
+
+    @app.get("/api/history/{record_id}", dependencies=HOST_ONLY)
+    def history_record(request: Request, record_id: int):
+        record = _record(request, record_id)
+        # Measured again from the stored texts; the logged columns are unchanged.
+        comparison = request.app.state.adapter.compare(
+            record["source_text"],
+            record["adapted_text"],
+            json.loads(record["target_vocabulary_lemmas"]),
+            json.loads(record["glossed_keywords"] or "[]"),
+            record["condition_group"],
+        )
+        return record | {"comparison": comparison.model_dump()}
+
+    @app.post("/quit", dependencies=HOST_ONLY)
+    def quit_stat(
+        request: Request, x_stat_quit: Annotated[str | None, Header()] = None
+    ):
+        # Another website cannot send this header without a refused CORS preflight.
+        if x_stat_quit is None:
+            raise HTTPException(403, "Use the Quit STAT button.")
+        if request.app.state.quit is None:
+            raise HTTPException(404, "This server was not started by the launcher.")
+        request.app.state.quit()
+        return {"quitting": True}
+
+    @app.get("/admin/export.csv", dependencies=HOST_ONLY)
     def export_csv(request: Request):
         return Response(
             request.app.state.store.export_csv(),

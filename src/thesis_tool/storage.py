@@ -35,6 +35,11 @@ COLUMNS = {
     "attempts": "INTEGER",
 }
 HEADER = ["id", *COLUMNS]
+HISTORY_COLUMNS = (
+    "id, session_timestamp_utc, participant_id, condition_group, source_level, "
+    "adapted_level, original_word_count, adapted_word_count, slm_model_name, "
+    "substr(source_text, 1, 120) AS excerpt"
+)
 
 
 def _safe_cell(value: object) -> object:
@@ -88,6 +93,15 @@ class StudyStore:
         with self._connect() as db:
             row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
         return dict(row) if row else None
+
+    def history(self) -> list[dict]:
+        """Summaries of every adaptation, newest first."""
+        query = (
+            f"SELECT {HISTORY_COLUMNS} FROM events "
+            "WHERE event_type = 'adaptation' ORDER BY id DESC"
+        )
+        with self._connect() as db:
+            return [dict(row) for row in db.execute(query)]
 
     def export_csv(self) -> str:
         buffer = io.StringIO()

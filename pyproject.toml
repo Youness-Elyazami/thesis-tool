@@ -1,7 +1,7 @@
 [project]
 name = "thesis-tool"
 version = "0.1.0"
-description = "Add your description here"
+description = "STAT — Smart Test Adaptation Tool"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -15,6 +15,8 @@ dependencies = [
     "pip>=26.3",
     "pytest>=9.2.0",
     "python-multipart>=0.0.34",
+    "pywebview>=6.2.1",
+    "pywebview[qt]>=6.2.1 ; sys_platform == 'linux'",
     "spacy>=3.8.18",
     "uvicorn[standard]>=0.55.0",
     "wordfreq>=3.1.1",
@@ -22,6 +24,7 @@ dependencies = [
 
 [project.scripts]
 thesis-tool = "thesis_tool:main"
+stat-app = "thesis_tool.launcher:main"
 
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import ruler %}
 {% block content %}
 {% for warning in result.warnings %}
 <section class="alert researcher" role="status">{{ warning }}</section>
@@ -7,9 +8,12 @@
 <div id="controls" data-event-id="{{ event_id }}">
   <p class="researcher">Starting hides everything except the adapted text. Start before the
     participant looks at the screen.</p>
-  <button type="button" id="start">Start timed reading</button>
-  <button type="button" id="finish" hidden>Finish reading</button>
-  <span id="status" role="status"></span>
+  <div class="actions">
+    <button type="button" id="start">Start timed reading</button>
+    <button type="button" id="finish" hidden>Finish reading</button>
+    <button type="button" class="researcher" data-copy="adapted-text">Copy text</button>
+    <span id="status" role="status"></span>
+  </div>
 </div>
 
 <div class="columns">
@@ -19,9 +23,32 @@
   </section>
   <section id="reading-pane">
     <h2><span class="researcher">Adapted ({{ result.adapted_level }})</span></h2>
-    <div class="text">{{ result.adapted_text }}</div>
+    <div class="text" id="adapted-text">{{ result.adapted_text }}</div>
   </section>
 </div>
+
+<section class="researcher">
+  <h2>What changed</h2>
+  <p>{{ result.comparison.change_summary }}</p>
+  {% if result.source_level == result.adapted_level %}
+  {{ ruler({result.source_level: "before and after"}) }}
+  {% else %}
+  {{ ruler({result.source_level: "before", result.adapted_level: "after"}) }}
+  {% endif %}
+  <div class="table">
+    <table class="compare">
+      <tr><th>Measure</th><th>Before</th><th>After</th></tr>
+      {% for row in result.comparison.rows %}
+      <tr{% if row.advanced_words %} class="advanced"{% endif %}>
+        <th scope="row">{{ row.metric }}</th>
+        {% for value in (row.before, row.after) %}
+        <td><div class="words"><span{% if row.advanced_words and value != "none" %} class="highlight"{% endif %}>{{ value }}</span></div></td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+</section>
 
 <section class="researcher">
   <h2>Verification</h2>
@@ -41,19 +68,19 @@
   <h2>Protected keywords</h2>
   <div class="table">
     <table>
-      <tr><th>Keyword</th><th>CEFR</th><th>Gloss requested</th><th>Survived</th></tr>
+      <tr><th>Keyword</th><th>CEFR</th><th>Gloss requested</th><th>Gloss detected</th><th>Survived</th></tr>
       {% for k in result.keywords %}
       <tr>
         <td>{{ k.keyword }}</td>
         <td>{{ k.cefr_level or "unrated" }}</td>
         <td>{{ "yes" if k.glossed else "no" }}</td>
+        <td>{{ result.comparison.glosses.get(k.lemma, "none") }}</td>
         <td>{% if not k.in_source %}not in source{% elif k.survived %}yes{% else %}NO{% endif %}</td>
       </tr>
       {% endfor %}
     </table>
   </div>
   {% endif %}
-  <p><a href="/admin/export.csv">Export study records (CSV)</a> · <a href="/">New text</a></p>
 </section>
 
 <script>

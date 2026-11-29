@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>STAT</title>
+  <rect width="64" height="64" rx="14" fill="#173b6c"/>
+  <rect x="11" y="39" width="11" height="14" rx="2" fill="#a9c2e8"/>
+  <rect x="26.5" y="27" width="11" height="26" rx="2" fill="#e8f0fc"/>
+  <rect x="42" y="12" width="11" height="41" rx="2" fill="#ffd54a"/>
+</svg>
