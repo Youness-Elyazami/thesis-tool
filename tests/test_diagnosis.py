@@ -98,23 +98,34 @@ def test_mean_zipf_is_over_unique_lemmas(profiler):
     assert result.lexical.mean_zipf == pytest.approx(expected, abs=0.01)
 
 
-def test_jargon_includes_advanced_and_rare_words_rarest_first(profiler):
+def test_jargon_is_low_frequency_words_rarest_first(profiler):
     result = profiler.diagnose(
         "The dog saw a plausible mitochondrion and a meticulous plan."
     )
 
     words = result.lexical.jargon_candidates
-    assert {w.lemma for w in words} == {"plausible", "mitochondrion", "meticulous"}
-    assert [w.zipf_score for w in words] == sorted(w.zipf_score for w in words)
-    assert jargon(result)["mitochondrion"].zipf_score < 3.5
+    assert [w.lemma for w in words] == ["mitochondrion", "meticulous"]
+    assert all(w.zipf_score < 3.5 for w in words)
 
 
-def test_advanced_word_is_jargon_even_when_frequent(profiler):
-    result = profiler.diagnose("It is a plausible idea.")
+@pytest.mark.parametrize(
+    ("text", "lemma"),
+    [("It is a plausible idea.", "plausible"), ("They comprehend it.", "comprehend")],
+)
+def test_frequent_c1_word_is_not_jargon(profiler, text, lemma):
+    assert profiler.lookup(lemma, "VERB" if lemma == "comprehend" else "ADJ")[0].name == "C1"
+    assert lemma not in jargon(profiler.diagnose(text))
 
-    plausible = jargon(result)["plausible"]
-    assert plausible.cefr_level == "C1"
-    assert "idea" not in jargon(result)
+
+@pytest.mark.parametrize(
+    ("text", "lemma", "level"),
+    [
+        ("I lost my toothbrush.", "toothbrush", "A2"),
+        ("We saw a giraffe.", "giraffe", "B1"),
+    ],
+)
+def test_rare_word_is_jargon_whatever_its_cefr_level(profiler, text, lemma, level):
+    assert jargon(profiler.diagnose(text))[lemma].cefr_level == level
 
 
 def test_repeated_jargon_is_one_entry_with_all_surface_forms(profiler):

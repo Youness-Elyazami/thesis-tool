@@ -18,7 +18,8 @@ GRANULAR_LEVELS = (
 # Content-word POS -> base Penn tag used for the cefrpy lookup of a lemma.
 CONTENT_POS = {"NOUN": "NN", "VERB": "VB", "ADJ": "JJ", "ADV": "RB"}
 
-# Content lemmas rarer than this (or rated C1/C2) are jargon candidates.
+# Content lemmas rarer than this are jargon candidates. CEFR level is ignored so
+# that proficiency and domain register stay separate dimensions.
 JARGON_ZIPF = 3.5
 
 # spaCy (ClearNLP) dependency labels.
@@ -237,6 +238,10 @@ class LexicalProfiler:
             return infer_level_from_zipf(zipf), zipf, True
         return level, zipf, False
 
+    def parse(self, text: str) -> Doc:
+        """Tagged and lemmatised document, from the shared spaCy pipeline."""
+        return self._nlp(text)
+
     def profile(self, text: str, baseline: str) -> ProfileResult:
         if baseline not in GRANULAR_LEVELS:
             raise ValueError(
@@ -323,7 +328,7 @@ class LexicalProfiler:
             lemma = token.lemma_.lower()
             level, zipf, is_inferred = self.lookup(lemma, token.pos_)
             seen[lemma, token.pos_] = level, zipf
-            if zipf >= JARGON_ZIPF and level < CEFRLevel.C1:
+            if zipf >= JARGON_ZIPF:
                 continue
             word = jargon.setdefault(
                 lemma,

@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+{% if error %}
+<section class="alert" role="alert">
+  <strong>{{ error }}</strong>
+  <p>Use the browser's Back button to return with your settings, or start again below.</p>
+</section>
+{% endif %}
+<section>
+  <h2>Step 1 — Paste a text</h2>
+  <form method="post" action="/analyze">
+    <label for="text">Source text (English, up to 1500 words)</label>
+    <textarea id="text" name="text" rows="14" required>{{ text }}</textarea>
+    <button type="submit" class="primary">Analyse text</button>
+  </form>
+</section>
+<p><a href="/admin/export.csv">Export study records (CSV)</a></p>
+{% endblock %}

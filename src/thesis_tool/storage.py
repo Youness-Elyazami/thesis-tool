@@ -1,0 +1,99 @@
+"""Append-only study log: SQLite (WAL) with a flat CSV export."""
+
+import csv
+import io
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+COLUMNS = {
+    "event_type": "TEXT NOT NULL",  # "adaptation" or "reading"
+    "ref_event_id": "INTEGER",  # reading -> its adaptation
+    "participant_id": "TEXT NOT NULL",
+    "condition_group": "TEXT NOT NULL",
+    "session_timestamp_utc": "TEXT NOT NULL",
+    "source_text_id": "TEXT NOT NULL",
+    "adapted_text": "TEXT NOT NULL",
+    "target_vocabulary_lemmas": "TEXT NOT NULL",  # JSON list
+    "reading_duration_ms": "INTEGER",
+    "interaction_count": "INTEGER",
+    "slm_model_name": "TEXT NOT NULL",
+    "generation_latency_ms": "INTEGER NOT NULL",
+    "source_text": "TEXT NOT NULL",
+    "source_level": "TEXT",
+    "selected_level": "TEXT",
+    "i_plus_1": "INTEGER",
+    "target_level": "TEXT",
+    "adapted_level": "TEXT",
+    "original_word_count": "INTEGER",
+    "adapted_word_count": "INTEGER",
+    "word_diff_pct": "REAL",
+    "within_parity": "INTEGER",
+    "glossed_keywords": "TEXT",  # JSON list: glosses requested from the model
+    "missing_keywords": "TEXT",  # JSON list
+    "attempts": "INTEGER",
+}
+HEADER = ["id", *COLUMNS]
+
+
+def _safe_cell(value: object) -> object:
+    """Stop spreadsheets from running text cells as formulas."""
+    if isinstance(value, str) and value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return "'" + value
+    return value
+
+
+class StudyStore:
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        columns = ", ".join(f"{name} {kind}" for name, kind in COLUMNS.items())
+        with self._connect() as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS events "
+                f"(id INTEGER PRIMARY KEY AUTOINCREMENT, {columns})"
+            )
+            for action in ("UPDATE", "DELETE"):
+                db.execute(
+                    f"CREATE TRIGGER IF NOT EXISTS events_no_{action.lower()} "
+                    f"BEFORE {action} ON events BEGIN "
+                    "SELECT RAISE(ABORT, 'events is append-only'); END"
+                )
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        db = sqlite3.connect(self._path, timeout=10)
+        try:
+            db.execute("PRAGMA synchronous=FULL")  # flush every commit to disk
+            db.row_factory = sqlite3.Row
+            with db:
+                yield db
+        finally:
+            db.close()
+
+    def append(self, record: dict) -> int:
+        if unknown := record.keys() - COLUMNS.keys():
+            raise ValueError(f"unknown columns: {sorted(unknown)}")
+        names = ", ".join(record)
+        marks = ", ".join("?" for _ in record)
+        with self._connect() as db:
+            cursor = db.execute(
+                f"INSERT INTO events ({names}) VALUES ({marks})", list(record.values())
+            )
+            return cursor.lastrowid
+
+    def get(self, event_id: int) -> dict | None:
+        with self._connect() as db:
+            row = db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+        return dict(row) if row else None
+
+    def export_csv(self) -> str:
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(HEADER)
+        with self._connect() as db:
+            for row in db.execute(f"SELECT {', '.join(HEADER)} FROM events ORDER BY id"):
+                writer.writerow(_safe_cell(value) for value in row)
+        return buffer.getvalue()

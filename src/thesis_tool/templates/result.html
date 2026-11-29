@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% block content %}
+{% for warning in result.warnings %}
+<section class="alert researcher" role="status">{{ warning }}</section>
+{% endfor %}
+
+<div id="controls" data-event-id="{{ event_id }}">
+  <p class="researcher">Starting hides everything except the adapted text. Start before the
+    participant looks at the screen.</p>
+  <button type="button" id="start">Start timed reading</button>
+  <button type="button" id="finish" hidden>Finish reading</button>
+  <span id="status" role="status"></span>
+</div>
+
+<div class="columns">
+  <section class="researcher">
+    <h2>Source ({{ result.source_level }})</h2>
+    <div class="text">{{ result.source_text }}</div>
+  </section>
+  <section id="reading-pane">
+    <h2><span class="researcher">Adapted ({{ result.adapted_level }})</span></h2>
+    <div class="text">{{ result.adapted_text }}</div>
+  </section>
+</div>
+
+<section class="researcher">
+  <h2>Verification</h2>
+  <div class="table">
+    <table>
+      <tr><th>Participant / condition</th><td>{{ participant_id }} / {{ result.condition }}</td></tr>
+      <tr><th>Source level</th><td>{{ result.source_level }}</td></tr>
+      <tr><th>Target level</th><td>{{ result.target_level }}{% if result.i_plus_1 %} (i+1){% endif %}</td></tr>
+      <tr><th>Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>
+      <tr><th>Words</th><td>{{ result.original_word_count }} → {{ result.adapted_word_count }}
+        ({{ "%+d"|format(result.word_diff) }}, {{ "%+.2f"|format(result.word_diff_pct) }}%) —
+        {{ "within ±12%" if result.within_parity else "OUTSIDE ±12%" }}</td></tr>
+      <tr><th>Model</th><td>{{ result.model }}, {{ result.attempts }} attempt(s), {{ result.latency_ms }} ms</td></tr>
+    </table>
+  </div>
+  {% if result.keywords %}
+  <h2>Protected keywords</h2>
+  <div class="table">
+    <table>
+      <tr><th>Keyword</th><th>CEFR</th><th>Gloss requested</th><th>Survived</th></tr>
+      {% for k in result.keywords %}
+      <tr>
+        <td>{{ k.keyword }}</td>
+        <td>{{ k.cefr_level or "unrated" }}</td>
+        <td>{{ "yes" if k.glossed else "no" }}</td>
+        <td>{% if not k.in_source %}not in source{% elif k.survived %}yes{% else %}NO{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endif %}
+  <p><a href="/admin/export.csv">Export study records (CSV)</a> · <a href="/">New text</a></p>
+</section>
+
+<script>
+  const start = document.getElementById("start");
+  const finish = document.getElementById("finish");
+  const status = document.getElementById("status");
+  const pane = document.getElementById("reading-pane");
+  const eventId = document.getElementById("controls").dataset.eventId;
+  let startedAt = null, duration = null, clicks = 0;
+
+  pane.addEventListener("click", () => { if (startedAt !== null && duration === null) clicks++; });
+
+  start.addEventListener("click", () => {
+    document.body.classList.add("reading");
+    start.hidden = true;
+    finish.hidden = false;
+    scrollTo(0, 0);
+    startedAt = performance.now();
+  });
+
+  finish.addEventListener("click", async () => {
+    // Keep the first measurement if saving has to be retried.
+    duration ??= Math.round(performance.now() - startedAt);
+    finish.disabled = true;
+    try {
+      const response = await fetch("/reading", {
+        method: "POST",
+        body: new URLSearchParams({
+          event_id: eventId, reading_duration_ms: duration, interaction_count: clicks,
+        }),
+      });
+      if (!response.ok) throw new Error(response.status);
+      document.body.classList.remove("reading");
+      finish.hidden = true;
+      status.textContent = `Reading saved: ${duration} ms, ${clicks} click(s).`;
+    } catch {
+      finish.disabled = false;
+      finish.textContent = "Retry saving";
+      status.textContent = "Could not save the reading data.";
+    }
+  });
+</script>
+{% endblock %}

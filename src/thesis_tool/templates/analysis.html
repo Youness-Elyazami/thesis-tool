@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block content %}
+{% for warning in analysis.warnings %}
+<section class="alert" role="status">{{ warning }}</section>
+{% endfor %}
+{% set d = analysis.diagnosis %}
+<section>
+  <h2>Diagnosis</h2>
+  <div class="level" data-level="{{ d.overall_level }}">{{ d.overall_level }}</div>
+  <p>{{ analysis.word_count }} words · {{ d.syntactic.sentence_count }} sentences ·
+    {{ d.syntactic.mean_sentence_length }} words per sentence ·
+    {{ d.syntactic.clauses_per_sentence }} subordinate clauses per sentence ·
+    composite score {{ d.composite_score }} / 6</p>
+  {% if analysis.model_available %}
+  <p><strong>Discipline (model estimate):</strong> {{ analysis.discipline }}</p>
+  <p><strong>Why this level:</strong> {{ analysis.why_this_level }}</p>
+  <p><strong>Suitable for:</strong> {{ analysis.suitable_for }}</p>
+  {% endif %}
+  <div class="table">
+    <table>
+      <tr><th>CEFR band</th>{% for band in d.lexical.cefr_distribution_pct %}<th>{{ band }}</th>{% endfor %}</tr>
+      <tr><td>Content words (%)</td>{% for pct in d.lexical.cefr_distribution_pct.values() %}<td>{{ pct }}</td>{% endfor %}</tr>
+    </table>
+  </div>
+</section>
+
+<section>
+  <h2>Step 2 — Configure the adaptation</h2>
+  {% if analysis.suggested_keywords %}
+  <p>Suggested keywords (click to protect):</p>
+  <div class="chips">
+    {% for keyword in analysis.suggested_keywords %}
+    <button type="button" data-keyword="{{ keyword }}">+ {{ keyword }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <form method="post" action="/adapt">
+    <textarea name="source_text" hidden>{{ analysis.source_text }}</textarea>
+
+    <label for="protected_keywords">Protected keywords (comma-separated)</label>
+    <input type="text" id="protected_keywords" name="protected_keywords">
+
+    <label for="target_level">Target CEFR level</label>
+    <select id="target_level" name="target_level">
+      <option value="">Same as detected ({{ d.overall_level }})</option>
+      {% for level in levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
+    </select>
+
+    <label class="inline"><input type="checkbox" name="i_plus_1" value="true">
+      i+1: aim one half-step above the target level</label>
+
+    <label for="participant_id">Participant ID (a code, not a name)</label>
+    <input type="text" id="participant_id" name="participant_id" required
+           maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9_\-]*">
+
+    <label for="condition_group">Condition group</label>
+    <select id="condition_group" name="condition_group" required>
+      <option value="">Choose…</option>
+      {% for condition in conditions %}<option value="{{ condition }}">{{ condition }}</option>{% endfor %}
+    </select>
+
+    <button type="submit" class="primary">Adapt text</button>
+  </form>
+</section>
+
+<section>
+  <h2>Source text</h2>
+  <div class="text">{{ analysis.source_text }}</div>
+</section>
+
+<script>
+  const box = document.getElementById("protected_keywords");
+  for (const chip of document.querySelectorAll("[data-keyword]")) {
+    chip.addEventListener("click", () => {
+      const current = box.value.split(",").map((k) => k.trim()).filter(Boolean);
+      const keyword = chip.dataset.keyword;
+      if (!current.some((k) => k.toLowerCase() === keyword.toLowerCase())) current.push(keyword);
+      box.value = current.join(", ");
+      chip.disabled = true;
+    });
+  }
+</script>
+{% endblock %}
