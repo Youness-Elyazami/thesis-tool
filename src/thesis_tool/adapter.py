@@ -48,13 +48,35 @@ BLOCK_LIMIT = 270  # most words that consecutive paragraphs are grouped into
 MIN_BLOCK_WORDS = 80  # shorter blocks join a neighbour, saving a model call
 
 LEVEL_GUIDES = {
-    "A1": "very short simple sentences, only the most common everyday words",
-    "A2": "short sentences, common words, simple linking words",
-    "B1": "clear sentences, familiar vocabulary, few subordinate clauses",
+    "A1": "simple sentences, only the most common everyday words",
+    "A2": "connected sentences, common words",
+    "B1": "clear, connected sentences, familiar vocabulary",
     "B2": "varied sentences, some abstract vocabulary",
     "C1": "complex sentences, precise and academic vocabulary",
     "C2": "sophisticated, dense prose with nuanced vocabulary",
 }
+# Sentence length and cohesion for the levels where simplifying tends to chop text.
+SYNTAX_TARGETS = {
+    "A1": "average about 9-12 words. Use simple sentences, joined where natural with "
+    "the basic coordinators and, but, so.",
+    "A2": "average about 12-16 words. Use compound sentences (and, but, so, or) and "
+    "simple adverbial clauses (because, when, if), so that related ideas stay "
+    "connected; never chop them into 6-word fragments.",
+    "B1": "average about 15-19 words. Keep a natural flow of compound and complex "
+    "sentences with cohesive transitions (however, for example, as a result); "
+    "simplify B2-C2 words instead of breaking sentences apart.",
+}
+# Shortest average sentence accepted, where the source's sentences reached it.
+MIN_SENTENCE_LENGTH = {"A2+": 9.5, "B1": 11.5, "B1+": 11.5}
+# Vocabulary that replaces harder words when lowering; higher targets use their own band.
+PLAIN_WORDS = {"A1": "simple A1", "A2": "simple A1-A2", "B1": "A1-B1"}
+DEFAULT_DISCIPLINE = "General"
+UNCERTAIN_ANSWERS = frozenset(
+    {"", "n/a", "na", "none", "not sure", "uncertain", "unclear", "unknown"}
+)
+MAX_LISTED_NAMES = 25  # proper nouns named per block, to stay within num_ctx
+# A name is copied into the instructions only if it is plain words.
+PLAIN_NAME = re.compile(r"[\w .&'’®™-]+")
 
 SYSTEM_PROMPT = (
     "You work with English reading texts for language learners. Treat everything "
@@ -147,6 +169,22 @@ NonBlank = Annotated[
 ]
 
 
+def _topic(value: object) -> object:
+    """The model's discipline label, or the default when it could not tell."""
+    value = _strip_markup(value)
+    if value is None or (
+        isinstance(value, str)
+        and value.strip(" .").casefold() in UNCERTAIN_ANSWERS
+    ):
+        return DEFAULT_DISCIPLINE
+    return value
+
+
+Discipline = Annotated[
+    str, BeforeValidator(_topic), StringConstraints(strip_whitespace=True)
+]
+
+
 class AdapterError(Exception):
     """The language model could not produce a usable answer."""
 
@@ -164,7 +202,7 @@ class ChatClient(Protocol):
 
 
 class ModelOpinion(BaseModel):
-    discipline: NonBlank
+    discipline: Discipline
     why_this_level: NonBlank
     suitable_for: NonBlank
     suggested_keywords: list[str]
@@ -179,7 +217,7 @@ class Analysis(BaseModel):
     diagnosis: TextDiagnosis
     word_count: int
     model_available: bool
-    discipline: str | None = None
+    discipline: str = DEFAULT_DISCIPLINE
     why_this_level: str | None = None
     suitable_for: str | None = None
     suggested_keywords: list[str]
@@ -206,6 +244,7 @@ class BlockRewrite(NamedTuple):
             -len(self.above),
             "negation" not in failed,
             "cefr" not in failed,
+            "undershoot" not in failed,
             "parity" not in failed,
             "breaks" not in failed,
             -self.gap,
@@ -256,6 +295,8 @@ class AdaptationResult(BaseModel):
     model: str
     warnings: list[str]
     comparison: Comparison
+    # Logged for comparison with TAALES, TAACO and TAASSC; keys are CSV columns.
+    validation_metrics: dict[str, float | None]
 
 
 def parse_keywords(raw: str) -> list[str]:
@@ -319,6 +360,56 @@ def _precedes_its_head(token: Token) -> bool:
     return token.dep_ in MODIFIER_DEPS and token.head.i > token.i
 
 
+def _validation_metrics(
+    before: TextDiagnosis, after: TextDiagnosis
+) -> dict[str, float | None]:
+    metrics = {}
+    for prefix, measured in (("source", before), ("adapted", after)):
+        metrics |= {
+            f"{prefix}_lexical_score": measured.lexical_score,
+            f"{prefix}_syntactic_score": measured.syntactic_score,
+            f"{prefix}_words_per_sentence": measured.syntactic.mean_sentence_length,
+            f"{prefix}_subordinate_clauses": measured.syntactic.clauses_per_sentence,
+        }
+    return metrics | {
+        "adapted_connective_density": after.syntactic.connective_density,
+        "ngsl_coverage_pct": after.lexical.ngsl_coverage_pct,
+        "nawl_coverage_pct": after.lexical.nawl_coverage_pct,
+    }
+
+
+def _undershoot(
+    before: TextDiagnosis, after: TextDiagnosis, target: str
+) -> str | None:
+    """Retry feedback if the rewrite is simpler or choppier than the target allows.
+
+    A rewrite undershoots when it measures below the target's whole band (more than
+    one half-step below an "X+" target, any step below "X"), or when its sentences
+    average under the target's floor. Neither applies to a source already below it.
+    """
+    problems = []
+    floor = GRANULAR_LEVELS.index(target.removesuffix("+"))
+    level = after.overall_level
+    if (
+        level is not None
+        and GRANULAR_LEVELS.index(level) < floor
+        <= GRANULAR_LEVELS.index(before.overall_level)
+    ):
+        problems.append(f"measured {level}, below the {target} target")
+    length = after.syntactic.mean_sentence_length
+    shortest = MIN_SENTENCE_LENGTH.get(target, 0.0)
+    if length < shortest <= before.syntactic.mean_sentence_length:
+        problems.append(
+            f"averaged {length:.1f} words per sentence (at least {shortest})"
+        )
+    if not problems:
+        return None
+    return (
+        f"it {' and '.join(problems)}, so combine choppy micro-sentences with natural "
+        "conjunctions (and, but, so, because, when)"
+    )
+
+
 def _word_range(original: int) -> tuple[int, int]:
     return (
         -(-original * (100 - PARITY_PCT) // 100),
@@ -338,9 +429,21 @@ def _clean_source(text: str) -> str:
     return text
 
 
-def _banded(words: dict[str, str], limit: int | None = None) -> str:
-    """Words with their levels, "seek (B1), balance (B2)", naming at most `limit`."""
-    listed = ", ".join(f"{word} ({band})" for word, band in list(words.items())[:limit])
+def _banded(
+    words: dict[str, str],
+    limit: int | None = None,
+    hints: dict[str, list[str]] | None = None,
+) -> str:
+    """Words with their levels, "seek (B1), balance (B2)", naming at most `limit`.
+
+    A word with hints is followed by them: "seek (B1) [try: look for]".
+    """
+    hints = hints or {}
+    listed = ", ".join(
+        f"{word} ({band})"
+        + (f" [try: {', '.join(hints[word])}]" if hints.get(word) else "")
+        for word, band in list(words.items())[:limit]
+    )
     extra = len(words) - limit if limit else 0
     return f"{listed} and {extra} more" if extra > 0 else listed
 
@@ -584,7 +687,9 @@ class Adapter:
             token
             for window in occurrences
             for token in window
-            if token.is_alpha and not token.is_stop
+            if token.is_alpha
+            and not token.is_stop
+            and not self._profiler.is_name(token)
         ]
         rated = [(t, t.pos_) for t in words if t.pos_ in CONTENT_POS]
         if not rated:
@@ -775,8 +880,10 @@ class Adapter:
                 f"subordinate clauses per sentence: {syntax.clauses_per_sentence}",
                 f"Low-frequency words: {rare or 'none'}",
                 "Return:",
-                "- discipline: the subject domain, e.g. General, Applied Linguistics, "
-                "Medicine, Computer Science, Law, Economics",
+                "- discipline: the topic domain of this passage in 1-4 words, judged "
+                "only from what it is about, e.g. Food & Consumer Culture, Space & "
+                f"Science, Economics. Answer {DEFAULT_DISCIPLINE} if no one topic is "
+                "clear.",
                 "- why_this_level: at most 2 sentences linking the CEFR band shares "
                 "and the sentence length and subordinate clauses to the level",
                 "- suitable_for: 1 sentence on which readers it suits",
@@ -912,7 +1019,7 @@ class Adapter:
         ]
         failed = {
             check: [n for n, r in enumerate(rewrites, 1) if check in r.failures]
-            for check in ("copy", "cefr", "negation")
+            for check in ("copy", "cefr", "undershoot", "negation")
         }
         copied = failed["copy"]
         reflowed = [
@@ -937,6 +1044,12 @@ class Adapter:
                 "The measured CEFR score did not fall below the source's"
                 f"{_in_blocks(failed['cefr'], len(blocks))}, although the target "
                 "level is lower; review before use."
+            )
+        if failed["undershoot"]:
+            warnings.append(
+                "The text is simpler than requested"
+                f"{_in_blocks(failed['undershoot'], len(blocks))}: it measures below "
+                f"the {target} band or its sentences are too short; review before use."
             )
         if failed["negation"]:
             warnings.append(
@@ -1001,6 +1114,7 @@ class Adapter:
                 [r.lemma for r in present if r.glossed],
                 condition,
             ),
+            validation_metrics=_validation_metrics(before, after),
         )
 
     def _verify(
@@ -1027,23 +1141,38 @@ class Adapter:
             )
         above = self._profiler.words_above(adapted, target, protected, source)
         if above:
+            listed = list(above)[:MAX_FEEDBACK_WORDS]
+            hints = self._profiler.synonym_hints(adapted, listed, target)
+            # A negating synonym would break the negation check it is retried under.
+            hints = {
+                word: [h for h in found if not NEGATION.search(h)]
+                for word, found in hints.items()
+            }
             failures["lexis"] = (
                 f"Replace these non-target words above {target} with simpler words "
-                f"at or below {target}: {_banded(above, MAX_FEEDBACK_WORDS)}"
+                f"at or below {target}: "
+                f"{_banded(above, MAX_FEEDBACK_WORDS, hints)}"
             )
+            if any(hints.values()):
+                failures["lexis"] += (
+                    " (use a suggested word only where it fits the meaning)"
+                )
         expected, found = (len(NEGATION.findall(t)) for t in (source, adapted))
         if found != expected:
             failures["negation"] = (
                 f"negation mismatch: it had {found} negations but the source has "
                 f"{expected}, so keep every not, never, no and without"
             )
+        after = self._profiler.diagnose(adapted)
+        if undershoot := _undershoot(before, after, target):
+            failures["undershoot"] = undershoot
         if _steps_down(before.overall_level, target):
-            score = self._profiler.diagnose(adapted).composite_score
+            score = after.composite_score
             if score is None or score >= before.composite_score:
                 failures["cefr"] = (
                     f"it was not easier than the source (CEFR score {score}, source "
-                    f"{before.composite_score}), so use simpler words and shorter "
-                    "sentences"
+                    f"{before.composite_score}), so use simpler words and plainer "
+                    "sentence structures"
                 )
         original, count = word_count(source), word_count(adapted)
         if not within_parity(original, count):
@@ -1078,7 +1207,11 @@ class Adapter:
         before = self._profiler.diagnose(text)
         original = word_count(text)
         prompt = self._rewrite_prompt(
-            text, target, reports, _steps_down(before.overall_level, target) > 0
+            text,
+            target,
+            reports,
+            _steps_down(before.overall_level, target) > 0,
+            before.proper_nouns,
         )
         feedback = ""
         candidates: list[BlockRewrite] = []
@@ -1114,7 +1247,12 @@ class Adapter:
         return best._replace(attempts=attempt)
 
     def _rewrite_prompt(
-        self, text: str, target: str, reports: list[KeywordReport], lowering: bool
+        self,
+        text: str,
+        target: str,
+        reports: list[KeywordReport],
+        lowering: bool,
+        names: list[str],
     ) -> str:
         original = word_count(text)
         low, high = _word_range(original)
@@ -1123,6 +1261,7 @@ class Adapter:
         simple = "A1" if base == "A1" else "A1-A2"  # never above the ceiling
         gloss = ", ".join(r.keyword for r in reports if r.glossed)
         plain = ", ".join(r.keyword for r in reports if not r.glossed)
+        names = [name for name in names if PLAIN_NAME.fullmatch(name)]
         lines = [
             "Rewrite the source text.",
             f"Target CEFR level: {target}{half} ({LEVEL_GUIDES[base]}).",
@@ -1140,14 +1279,23 @@ class Adapter:
                 if reports
                 else f"Use no word above {target}."
             )
-            + " Names of people and places may stay.",
+            + " Names of people, places and brands may stay.",
         ]
+        if syntax := SYNTAX_TARGETS.get(base):
+            lines.append(f"Sentences: {syntax}")
+        if names:
+            lines.append(
+                f"PROPER NAMES AND BRANDS: {', '.join(names[:MAX_LISTED_NAMES])}. "
+                "Copy each exactly as written; never replace one with a generic noun "
+                "or paraphrase it."
+            )
         if lowering:
+            words = PLAIN_WORDS.get(base, f"A1-{base}")
             lines.append(
                 "The target is below the source level: replace every harder word"
-                f"{' except the keywords' if reports else ''} with simple {simple} words, "
-                "and split long sentences into short clauses of 10-14 words. Rewrite "
-                "each sentence; never only insert definitions into copied sentences."
+                f"{' except the keywords' if reports else ''} with {words} words and "
+                "simplify hard sentence structures. Rewrite each sentence; never only "
+                "insert definitions into copied sentences."
             )
         if reports:
             lines.append(

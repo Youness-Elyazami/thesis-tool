@@ -1,3 +1,5 @@
 *.sh text eol=lf
 *.bat text eol=crlf
 *.ps1 text eol=crlf
+# Word lists stay byte for byte as downloaded.
+src/thesis_tool/wordlists/*.csv -text

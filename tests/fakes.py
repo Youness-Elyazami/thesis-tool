@@ -24,6 +24,46 @@ class FakeOllama:
         return "\n".join(m["content"] for m in self.calls[index]["messages"])
 
 
+class FakeSynset:
+    def __init__(self, names, hypernyms=(), similar=()):
+        self._names, self._hypernyms, self._similar = names, hypernyms, similar
+
+    def lemma_names(self):
+        return list(self._names)
+
+    def hypernyms(self):
+        return list(self._hypernyms)
+
+    def similar_tos(self):
+        return list(self._similar)
+
+
+class FakeWordNet:
+    """The part of NLTK's WordNet reader that STAT uses, without the corpus."""
+
+    def __init__(self, entries):
+        self.entries = entries  # (lemma, WordNet POS letter) -> synsets
+
+    def synsets(self, lemma, pos=None):
+        """The entry for the word, else every listed sense that names it."""
+        for (word, part), found in self.entries.items():
+            if word == lemma and pos in (None, part):
+                return list(found)
+        listed = [
+            other
+            for (_, part), found in self.entries.items()
+            if pos in (None, part)
+            for sense in found
+            for other in (sense, *sense.hypernyms(), *sense.similar_tos())
+        ]
+        return [sense for sense in listed if lemma in sense.lemma_names()]
+
+
+def use_corpora(monkeypatch, **corpora):
+    """Replace STAT's NLTK loader; the corpora that are not given are absent."""
+    monkeypatch.setattr("thesis_tool.profiler._corpus", corpora.get)
+
+
 class OllamaServer:
     """A real HTTP server on a free port, so cancelling aborts a real socket read."""
 

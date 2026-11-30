@@ -15,6 +15,9 @@ if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
 
 uv sync
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+# WordNet and the name list, fetched once; STAT also runs without them.
+uv run python -c "from thesis_tool.profiler import download_corpora; download_corpora()"
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 uv run python scripts/install_desktop_entry.py
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 # stat-gui has no console, so this window can close while STAT runs.

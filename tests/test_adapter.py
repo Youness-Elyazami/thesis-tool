@@ -5,7 +5,7 @@ import ollama
 import pytest
 from pydantic import ValidationError
 
-from fakes import FakeOllama
+from fakes import FakeOllama, FakeSynset, FakeWordNet, use_corpora
 from thesis_tool.adapter import (
     MAX_BLOCK_WORDS,
     MAX_SOURCE_WORDS,
@@ -165,7 +165,7 @@ def test_analysis_survives_model_failure(profiler, failure):
 
     assert analysis.model_available is False
     assert analysis.diagnosis.overall_level is not None
-    assert analysis.discipline is None
+    assert analysis.discipline == "General"
     assert "meticulous" in analysis.suggested_keywords
     assert analysis.warnings
 
@@ -257,6 +257,22 @@ def test_proper_name_keyword_is_unrated_and_not_glossed(profiler):
     text = "Yesterday we met Zbigniew in the park."
 
     result, _ = run(profiler, [reply(text)] * 2, text=text, keywords=["Zbigniew"])
+
+    assert result.keywords[0].cefr_level is None
+    assert result.keywords[0].glossed is False
+
+
+@pytest.mark.parametrize(
+    ("text", "keyword"),
+    [
+        ("Whopper sales rose quickly this year.", "Whopper"),
+        ("We enjoy the Nordic winter here.", "Nordic"),
+    ],
+)
+def test_brand_or_demonym_keyword_is_unrated(profiler, text, keyword):
+    result, _ = run(
+        profiler, [reply(text)] * 2, text=text, level="A1", keywords=[keyword]
+    )
 
     assert result.keywords[0].cefr_level is None
     assert result.keywords[0].glossed is False
@@ -375,7 +391,8 @@ def test_prompt_demands_paraphrase_instead_of_copying(profiler):
 def test_adaptation_within_parity_uses_one_call(profiler):
     adapted = words(22)
 
-    result, client = run(profiler, [reply(adapted)])
+    # The filler measures A2, so a higher target would call it an undershoot.
+    result, client = run(profiler, [reply(adapted)], level="A2")
 
     assert len(client.calls) == 1
     assert result.adapted_text == adapted
@@ -390,7 +407,7 @@ def test_adaptation_within_parity_uses_one_call(profiler):
 
 
 def test_prompt_states_the_word_range(profiler):
-    _, client = run(profiler, [reply(words(20))])
+    _, client = run(profiler, [reply(words(20))], level="A2")
 
     assert "18" in client.prompt() and "22" in client.prompt()
 
@@ -486,14 +503,14 @@ def test_control_condition_records_no_level_change(profiler, level, i_plus_1):
 
 def test_untargeted_condition_strips_all_lexical_targeting(profiler):
     result, client = run(
-        profiler, [reply(words(20))], level="B1", i_plus_1=True,
+        profiler, [reply(words(20))], level="A2", i_plus_1=True,
         condition="untargeted_adaptation", keywords=["plausible", "dog"],
     )
 
     assert result.keywords == []
     assert result.missing_keywords == []
     assert result.i_plus_1 is False
-    assert result.target_level == "B1"
+    assert result.target_level == "A2"
     assert len(client.calls) == 1  # stripped keywords cannot trigger a retry
     assert "plausible" not in client.prompt().split("<source>")[0]
     assert "GLOSS" not in client.prompt()
@@ -843,7 +860,7 @@ def test_comparison_table_covers_every_measure(profiler):
 
 
 def test_change_summary_reports_syntax_and_vocabulary_shifts(profiler):
-    result, _ = run(profiler, [reply(SIMPLE)], condition="untargeted_adaptation")
+    result, _ = run(profiler, [reply(SIMPLE)] * 2, condition="untargeted_adaptation")
 
     summary = result.comparison.change_summary
     assert "Syntax: average sentence length fell from 20.0 to" in summary
@@ -1256,7 +1273,7 @@ def test_lowering_the_level_adds_explicit_simplification_rules(profiler):
     _, client = run(profiler, [reply(REWRITE)] * 2, level="A2")
 
     for rule in (
-        "simple A1-A2 words", "10-14 words",
+        "simple A1-A2 words", "12-16 words",
         "never only insert definitions into copied sentences",
         "not, never, no and without",
     ):
@@ -1266,8 +1283,241 @@ def test_lowering_the_level_adds_explicit_simplification_rules(profiler):
 def test_no_simplification_rules_without_lowering(profiler):
     _, client = run(profiler, [reply(REWRITE)], level="C2")
 
-    assert "10-14 words" not in client.prompt()
+    assert "The target is below the source level" not in client.prompt()
+    assert "Sentences: average" not in client.prompt()
     assert "not, never, no and without" in client.prompt()
+
+
+@pytest.mark.parametrize(
+    ("level", "targets"),
+    [
+        ("A1", ["9-12 words", "simple sentences", "and, but, so"]),
+        ("A1+", ["9-12 words"]),
+        ("A2", ["12-16 words", "compound sentences", "and, but, so, or",
+                "because, when, if", "never chop"]),
+        ("A2+", ["12-16 words"]),
+        ("B1", ["15-19 words", "compound and complex",
+                "however, for example, as a result", "B2-C2"]),
+        ("B1+", ["15-19 words"]),
+    ],
+)
+def test_prompt_sets_level_calibrated_syntax_targets(profiler, level, targets):
+    _, client = run(profiler, [reply(REWRITE)] * 2, level=level)
+
+    for target in targets:
+        assert target in client.prompt()
+    assert "short clauses" not in client.prompt()
+
+
+def test_lowering_to_b1_keeps_b1_vocabulary_available(profiler):
+    _, client = run(profiler, [reply(REWRITE)] * 2, level="B1")
+
+    assert "replace every harder word with A1-B1 words" in client.prompt()
+
+
+# --- undershooting the target ---
+
+# 18 words: hard vocabulary keeps the level high, but the sentences average 4.5.
+CHOPPY_HARD = (
+    "Meticulous researchers hesitated. They abandoned the plausible plan. Their dog "
+    "was sick. Awful weather also intensified the dilemma."
+)
+# 19 words of very easy, very short sentences: measured far below B1.
+CHOPPY_EASY = (
+    "The team was good. They had a plan. They did not go. A dog was sick. It was bad."
+)
+UNDERSHOOT = (
+    "combine choppy micro-sentences with natural conjunctions (and, but, so, "
+    "because, when)"
+)
+
+
+def correction(client) -> str:
+    """The feedback line of the retry."""
+    return client.prompt(1).splitlines()[-1]
+
+
+def test_a_level_below_the_target_is_retried_with_feedback(profiler):
+    # WITHIN measures B1 and uses no word above it.
+    result, client = run(profiler, [reply(CHOPPY_EASY), reply(WITHIN)], level="B1")
+
+    assert "below the B1 target" in correction(client)
+    assert UNDERSHOOT in correction(client)
+    assert result.adapted_text == WITHIN
+    assert not any("simpler than requested" in w for w in result.warnings)
+
+
+@pytest.mark.parametrize(("level", "floor"), [("B1", "11.5"), ("A2+", "9.5")])
+def test_choppy_sentences_are_retried_even_at_the_right_level(profiler, level, floor):
+    _, client = run(profiler, [reply(CHOPPY_HARD), reply(REWRITE)], level=level)
+
+    assert f"averaged 4.5 words per sentence (at least {floor})" in correction(client)
+    assert UNDERSHOOT in correction(client)
+    assert f"below the {level} target" not in correction(client)
+
+
+@pytest.mark.parametrize("level", ["A1", "A2"])
+def test_levels_without_a_sentence_floor_accept_short_sentences(profiler, level):
+    _, client = run(profiler, [reply(CHOPPY_HARD)] * 2, level=level)
+
+    assert UNDERSHOOT not in client.prompt(1)
+
+
+def test_a_remaining_undershoot_is_flagged(profiler):
+    result, client = run(profiler, [reply(CHOPPY_EASY)] * 2, level="B1")
+
+    assert len(client.calls) == 2
+    assert any("simpler than requested" in w for w in result.warnings)
+
+
+def test_a_connected_attempt_beats_a_choppy_one(profiler):
+    longer = f"{REWRITE} Then they all went home."
+
+    result, _ = run(profiler, [reply(longer), reply(CHOPPY_HARD)], level="B1+")
+
+    assert result.adapted_text == longer
+
+
+def test_a_source_below_the_target_cannot_undershoot(profiler):
+    text = "The dog was sick. The day was bad. We did not go."
+
+    _, client = run(profiler, [reply(text)] * 2, text=text, level="B1")
+
+    assert UNDERSHOOT not in client.prompt(1)
+
+
+def test_a_choppy_source_sets_no_sentence_floor(profiler):
+    reworded = (
+        "Careful teams waited. They left the likely plan. Their pet was ill. Bad "
+        "weather made it worse."
+    )
+
+    result, _ = run(
+        profiler, [reply(reworded)] * 2, text=CHOPPY_HARD, level="B1"
+    )
+
+    assert not any("words per sentence (at least" in w for w in result.warnings)
+
+
+# --- corpus-backed synonym hints ---
+
+
+def test_retry_offers_verified_synonyms_for_words_above_target(profiler, monkeypatch):
+    senses = [FakeSynset(["abandon", "leave", "never_mind"], [FakeSynset(["go"])])]
+    use_corpora(monkeypatch, wordnet=FakeWordNet({("abandon", "v"): senses}))
+
+    _, client = run(profiler, [reply(OVER), reply(WITHIN)], level="A2+")
+
+    assert "abandon (B1) [try: leave, go]" in client.prompt(1)
+    assert "only where it fits the meaning" in client.prompt(1)
+    assert "[try:" not in client.prompt(0)
+
+
+def test_a_negating_synonym_is_never_offered(profiler, monkeypatch):
+    senses = [FakeSynset(["never", "leave"])]
+    use_corpora(monkeypatch, wordnet=FakeWordNet({("abandon", "v"): senses}))
+
+    _, client = run(profiler, [reply(OVER), reply(WITHIN)], level="A2+")
+
+    assert "abandon (B1) [try: leave]" in client.prompt(1)
+
+
+def test_retry_names_words_without_hints_when_wordnet_is_absent(profiler, monkeypatch):
+    use_corpora(monkeypatch)
+
+    _, client = run(profiler, [reply(OVER), reply(WITHIN)], level="A2+")
+
+    assert "abandon (B1)" in client.prompt(1)
+    assert "[try:" not in client.prompt(1)
+
+
+# --- proper nouns and brands ---
+
+BRANDED = (
+    "Yesterday our team ate a McMuffin at Burger King and then walked home along "
+    "the river."
+)
+
+
+def test_prompt_tells_the_model_to_keep_names_unchanged(profiler):
+    _, client = run(profiler, [reply(BRANDED)] * 2, text=BRANDED, level="A2")
+
+    line = prompt_line(client, "PROPER NAMES AND BRANDS")
+    assert "McMuffin, Burger King" in line
+    assert "exactly as written" in line
+    assert "never replace one with a generic noun" in line
+
+
+def test_prompt_has_no_name_line_without_names(profiler):
+    _, client = run(profiler, [reply(REWRITE)] * 2)
+
+    assert prompt_line(client, "PROPER NAMES AND BRANDS") == ""
+
+
+def test_each_block_lists_only_its_own_names(profiler):
+    text = f"{words(240, 'we', 'like', 'McMuffin')}\n\n{words(240, 'cat')}"
+
+    _, client = run(
+        profiler, [reply(NEW_FIRST), reply(NEW_SECOND)] * 2, text=text, level="C2"
+    )
+
+    assert "McMuffin" in prompt_line(client, "PROPER NAMES AND BRANDS")
+    assert "PROPER NAMES" not in client.prompt(len(client.calls) - 1)
+
+
+# --- validation metrics ---
+
+
+def test_result_carries_source_and_adapted_validation_metrics(profiler):
+    result, _ = run(profiler, [reply(REWRITE)] * 2)
+
+    before, after = profiler.diagnose(SOURCE), profiler.diagnose(REWRITE)
+    assert result.validation_metrics == {
+        "source_lexical_score": before.lexical_score,
+        "adapted_lexical_score": after.lexical_score,
+        "source_syntactic_score": before.syntactic_score,
+        "adapted_syntactic_score": after.syntactic_score,
+        "source_words_per_sentence": 20.0,
+        "adapted_words_per_sentence": 20.0,
+        "source_subordinate_clauses": before.syntactic.clauses_per_sentence,
+        "adapted_subordinate_clauses": after.syntactic.clauses_per_sentence,
+        "adapted_connective_density": after.syntactic.connective_density,
+        "ngsl_coverage_pct": after.lexical.ngsl_coverage_pct,
+        "nawl_coverage_pct": after.lexical.nawl_coverage_pct,
+    }
+
+
+# --- discipline ---
+
+
+@pytest.mark.parametrize(
+    "answer", ["", "  ", "Unknown", "uncertain.", "N/A", "None", "Not sure", None]
+)
+def test_an_uncertain_discipline_falls_back_to_general(profiler, answer):
+    client = FakeOllama(OPINION | {"discipline": answer})
+
+    analysis = Adapter(profiler, client).analyze(SOURCE)
+
+    assert analysis.discipline == "General"
+    assert analysis.model_available is True
+
+
+def test_a_detected_topic_is_kept(profiler):
+    client = FakeOllama(OPINION | {"discipline": "Space & Science"})
+
+    assert Adapter(profiler, client).analyze(SOURCE).discipline == "Space & Science"
+
+
+def test_classification_prompt_asks_for_the_topic_without_linguistics(profiler):
+    client = FakeOllama(OPINION)
+
+    Adapter(profiler, client).analyze(SOURCE)
+
+    prompt = client.prompt()
+    for domain in ("Food & Consumer Culture", "Space & Science", "Economics", "General"):
+        assert domain in prompt
+    assert "topic" in prompt
+    assert "linguistic" not in prompt.lower()
 
 
 def test_glosses_are_requested_in_simple_words(profiler):

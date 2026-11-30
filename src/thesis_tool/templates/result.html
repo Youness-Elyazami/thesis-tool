@@ -81,7 +81,7 @@
   <div class="table">
     <table>
       <tr><th scope="row">Participant / condition</th><td>{{ participant_id }} / <span title="CSV value: {{ result.condition }}">{{ condition_label }}</span></td></tr>
-      <tr><th scope="row">Discipline (not logged)</th><td id="result-discipline">not set</td></tr>
+      <tr><th scope="row">Discipline (not logged)</th><td id="result-discipline">{{ default_discipline }}</td></tr>
       <tr><th scope="row">Source level</th><td>{{ result.source_level }}</td></tr>
       <tr><th scope="row">Target level</th><td>{{ result.target_level }}{% if result.i_plus_1 %} (i+1){% endif %}</td></tr>
       <tr><th scope="row">Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>

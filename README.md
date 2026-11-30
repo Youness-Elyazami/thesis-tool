@@ -21,6 +21,12 @@ safe to run again.
 An internet connection is needed on the first run: Python packages, the spaCy model,
 Ollama and the default model `qwen3.5:4b` (several gigabytes) are downloaded.
 
+The setup scripts also fetch two NLTK corpora into `.venv`, WordNet (about 11 MB) and a
+list of first names, for name detection and synonym hints. Without them STAT still runs,
+with weaker name detection and no synonym hints; run the setup script again once online.
+NLTK refuses to download through an `HTTP(S)_PROXY`, so fetch them without one. Install
+the same corpora on every data-collection computer, because they affect the measurements.
+
 ## What STAT checks at every start
 
 | Dependency | If missing |
@@ -99,6 +105,12 @@ Adaptations and reading times are appended to `data/study_records.db`; export th
 with **Export CSV** in the top bar or the History panel. **Read adapted text only** hides
 everything but the passage and shows no timer, but **Back to results** logs the time spent
 and the clicks on the passage. Every visit adds a row, including a researcher's preview.
+
+Each row also holds STAT's own sub-metrics for comparison with TAALES, TAACO and TAASSC:
+lexical and syntactic scores, words and subordinate clauses per sentence (source and
+adapted), connective density, and NGSL/NAWL coverage of the adapted text, measured
+against the bundled [word lists](src/thesis_tool/wordlists/README.md) (CC BY-SA 4.0).
+Rows logged by an earlier version have empty sub-metrics.
 
 ## Appearance
 

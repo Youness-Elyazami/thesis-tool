@@ -16,5 +16,7 @@ if ! command -v uv >/dev/null 2>&1; then
 fi
 
 uv sync
+# WordNet and the name list, fetched once; STAT also runs without them.
+uv run python -c "from thesis_tool.profiler import download_corpora; download_corpora()"
 uv run python scripts/install_desktop_entry.py
 exec uv run stat-app "$@"

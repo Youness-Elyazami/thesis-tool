@@ -224,7 +224,7 @@
         }
         draft.source_text = source;
         if (here() === 2) draft.discipline ||= byId("discipline").value;
-        else byId("result-discipline").textContent = draft.discipline || "not set";
+        else byId("result-discipline").textContent = draft.discipline || {{ default_discipline|tojson }};
       }
       keep();
     }

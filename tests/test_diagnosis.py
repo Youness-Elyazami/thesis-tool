@@ -272,6 +272,7 @@ def test_text_without_words_has_zeroed_syntactic_metrics(profiler, text):
         "mean_tree_depth": 0.0,
         "passives_per_sentence": 0.0,
         "complex_nominal_ratio": 0.0,
+        "connective_density": 0.0,
     }
 
 

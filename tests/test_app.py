@@ -20,7 +20,8 @@ from thesis_tool.app import (
     WINDOW_QUIPS,
     create_app,
 )
-from thesis_tool.profiler import get_profiler
+from thesis_tool.profiler import LexicalProfiler, get_profiler
+from thesis_tool.storage import COLUMNS, StudyStore
 
 SOURCE = (
     "The meticulous researchers decided to abandon the plausible plan because "
@@ -225,6 +226,7 @@ def test_selected_model_is_used_and_logged(client, fake, db_path):
 
 
 def test_checked_i_plus_1_and_blank_level_are_applied(client, fake):
+    fake.replies.append(REWRITE)  # B1+ undershoots a B2+ target, so STAT retries
     adapt(client, fake, target_level="", i_plus_1="on")
 
     (row,) = export(client)
@@ -395,6 +397,114 @@ def test_export_keeps_unicode_and_neutralises_formulas(client, fake):
 
     (row,) = export(client)
     assert row["adapted_text"] == "'" + text
+
+
+# --- external validation sub-metrics ---
+
+SUB_METRICS = [
+    "source_lexical_score", "adapted_lexical_score", "source_syntactic_score",
+    "adapted_syntactic_score", "source_words_per_sentence",
+    "adapted_words_per_sentence", "source_subordinate_clauses",
+    "adapted_subordinate_clauses", "adapted_connective_density", "ngsl_coverage_pct",
+    "nawl_coverage_pct",
+]
+
+
+def test_export_has_every_validation_sub_metric(client, fake):
+    adapt(client, fake)
+
+    (row,) = export(client)
+    profiler = get_profiler()
+    before, after = profiler.diagnose(SOURCE), profiler.diagnose(row["adapted_text"])
+    assert set(SUB_METRICS) <= row.keys()
+    assert float(row["source_lexical_score"]) == before.lexical_score
+    assert float(row["adapted_lexical_score"]) == after.lexical_score
+    assert float(row["source_syntactic_score"]) == before.syntactic_score
+    assert float(row["adapted_syntactic_score"]) == after.syntactic_score
+    assert float(row["source_words_per_sentence"]) == 20.0
+    assert float(row["adapted_words_per_sentence"]) == 22.0
+    assert float(row["source_subordinate_clauses"]) == (
+        before.syntactic.clauses_per_sentence
+    )
+    assert float(row["adapted_subordinate_clauses"]) == (
+        after.syntactic.clauses_per_sentence
+    )
+    assert float(row["adapted_connective_density"]) == (
+        after.syntactic.connective_density
+    )
+
+
+def test_control_rows_measure_the_unchanged_text_twice(client, fake):
+    client.post("/adapt", data=FORM | {"condition_group": "control"})
+
+    (row,) = export(client)
+    for name in ("lexical_score", "words_per_sentence", "subordinate_clauses"):
+        assert row[f"source_{name}"] == row[f"adapted_{name}"] != ""
+
+
+def test_reading_rows_repeat_the_sub_metrics(client, fake):
+    first = event_id(adapt(client, fake))
+    client.post(
+        "/reading",
+        data={"event_id": first, "reading_duration_ms": 5, "interaction_count": 0},
+    )
+
+    original, reading = export(client)
+    assert [reading[name] for name in SUB_METRICS] == [
+        original[name] for name in SUB_METRICS
+    ]
+
+
+def test_export_reports_word_list_coverage_of_the_adapted_text(tmp_path, db_path):
+    (tmp_path / "ngsl.csv").write_text("the\ndog\n", encoding="utf-8")
+    (tmp_path / "nawl.csv").write_text("hypothesis\n", encoding="utf-8")
+    app = create_app(
+        profiler=LexicalProfiler(wordlist_dir=tmp_path),
+        client=FakeOllama(),
+        db_path=db_path,
+    )
+    text = "The dog tests the hypothesis."
+
+    with TestClient(app, client=("127.0.0.1", 50000)) as local:
+        local.post(
+            "/adapt",
+            data=FORM | {"source_text": text, "condition_group": "control"},
+        )
+        (row,) = export(local)
+
+    assert float(row["ngsl_coverage_pct"]) == 60.0
+    assert float(row["nawl_coverage_pct"]) == 20.0
+
+
+def test_a_database_from_an_earlier_version_gains_the_new_columns(tmp_path):
+    path = tmp_path / "study_records.db"
+    old = {name: kind for name, kind in COLUMNS.items() if name not in SUB_METRICS}
+    connection = sqlite3.connect(path)
+    columns = ", ".join(f"{name} {kind}" for name, kind in old.items())
+    required = {
+        name: 1 if "INTEGER" in kind else "x"
+        for name, kind in old.items()
+        if "NOT NULL" in kind
+    }
+    with connection:
+        connection.execute(
+            f"CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, {columns})"
+        )
+        connection.execute(
+            f"INSERT INTO events ({', '.join(required)}) "
+            f"VALUES ({', '.join('?' * len(required))})",
+            list(required.values()),
+        )
+    connection.close()
+
+    store = StudyStore(path)
+    store.append(required | {"adapted_lexical_score": 2.5})
+    StudyStore(path)  # reopening changes nothing
+
+    first, second = csv.DictReader(io.StringIO(store.export_csv()))
+    assert first["participant_id"] == "x" and first["adapted_lexical_score"] == ""
+    assert second["adapted_lexical_score"] == "2.5"
+    assert set(SUB_METRICS) <= first.keys()
 
 
 # --- STAT interface ---
@@ -1002,6 +1112,19 @@ def test_discipline_can_be_corrected_without_adding_a_form_field(client, fake):
 
     field = re.search(r'<input[^>]*id="discipline"[^>]*>', page).group()
     assert 'value="Applied Linguistics"' in field and "name=" not in field
+
+
+def test_discipline_is_general_when_the_model_cannot_tell(client, fake):
+    fake.replies.append(ConnectionError("refused"))
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    field = re.search(r'<input[^>]*id="discipline"[^>]*>', page).group()
+    assert 'value="General"' in field
+    assert "Applied Linguistics" not in page
+    result = adapt(client, fake).text
+    assert '<td id="result-discipline">General</td>' in result
+    assert 'draft.discipline || "General"' in result
 
 
 @pytest.mark.parametrize("step", [1, 2, 3])

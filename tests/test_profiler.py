@@ -1,8 +1,14 @@
+import sys
+from pathlib import Path
+
 import pytest
 from cefrpy import CEFRLevel
 
+from fakes import FakeSynset, FakeWordNet, use_corpora
+from thesis_tool import profiler as profiler_module
 from thesis_tool.profiler import (
     GRANULAR_LEVELS,
+    LexicalProfiler,
     american_spelling,
     get_profiler,
     infer_level_from_zipf,
@@ -84,7 +90,9 @@ def test_total_tokens_excludes_punctuation_and_whitespace(profiler):
     [
         (7.0, CEFRLevel.A2),
         (5.0, CEFRLevel.A2),
-        (4.99, CEFRLevel.B2),
+        (4.99, CEFRLevel.B1),
+        (4.5, CEFRLevel.B1),
+        (4.49, CEFRLevel.B2),
         (4.0, CEFRLevel.B2),
         (3.99, CEFRLevel.C2),
         (0.0, CEFRLevel.C2),
@@ -379,8 +387,14 @@ def test_a_name_opening_a_sentence_is_recognised_from_the_source(profiler):
     text = "Nordic nations like the plan."
 
     assert profiler.words_above(text, "A2", names_from="We like the Nordic plan.") == {}
-    # No evidence of a name anywhere: the capital may only mark the sentence start.
-    assert profiler.words_above(text, "A2") == {"nordic": "C2"}
+    # A demonym is known from the gazetteer, so it needs no other evidence.
+    assert profiler.words_above(text, "A2") == {}
+
+
+def test_a_sentence_opening_word_without_name_evidence_is_flagged(profiler):
+    assert profiler.words_above("Meticulous nations like the plan.", "A2") == {
+        "meticulous": "C2"
+    }
 
 
 @pytest.mark.parametrize(
@@ -422,3 +436,296 @@ def test_a_word_that_only_resembles_a_keyword_is_flagged(profiler):
 def test_words_above_rejects_an_unknown_level(profiler):
     with pytest.raises(ValueError, match="level"):
         profiler.words_above(LADDER, "D1")
+
+
+# --- offline corpora: safe lazy loading ---
+
+
+class MissingCorpus:
+    def ensure_loaded(self):
+        raise LookupError("corpus not installed")
+
+
+@pytest.mark.parametrize("name", ["wordnet", "names"])
+def test_missing_nltk_data_loads_as_none(monkeypatch, name):
+    monkeypatch.setattr(f"nltk.corpus.{name}", MissingCorpus())
+    profiler_module._corpus.cache_clear()
+
+    try:
+        assert profiler_module._corpus(name) is None
+    finally:
+        profiler_module._corpus.cache_clear()
+
+
+def test_profiler_works_without_any_nltk_data(monkeypatch):
+    use_corpora(monkeypatch)
+    offline = LexicalProfiler()
+
+    diagnosis = offline.diagnose("Yesterday I tried a McMuffin with a Blorptastic sauce.")
+
+    assert diagnosis.overall_level is not None
+    assert diagnosis.proper_nouns == ["McMuffin", "Blorptastic"]
+    assert offline.synonym_hints("They abandon it.", ["abandon"], "A2") == {}
+
+
+def test_download_fetches_both_corpora_into_the_environment(monkeypatch, capsys):
+    asked = []
+    use_corpora(monkeypatch)
+    monkeypatch.setattr(
+        "nltk.download",
+        lambda name, **options: asked.append((name, options["download_dir"])) or False,
+    )
+
+    profiler_module.download_corpora()  # offline: reports, never raises
+
+    folder = str(Path(sys.prefix, "nltk_data"))
+    assert asked == [("wordnet", folder), ("names", folder)]
+    assert "wordnet" in capsys.readouterr().out
+
+
+def test_download_skips_installed_corpora(monkeypatch):
+    use_corpora(monkeypatch, wordnet=object(), names=object())
+    monkeypatch.setattr("nltk.download", lambda *a, **k: pytest.fail("downloaded"))
+
+    profiler_module.download_corpora()
+
+
+# --- proper nouns and brands ---
+
+BRANDS = "Yesterday I ordered a McMuffin and a Whopper at the Nordic diner."
+
+
+def rated_lemmas(diagnosis):
+    return set().union(*diagnosis.lexical.cefr_examples.values())
+
+
+def test_brands_and_demonyms_are_not_rated_as_vocabulary(profiler):
+    diagnosis = profiler.diagnose(BRANDS)
+
+    assert not {"mcmuffin", "whopper", "nordic"} & rated_lemmas(diagnosis)
+    assert {"yesterday", "order", "diner"} <= rated_lemmas(diagnosis)
+    assert diagnosis.proper_nouns == ["McMuffin", "Whopper", "Nordic"]
+    assert not {"mcmuffin", "whopper", "nordic"} & set(
+        profiler.words_above(BRANDS, "A1")
+    )
+
+
+def test_a_known_brand_opening_a_sentence_is_recognised(profiler):
+    text = "Whopper sales rose quickly."
+
+    assert "whopper" not in rated_lemmas(profiler.diagnose(text))
+    assert "whopper" not in profiler.words_above(text, "A2")
+
+
+def test_multiword_brands_are_listed_as_one_name(profiler):
+    diagnosis = profiler.diagnose("We often eat at Burger King after work.")
+
+    assert diagnosis.proper_nouns == ["Burger King"]
+
+
+def test_unknown_capitalised_word_inside_a_sentence_is_a_name(profiler):
+    diagnosis = profiler.diagnose("We tried the new Blorptastic sauce.")
+
+    assert "blorptastic" not in rated_lemmas(diagnosis)
+    assert diagnosis.proper_nouns == ["Blorptastic"]
+
+
+@pytest.mark.parametrize(
+    "text", ["Blorptastic ideas help us.", "We like blorptastic ideas."]
+)
+def test_unknown_word_without_name_evidence_stays_rated(profiler, text):
+    assert profiler.words_above(text, "A2") == {"blorptastic": "C2"}
+
+
+def test_plain_text_has_no_proper_nouns(profiler):
+    assert profiler.diagnose(LADDER).proper_nouns == []
+
+
+def test_title_case_headings_are_not_listed_as_names(profiler):
+    # spaCy reads such headings as organisations or buildings.
+    text = "Cheap Meals and Short Time\n\nMany families like them."
+
+    assert profiler.diagnose(text).proper_nouns == []
+
+
+def test_a_hyphenated_name_stays_whole(profiler):
+    text = "We drink cold Coca-Cola at lunch."
+
+    assert profiler.diagnose(text).proper_nouns == ["Coca-Cola"]
+
+
+def test_brands_are_left_out_of_the_coverage_profile(profiler):
+    plain = profiler.profile("I ordered a sandwich.", "A1")
+    branded = profiler.profile("I ordered a Whopper sandwich.", "A1")
+
+    assert branded.content_tokens == plain.content_tokens
+
+
+# --- everyday words cefrpy lacks or rates C2 ---
+
+
+@pytest.mark.parametrize(
+    ("lemma", "pos", "level"),
+    [
+        ("anytime", "ADV", CEFRLevel.B1),  # listed: Zipf is below the threshold
+        ("combo", "NOUN", CEFRLevel.B1),
+        ("gonna", "VERB", CEFRLevel.A2),  # cefrpy C2, Zipf above 5
+    ],
+)
+def test_everyday_words_are_not_left_at_c2(profiler, lemma, pos, level):
+    found, _, is_inferred = profiler.lookup(lemma, pos)
+
+    assert (found, is_inferred) == (level, True)
+
+
+def test_rare_dictionary_c2_words_stay_c2(profiler):
+    level, zipf, is_inferred = profiler.lookup("meticulous", "ADJ")
+
+    assert (level, is_inferred) == (CEFRLevel.C2, False)
+    assert zipf < 4.5
+
+
+# --- NGSL and NAWL coverage ---
+
+FAMILIES = "The dog ran. The McMuffin proves our hypotheses."
+
+
+def test_coverage_counts_word_family_members(tmp_path):
+    (tmp_path / "ngsl.csv").write_text(
+        "# headword, forms\nthe\ndog,dogs,,\nrun,runs,running,ran\n", encoding="utf-8"
+    )
+    (tmp_path / "nawl.csv").write_text("hypothesis hypotheses\n", encoding="utf-8")
+
+    lexical = LexicalProfiler(wordlist_dir=tmp_path).diagnose(FAMILIES).lexical
+
+    # 7 words once the brand is left out; "The", "dog", "ran" and "The" are NGSL.
+    assert lexical.ngsl_coverage_pct == 57.14
+    assert lexical.nawl_coverage_pct == 14.29
+
+
+def test_coverage_matches_both_spellings(tmp_path):
+    (tmp_path / "ngsl.csv").write_text("color\n", encoding="utf-8")
+
+    lexical = LexicalProfiler(wordlist_dir=tmp_path).diagnose("Colour.").lexical
+
+    assert lexical.ngsl_coverage_pct == 100.0
+
+
+def test_a_word_list_saved_in_windows_encoding_is_read(tmp_path):
+    # The official NAWL file is Windows-1252, not UTF-8.
+    (tmp_path / "nawl.csv").write_bytes("regime,régime\r\n".encode("cp1252"))
+
+    lexical = LexicalProfiler(wordlist_dir=tmp_path).diagnose("A régime.").lexical
+
+    assert lexical.nawl_coverage_pct == 50.0
+
+
+def test_the_official_lists_are_bundled(profiler):
+    lexical = profiler.diagnose("The dog has abdominal pain.").lexical
+
+    # "the", "dog", "has" and "pain" are NGSL; "abdominal" is NAWL.
+    assert lexical.ngsl_coverage_pct == 80.0
+    assert lexical.nawl_coverage_pct == 20.0
+
+
+def test_supplementary_numbers_count_as_ngsl(profiler):
+    lexical = profiler.diagnose("We have two hundred dogs.").lexical
+
+    assert lexical.ngsl_coverage_pct == 100.0
+
+
+@pytest.mark.parametrize(
+    ("files", "coverage"),
+    [
+        ({"ngsl.csv": "dogs\n", "ngsl_sup.csv": "two,twos\n"}, 100.0),
+        ({"ngsl.csv": "dogs\n"}, 50.0),
+        ({"ngsl_sup.csv": "two,twos\n"}, None),  # a supplement is not the list
+    ],
+)
+def test_the_supplement_only_extends_the_ngsl(tmp_path, files, coverage):
+    for name, content in files.items():
+        (tmp_path / name).write_text(content, encoding="utf-8-sig")
+
+    lexical = LexicalProfiler(wordlist_dir=tmp_path).diagnose("Two dogs.").lexical
+
+    assert lexical.ngsl_coverage_pct == coverage
+
+
+def test_coverage_is_unknown_without_the_word_lists(tmp_path):
+    lexical = LexicalProfiler(wordlist_dir=tmp_path).diagnose(LADDER).lexical
+
+    assert lexical.ngsl_coverage_pct is None
+    assert lexical.nawl_coverage_pct is None
+
+
+# --- connective density ---
+
+
+@pytest.mark.parametrize(
+    ("text", "density"),
+    [
+        ("The dog ran and the cat sat, but we stayed because it rained.", 0.2308),
+        ("We like fruit, for example apples.", 0.1667),  # one phrase, six words
+        ("The dog is so big.", 0.0),  # an intensifier
+        ("He left after lunch.", 0.0),  # a preposition
+    ],
+)
+def test_connective_density_is_connectives_per_word(profiler, text, density):
+    assert profiler.diagnose(text).syntactic.connective_density == density
+
+
+# --- corpus-backed synonym hints ---
+
+
+def test_hints_are_verified_words_at_or_below_the_target(profiler, monkeypatch):
+    senses = [
+        FakeSynset(
+            ["abandon", "vacate", "give_up", "leave"],
+            hypernyms=[FakeSynset(["Go", "go"])],
+        )
+    ]
+    use_corpora(monkeypatch, wordnet=FakeWordNet({("abandon", "v"): senses}))
+
+    hints = profiler.synonym_hints("They abandoned it.", ["abandon"], "A2")
+
+    assert hints == {"abandon": ["leave", "go"]}
+
+
+def test_a_word_that_rarely_has_this_sense_is_not_offered(profiler, monkeypatch):
+    sense = FakeSynset(["comprehend", "cover", "understand"])
+    other = [FakeSynset(["lid"]), FakeSynset(["hide"]), FakeSynset(["protect"])]
+    use_corpora(
+        monkeypatch,
+        wordnet=FakeWordNet(
+            {("comprehend", "v"): [sense], ("cover", "v"): [*other, sense]}
+        ),
+    )
+
+    hints = profiler.synonym_hints("We comprehend it.", ["comprehend"], "A2")
+
+    assert hints == {"comprehend": ["understand"]}
+
+
+def test_adjective_hints_use_similar_senses(profiler, monkeypatch):
+    senses = [
+        FakeSynset(["meticulous"], similar=[FakeSynset(["careful", "punctilious"])])
+    ]
+    use_corpora(monkeypatch, wordnet=FakeWordNet({("meticulous", "a"): senses}))
+
+    hints = profiler.synonym_hints("A meticulous plan.", ["meticulous"], "A2")
+
+    assert hints == {"meticulous": ["careful"]}
+
+
+@pytest.mark.skipif(
+    profiler_module._corpus("wordnet") is None, reason="WordNet is not installed"
+)
+def test_real_wordnet_hints_stay_within_the_target(profiler):
+    hints = profiler.synonym_hints(
+        "They must abandon the difficult task.", ["abandon"], "A2"
+    )
+
+    assert hints["abandon"]
+    assert all(
+        profiler.lookup(word, "VERB")[0] <= CEFRLevel.A2 for word in hints["abandon"]
+    )

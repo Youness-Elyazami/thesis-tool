@@ -2,8 +2,11 @@
 
 import math
 import re
+import sys
+import threading
 from collections.abc import Iterable
 from functools import lru_cache
+from pathlib import Path
 
 import spacy
 from cefrpy import CEFRAnalyzer, CEFRLevel
@@ -22,6 +25,61 @@ CONTENT_POS = {"NOUN": "NN", "VERB": "VB", "ADJ": "JJ", "ADV": "RB"}
 # Content lemmas rarer than this are jargon candidates. CEFR level is ignored so
 # that proficiency and domain register stay separate dimensions.
 JARGON_ZIPF = 3.5
+
+# From this Zipf frequency a word that cefrpy lacks, or rates C2, is everyday usage.
+EVERYDAY_ZIPF = 4.5
+# Informal everyday words that wordfreq counts below that threshold.
+EVERYDAY_WORDS = {"anytime": CEFRLevel.B1, "combo": CEFRLevel.B1}
+
+# NLTK corpora, downloaded once by the setup scripts; STAT also runs without them.
+CORPORA = ("wordnet", "names")
+WORDNET_LOCK = threading.Lock()  # the reader shares file handles between threads
+WORDNET_POS = {"NOUN": "n", "VERB": "v", "ADJ": "a", "ADV": "r"}
+HINT_SENSES = 3  # synonym hints come from a word's commonest senses
+HINT_MIN_ZIPF = 4.0  # rarer synonyms would not help a learner
+
+# NGSL and NAWL word families, one per line, in ngsl.csv and nawl.csv.
+WORDLIST_DIR = Path(__file__).resolve().parent / "wordlists"
+WORDLIST_SEPARATOR = re.compile(r"[,;\s]+")
+
+# Marks entities found by STAT's own patterns, as opposed to the statistical model.
+GAZETTEER_ID = "gazetteer"
+NAME_ENTITIES = {"PERSON", "NORP", "ORG", "GPE", "LOC", "FAC", "PRODUCT"}
+BRANDS = (
+    "Adidas", "Airbnb", "Big Mac", "Burger King", "Coca-Cola", "Coke", "Disney",
+    "Facebook", "Frappuccino", "Google", "IKEA", "Instagram", "KFC", "KitKat", "Lego",
+    "McDonald", "McMuffin", "McNugget", "Microsoft", "Netflix", "Nike", "Nutella",
+    "Oreo", "Pepsi", "PlayStation", "Samsung", "Snapchat", "Sony", "Spotify",
+    "Starbucks", "Tesla", "TikTok", "Toyota", "Uber", "Walmart", "WhatsApp", "Whopper",
+    "Xbox", "YouTube",
+)
+DEMONYMS = (
+    "African", "Algerian", "American", "Arab", "Argentinian", "Asian", "Australian",
+    "Austrian", "Belgian", "Brazilian", "British", "Canadian", "Chilean", "Chinese",
+    "Colombian", "Cuban", "Danish", "Dutch", "Egyptian", "English", "European",
+    "Finnish", "French", "German", "Greek", "Icelandic", "Indian", "Indonesian",
+    "Iranian", "Irish", "Israeli", "Italian", "Japanese", "Kenyan", "Korean", "Latin",
+    "Mediterranean", "Mexican", "Moroccan", "Nigerian", "Nordic", "Norwegian",
+    "Pakistani", "Peruvian", "Portuguese", "Russian", "Saudi", "Scandinavian",
+    "Scottish", "Spanish", "Swedish", "Swiss", "Thai", "Tunisian", "Turkish",
+    "Vietnamese", "Welsh",
+)
+# Commercial spellings: an inner capital (McMuffin, iPhone) or a trademark sign.
+BRAND_SHAPES = (
+    [{"TEXT": {"REGEX": r"^(?:[a-z]+[A-Z]|[A-Z][a-z]+[A-Z])[A-Za-z]*$"}}],
+    [{"IS_TITLE": True}, {"ORTH": {"IN": ["®", "™"]}}],
+)
+
+# Cohesive devices counted for connective density, longest phrases first.
+CONNECTIVES = re.compile(
+    r"(?<!\S)(?:on the other hand|as a result|even though|for example|for instance|"
+    r"in addition|in contrast|so that|after|also|although|and|because|before|but|"
+    r"consequently|furthermore|however|if|instead|meanwhile|moreover|nevertheless|"
+    r"or|since|so|then|therefore|though|thus|unless|until|when|whereas|while|yet)"
+    r"(?!\S)"
+)
+# These link clauses only when they are not prepositions.
+PREPOSITIONAL = {"after", "before", "since", "until"}
 
 # spaCy (ClearNLP) dependency labels.
 CLAUSE_DEPS = {"mark", "advcl", "relcl", "ccomp", "xcomp"}
@@ -126,6 +184,9 @@ class LexicalMetrics(BaseModel):
     cefr_examples: dict[str, list[str]]  # unique lemmas per band, sorted
     mean_zipf: float
     jargon_candidates: list[TargetWord]  # rarest first
+    # Share of words, names excluded, in each list; None if the list is not bundled.
+    ngsl_coverage_pct: float | None
+    nawl_coverage_pct: float | None
 
 
 class SyntacticMetrics(BaseModel):
@@ -135,6 +196,7 @@ class SyntacticMetrics(BaseModel):
     mean_tree_depth: float
     passives_per_sentence: float
     complex_nominal_ratio: float  # share of head nouns that carry a modifier
+    connective_density: float  # connectives per word
 
 
 class TextDiagnosis(BaseModel):
@@ -148,6 +210,7 @@ class TextDiagnosis(BaseModel):
     composite_score: float | None
     overall_level: str | None
     reasoning: str | None  # why the text is at this level
+    proper_nouns: list[str]  # names and brands as written, in order of first use
 
 
 def _is_word(token: Token) -> bool:
@@ -170,6 +233,65 @@ def _opens_clause(token: Token) -> bool:
         return True
     previous = token.nbor(-1)
     return previous.is_space or previous.text[-1] in CAPITALISERS
+
+
+@lru_cache(maxsize=None)
+def _corpus(name: str):
+    """A loaded NLTK corpus reader, or None if NLTK or its data cannot be used."""
+    try:
+        from nltk import corpus
+
+        reader = getattr(corpus, name)
+        reader.ensure_loaded()
+    except Exception:  # absent or damaged data must never stop STAT
+        return None
+    return reader
+
+
+def download_corpora() -> None:
+    """Fetch the missing NLTK corpora into the environment; offline is not fatal."""
+    import nltk
+
+    folder = str(Path(sys.prefix, "nltk_data"))
+    for name in CORPORA:
+        if _corpus(name) is None and not nltk.download(
+            name, download_dir=folder, quiet=True
+        ):
+            print(f"NLTK corpus '{name}' was not downloaded; STAT runs without it.")
+
+
+def _word_families(path: Path) -> frozenset[str] | None:
+    """Every form in a word-family file, in American spelling; None without one."""
+    if not path.is_file():
+        return None
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:  # the official NAWL file is Windows-1252
+        text = path.read_text(encoding="cp1252")
+    return frozenset(
+        american_spelling(form)
+        for line in text.lower().splitlines()
+        if not line.startswith("#")
+        for form in WORDLIST_SEPARATOR.split(line)
+        if form
+    )
+
+
+def _connective_density(sentences: list[list[Token]]) -> float:
+    found = total = 0
+    for words in sentences:
+        # "_" hides prepositions and the intensifier "so" from the pattern.
+        text = " ".join(
+            "_"
+            if (token.lower_ in PREPOSITIONAL and token.dep_ == "prep")
+            or (token.lower_ == "so" and token.head.pos_ in {"ADJ", "ADV"}
+                and token.dep_ == "advmod")
+            else token.lower_
+            for token in words
+        )
+        found += len(CONNECTIVES.findall(text))
+        total += len(words)
+    return round(found / total, 4) if total else 0.0
 
 
 def _add_form(
@@ -229,6 +351,7 @@ def _syntactic_metrics(sentences: list[list[Token]]) -> SyntacticMetrics:
         mean_tree_depth=_mean(depths),
         passives_per_sentence=_mean(passives),
         complex_nominal_ratio=_mean(nominals),
+        connective_density=_connective_density(sentences),
     )
 
 
@@ -294,6 +417,8 @@ def infer_level_from_zipf(zipf: float) -> CEFRLevel:
     """Level for a word cefrpy lacks: the upper level of its frequency band."""
     if zipf >= 5.0:
         return CEFRLevel.A2
+    if zipf >= EVERYDAY_ZIPF:
+        return CEFRLevel.B1
     if zipf >= 4.0:
         return CEFRLevel.B2
     return CEFRLevel.C2
@@ -361,15 +486,109 @@ def _mean(values: list[float]) -> float:
 
 
 class LexicalProfiler:
-    def __init__(self) -> None:
-        self._nlp = spacy.load("en_core_web_sm", exclude=["ner"])
+    def __init__(self, wordlist_dir: Path = WORDLIST_DIR) -> None:
+        self._nlp = spacy.load("en_core_web_sm")
         self._cefr = CEFRAnalyzer()
+        self._ngsl = _word_families(wordlist_dir / "ngsl.csv")
+        if self._ngsl is not None:  # numbers, days and months are published apart
+            self._ngsl |= _word_families(wordlist_dir / "ngsl_sup.csv") or frozenset()
+        self._nawl = _word_families(wordlist_dir / "nawl.csv")
+        _corpus("wordnet")  # loaded before requests arrive on several threads
+        self._add_gazetteer()
+
+    def _add_gazetteer(self) -> None:
+        """Brand, demonym and first-name patterns, which take priority over `ner`."""
+        patterns = [
+            (label, [{"ORTH": token.text} for token in self._nlp.make_doc(name)])
+            for label, group in (("PRODUCT", BRANDS), ("NORP", DEMONYMS))
+            for name in group
+        ]
+        patterns += [("PRODUCT", shape) for shape in BRAND_SHAPES]
+        if corpus := _corpus("names"):
+            # Many names are also words ("Will", "Rose"), so only unlisted ones count.
+            unlisted = sorted(
+                {name for name in corpus.words() if not self._in_lexicon(name.lower())}
+            )
+            patterns.append(("PERSON", [{"ORTH": {"IN": unlisted}}]))
+        self._nlp.add_pipe("entity_ruler", before="ner").add_patterns(
+            [
+                {"label": label, "pattern": pattern, "id": GAZETTEER_ID}
+                for label, pattern in patterns
+            ]
+        )
+
+    def _in_lexicon(self, word: str) -> bool:
+        """Whether cefrpy or WordNet knows the lowercase word."""
+        if any(
+            self._cefr.is_word_in_database(form)
+            for form in (word, american_spelling(word))
+        ):
+            return True
+        if (wordnet := _corpus("wordnet")) is None:
+            return False
+        with WORDNET_LOCK:
+            return bool(wordnet.synsets(word))
+
+    def is_name(self, token: Token) -> bool:
+        """Whether a capitalised token is a brand, demonym or other name.
+
+        Listed names count anywhere; an unlisted word must be inside a sentence.
+        """
+        if token.is_lower or not any(char.isalpha() for char in token.text):
+            return False
+        if token.ent_id_ == GAZETTEER_ID:
+            return True
+        return not (_opens_clause(token) or self._in_lexicon(token.lower_)
+                    or self._in_lexicon(token.lemma_.lower()))
+
+    def _name_forms(self, tokens: Iterable[Token]) -> set[str]:
+        return {token.lower_ for token in tokens if self.is_name(token)}
+
+    def _proper_nouns(self, tokens: list[Token]) -> list[str]:
+        """Names and brands, adjacent or hyphenated tokens joined, for the model.
+
+        A dictionary word tagged PROPN counts only inside a named entity of a
+        paragraph that is not a title-case heading: the model mislabels those.
+        """
+        headings = {
+            doc
+            for doc in {token.doc for token in tokens}
+            if all(t.is_title for t in doc if t.is_alpha and not t.is_stop)
+        }
+        spans: list[list[Token]] = []
+        for token in tokens:
+            entity = (
+                token.pos_ == "PROPN"
+                and not token.is_lower
+                and token.ent_type_ in NAME_ENTITIES
+                and token.doc not in headings
+            )
+            if not (entity or self.is_name(token)):
+                continue
+            last = spans[-1][-1] if spans else None
+            if (
+                last
+                and last.doc is token.doc
+                and (
+                    token.i == last.i + 1
+                    or (token.i == last.i + 2 and token.nbor(-1).text == "-")
+                )
+            ):
+                spans[-1].append(token)
+            else:
+                spans.append([token])
+        return list(
+            dict.fromkeys(
+                span[0].doc[span[0].i : span[-1].i + 1].text for span in spans
+            )
+        )
 
     def lookup(self, lemma: str, pos: str) -> tuple[CEFRLevel, float, bool]:
         """Return (level, Zipf frequency, is_inferred) for a lowercase lemma.
 
         British spellings are rated by their American form, falling back to the
         spelling as written. Zipf frequency is always that of the written lemma.
+        Everyday words that cefrpy lacks or rates C2 are rated by frequency instead.
         """
         zipf = zipf_frequency(lemma, "en")
         for form in dict.fromkeys((american_spelling(lemma), lemma)):
@@ -377,8 +596,63 @@ class LexicalProfiler:
                 form, CONTENT_POS[pos], avg_level_not_found_pos=True
             )
             if level is not None:
-                return level, zipf, False
-        return infer_level_from_zipf(zipf), zipf, True
+                break
+        if level is not None and level is not CEFRLevel.C2:
+            return level, zipf, False
+        if everyday := EVERYDAY_WORDS.get(lemma):
+            return everyday, zipf, True
+        if level is None or zipf >= EVERYDAY_ZIPF:
+            return infer_level_from_zipf(zipf), zipf, True
+        return level, zipf, False
+
+    def synonym_hints(
+        self, text: str, lemmas: Iterable[str], target: str, limit: int = 2
+    ) -> dict[str, list[str]]:
+        """Up to `limit` WordNet synonyms or broader words within the target's band.
+
+        Offered only if cefrpy lists the word at or below the band and the shared
+        sense is one of that word's commonest too. Empty without WordNet.
+        """
+        if (wordnet := _corpus("wordnet")) is None:
+            return {}
+        ceiling = CEFRLevel.from_str(target.removesuffix("+"))
+        wanted = set(lemmas)
+        hints: dict[str, list[str]] = {}
+        for token in self.tokens(text):
+            lemma = token.lemma_.lower()
+            if lemma not in wanted or lemma in hints or token.pos_ not in CONTENT_POS:
+                continue
+            found: list[str] = []
+            for word in self._related_words(wordnet, lemma, token.pos_):
+                level, zipf, is_inferred = self.lookup(word, token.pos_)
+                if not is_inferred and level <= ceiling and zipf >= HINT_MIN_ZIPF:
+                    found.append(word)
+                    if len(found) == limit:
+                        break
+            if found:
+                hints[lemma] = found
+        return hints
+
+    def _related_words(self, wordnet, lemma: str, pos: str) -> list[str]:
+        """Synonyms and broader (adjectives: similar) words, commonest sense first."""
+        letter = WORDNET_POS[pos]
+        with WORDNET_LOCK:
+            return list(
+                dict.fromkeys(
+                    word
+                    for sense in wordnet.synsets(lemma, pos=letter)[:HINT_SENSES]
+                    for synset in (
+                        sense,
+                        *(sense.similar_tos() if pos == "ADJ" else sense.hypernyms()),
+                    )
+                    for word in synset.lemma_names()
+                    # Multiword entries ("give_up") and names cannot be rated.
+                    if word != lemma
+                    and word.isalpha()
+                    and word.islower()
+                    and synset in wordnet.synsets(word, pos=letter)[:HINT_SENSES]
+                )
+            )
 
     def parse(self, text: str) -> Doc:
         """Tagged and lemmatised document, from the shared spaCy pipeline."""
@@ -422,9 +696,9 @@ class LexicalProfiler:
     ) -> dict[str, str]:
         """Content lemmas rated above the target's band, as lemma -> level.
 
-        Listed in order of first use. Exempt are the `keywords`, proper nouns, and
-        capitalised words that also occur capitalised inside a sentence, in `text`
-        or in `names_from`: spaCy tags adjectives such as "Nordic" as ADJ.
+        Listed in order of first use. Exempt are the `keywords`, proper nouns, brands
+        and demonyms, and capitalised words that also occur capitalised inside a
+        sentence, in `text` or in `names_from`: spaCy tags some of them as ADJ.
         """
         step = _level_step(target)  # rejects an unknown level
         ceiling = CEFRLevel.from_str(GRANULAR_LEVELS[step].removesuffix("+"))
@@ -432,10 +706,14 @@ class LexicalProfiler:
             self.tokens(paragraph)
             for paragraph in PARAGRAPH_BREAK.split(unwrap_lines(text))
         ]
-        names = {
-            token.lower_
+        evidence = [
+            token
             for tokens in (*paragraphs, self.tokens(unwrap_lines(names_from)))
             for token in tokens
+        ]
+        names = self._name_forms(evidence) | {
+            token.lower_
+            for token in evidence
             if token.text[0].isupper() and not _opens_clause(token)
         }
         keywords = list(keywords)
@@ -451,7 +729,7 @@ class LexicalProfiler:
                 if (
                     token.i in protected
                     or not _is_content(token)  # PROPN is not a content tag
-                    or (token.text[0].isupper() and token.lower_ in names)
+                    or (not token.is_lower and token.lower_ in names)
                 ):
                     continue
                 lemma = token.lemma_.lower()
@@ -471,11 +749,15 @@ class LexicalProfiler:
 
         total = content = covered = at_target = 0
         targets: dict[str, TargetWord] = {}
-        for token in self._nlp(unwrap_lines(text), disable=["parser"]):
+        doc = self._nlp(unwrap_lines(text), disable=["parser"])
+        names = self._name_forms(doc)
+        for token in doc:
             if not _is_word(token):
                 continue
             total += 1
-            if not _is_content(token):
+            if not _is_content(token) or (
+                not token.is_lower and token.lower_ in names
+            ):
                 continue
             content += 1
 
@@ -507,8 +789,16 @@ class LexicalProfiler:
             if (words := [token for token in sent if _is_word(token)])
         ]
         tokens = [token for words in sentences for token in words]
-        content = [token for token in tokens if _is_content(token)]
-        lexical = self._lexical_metrics(content)
+        names = self._name_forms(tokens)
+        # Words that are not names: the vocabulary that is rated and covered.
+        ordinary = [
+            token
+            for token in tokens
+            if token.pos_ != "PROPN"
+            and (token.is_lower or token.lower_ not in names)
+        ]
+        content = [token for token in ordinary if _is_content(token)]
+        lexical = self._lexical_metrics(content, ordinary)
         syntactic = _syntactic_metrics(sentences)
         lexical_score = syntactic_score = composite = level = reasoning = None
         if tokens:
@@ -533,9 +823,12 @@ class LexicalProfiler:
             composite_score=composite,
             overall_level=level,
             reasoning=reasoning,
+            proper_nouns=self._proper_nouns(tokens),
         )
 
-    def _lexical_metrics(self, content: list[Token]) -> LexicalMetrics:
+    def _lexical_metrics(
+        self, content: list[Token], ordinary: list[Token]
+    ) -> LexicalMetrics:
         # One lookup per (lemma, POS), however often the pair occurs.
         seen: dict[tuple[str, str], tuple[CEFRLevel, float, bool]] = {}
         jargon: dict[str, TargetWord] = {}
@@ -564,7 +857,22 @@ class LexicalProfiler:
             jargon_candidates=sorted(
                 jargon.values(), key=lambda w: (w.zipf_score, w.lemma)
             ),
+            **self._list_coverage(ordinary),
         )
+
+    def _list_coverage(self, tokens: list[Token]) -> dict[str, float | None]:
+        """Percentage of alphabetic words found, as written or as lemma, per list."""
+        forms = [
+            {american_spelling(t.lower_), american_spelling(t.lemma_.lower())}
+            for t in tokens
+            if t.is_alpha
+        ]
+        return {
+            f"{name}_coverage_pct": None
+            if families is None
+            else _percentage(sum(not families.isdisjoint(f) for f in forms), len(forms))
+            for name, families in (("ngsl", self._ngsl), ("nawl", self._nawl))
+        }
 
 
 @lru_cache(maxsize=1)

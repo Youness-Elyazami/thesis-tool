@@ -842,6 +842,7 @@ def test_unsupported_platform_is_refused(installer, tmp_path):
 # --- first-run scripts ---
 
 FAKE_UV = '#!/bin/sh\necho "uv $*" >> "$LOG"\n'
+CORPORA_STEP = "from thesis_tool.profiler import download_corpora; download_corpora()"
 
 
 def executable(path: Path, content: str) -> None:
@@ -883,6 +884,7 @@ def test_setup_script_installs_uv_only_when_missing(tmp_path, has_uv):
     install = [] if has_uv else ["curl -LsSf https://astral.sh/uv/install.sh"]
     assert log.read_text(encoding="utf-8").splitlines() == install + [
         "uv sync",
+        f"uv run python -c {CORPORA_STEP}",
         "uv run python scripts/install_desktop_entry.py",
         "uv run stat-app",
     ]
@@ -894,6 +896,7 @@ def test_windows_setup_runs_the_same_steps():
         "Get-Command uv",
         "https://astral.sh/uv/install.ps1",
         "uv sync",
+        CORPORA_STEP,
         "uv run python scripts/install_desktop_entry.py",
         "stat-gui.exe",
     ]

@@ -33,6 +33,18 @@ COLUMNS = {
     "glossed_keywords": "TEXT",  # JSON list: glosses requested from the model
     "missing_keywords": "TEXT",  # JSON list
     "attempts": "INTEGER",
+    # Validation sub-metrics; empty in rows logged before they were added.
+    "source_lexical_score": "REAL",
+    "adapted_lexical_score": "REAL",
+    "source_syntactic_score": "REAL",
+    "adapted_syntactic_score": "REAL",
+    "source_words_per_sentence": "REAL",
+    "adapted_words_per_sentence": "REAL",
+    "source_subordinate_clauses": "REAL",  # per sentence
+    "adapted_subordinate_clauses": "REAL",  # per sentence
+    "adapted_connective_density": "REAL",
+    "ngsl_coverage_pct": "REAL",  # of the adapted text
+    "nawl_coverage_pct": "REAL",  # of the adapted text
 }
 HEADER = ["id", *COLUMNS]
 HISTORY_COLUMNS = (
@@ -60,6 +72,11 @@ class StudyStore:
                 "CREATE TABLE IF NOT EXISTS events "
                 f"(id INTEGER PRIMARY KEY AUTOINCREMENT, {columns})"
             )
+            # A log from an earlier version gains new columns; its rows are untouched.
+            existing = {row["name"] for row in db.execute("PRAGMA table_info(events)")}
+            for name, kind in COLUMNS.items():
+                if name not in existing:
+                    db.execute(f"ALTER TABLE events ADD COLUMN {name} {kind}")
             for action in ("UPDATE", "DELETE"):
                 db.execute(
                     f"CREATE TRIGGER IF NOT EXISTS events_no_{action.lower()} "

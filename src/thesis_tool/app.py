@@ -17,6 +17,7 @@ from fastapi.templating import Jinja2Templates
 from thesis_tool import ollama_models
 from thesis_tool.adapter import (
     CONDITIONS,
+    DEFAULT_DISCIPLINE,
     MODEL,
     MODELS,
     PARITY_PCT,
@@ -143,6 +144,7 @@ templates.env.globals |= {
     "levels": GRANULAR_LEVELS,
     "conditions": CONDITIONS,
     "condition_text": CONDITION_TEXT,
+    "default_discipline": DEFAULT_DISCIPLINE,
     "parity_pct": PARITY_PCT,
     "model_text": MODEL_TEXT,
     "window_quips": WINDOW_QUIPS,
@@ -186,6 +188,7 @@ def _adaptation_record(result: AdaptationResult, participant_id: str) -> dict:
             [k.lemma for k in present if k.glossed], ensure_ascii=False
         ),
         "missing_keywords": json.dumps(result.missing_keywords, ensure_ascii=False),
+        **result.validation_metrics,
         **result.model_dump(
             include={
                 "source_text", "source_level", "selected_level", "i_plus_1",
