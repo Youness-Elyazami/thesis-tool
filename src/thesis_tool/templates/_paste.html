@@ -1,0 +1,19 @@
+{# Step 1, also kept as a template in base.html so Back can return to it. #}
+{% from "_macros.html" import icon, ruler %}
+<div class="paste">
+  <h1>Step 1. Paste a text</h1>
+  <p class="muted">STAT places it on the CEFR scale, then adapts it for your reader.</p>
+  <div class="lcd">{{ ruler({}) }}</div>
+  <section>
+    <h2>Source text</h2>
+    <form method="post" action="/analyze" data-busy="Measuring the text">
+      <label for="text">English, up to 1500 words. Adapted conditions need a blank line
+        at least every 400 words.</label>
+      <textarea id="text" name="text" data-draft="source_text" rows="12" required placeholder="Paste or type the English text here">{{ text }}</textarea>
+      <div class="form-foot">
+        <output id="word-count" for="text" class="readout"></output>
+        <button type="submit" class="primary"><span class="label">Analyse text</span>{{ icon("arrow") }}</button>
+      </div>
+    </form>
+  </section>
+</div>

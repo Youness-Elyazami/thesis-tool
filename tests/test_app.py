@@ -243,6 +243,7 @@ def test_control_condition_logs_unchanged_text_without_model(client, fake):
     (row,) = export(client)
     assert row["adapted_text"] == SOURCE
     assert row["slm_model_name"] == "none"
+    assert json.loads(row["target_vocabulary_lemmas"]) == ["plausible", "dog"]
 
 
 def test_untargeted_condition_logs_no_targeting(client, fake):
@@ -758,6 +759,96 @@ def test_result_puts_the_comparison_above_the_reading_panes(client, fake):
     assert page.index("What changed") < page.index('id="reading-pane"')
     assert "Copy adapted text</button>" in page
     assert '<span class="badge plus">i+1</span>' in page
+
+
+LABELS = {
+    "control": "Original Text (No Changes)",
+    "untargeted_adaptation": "General Level Rewrite (No Glosses)",
+    "i_plus_1_targeted": "Targeted i+1 + Keyword Definitions",
+}
+
+
+def test_conditions_read_as_plain_english_but_submit_the_stored_values(client, fake):
+    fake.replies.append(OPINION)
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    for value, label in LABELS.items():
+        assert re.search(
+            rf'<option value="{value}" data-help="[^"]+">{re.escape(label)}</option>', page
+        )
+        assert label in client.get("/").text  # History filter and its records
+    assert 'id="condition-help"' in page
+
+
+@pytest.mark.parametrize("condition", LABELS)
+def test_result_names_the_condition_in_plain_english(client, fake, condition):
+    page = adapt(client, fake, condition_group=condition).text
+
+    verification = page[page.index("<h2>Verification</h2>"):]
+    assert LABELS[condition] in verification.split("</table>")[0]
+
+
+def test_setup_groups_list_the_conditions_that_disable_them(client, fake):
+    fake.replies.append(OPINION)
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    def off(field: str) -> set[str]:
+        """Conditions of every fieldset still open where the field appears."""
+        open_groups: list[str] = []
+        for tag, rules in re.findall(
+            rf'(<fieldset(?: data-off="([^"]*)")?|</fieldset>|name="{field}")', page
+        ):
+            if tag.startswith("<fieldset"):
+                open_groups.append(rules)
+            elif tag == "</fieldset>":
+                open_groups.pop()
+            else:
+                return set(" ".join(open_groups).split())
+        raise AssertionError(field)
+
+    # Control rows still record the target words.
+    assert off("protected_keywords") == {"untargeted_adaptation"}
+    assert off("i_plus_1") == {"control", "untargeted_adaptation"}
+    assert off("target_level") == {"control"}
+    assert off("model") == {"control"}
+    assert off("participant_id") == off("condition_group") == set()
+
+
+def test_discipline_can_be_corrected_without_adding_a_form_field(client, fake):
+    fake.replies.append(OPINION)
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    field = re.search(r'<input[^>]*id="discipline"[^>]*>', page).group()
+    assert 'value="Applied Linguistics"' in field and "name=" not in field
+
+
+@pytest.mark.parametrize("step", [1, 2, 3])
+def test_every_step_has_edge_navigation_and_keeps_a_draft(client, fake, step):
+    if step == 1:
+        page = client.get("/").text
+    elif step == 2:
+        fake.replies.append(OPINION)
+        page = client.post("/analyze", data={"text": SOURCE}).text
+    else:
+        page = adapt(client, fake).text
+
+    assert f'<main data-step="{step}">' in page
+    for element in ('id="back"', 'id="forward"', 'id="paste-template"', "sessionStorage"):
+        assert element in page
+    assert re.search(r'<nav class="[^"]*\bresearcher\b', page)
+    assert re.search(r'<footer class="[^"]*\bresearcher\b', page)
+
+
+def test_result_can_edit_a_copy_of_the_logged_text(client, fake):
+    page = adapt(client, fake).text
+
+    box = re.search(r'<textarea id="edit-box"[^>]*>(.*?)</textarea>', page, re.S)
+    assert html.unescape(box.group(1)) == REWRITE["adapted_text"]
+    assert "name=" not in box.group().split(">")[0]
+    assert 'data-original="20"' in page and ">Edit adapted text</button>" in page
 
 
 def test_history_panel_can_be_filtered(client):

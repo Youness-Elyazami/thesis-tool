@@ -19,6 +19,7 @@ from thesis_tool.adapter import (
     CONDITIONS,
     MODEL,
     MODELS,
+    PARITY_PCT,
     AdaptationResult,
     Adapter,
     AdapterError,
@@ -37,6 +38,27 @@ OLLAMA_TIMEOUT_S = 600.0
 PARTICIPANT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 # Study records and shutdown stay on this computer, also in --lan sessions.
 LOCAL_CLIENTS = {"127.0.0.1", "::1"}
+
+
+# Screen wording only: forms, database and CSV keep the values in CONDITIONS.
+CONDITION_TEXT = {
+    "control": (
+        "Original Text (No Changes)",
+        "The participant reads the source text exactly as pasted, with no model or "
+        "level settings. Keywords are recorded as target words only.",
+    ),
+    "untargeted_adaptation": (
+        "General Level Rewrite (No Glosses)",
+        "The model rewrites the text towards the target level, without protected "
+        "keywords, definitions or i+1.",
+    ),
+    "i_plus_1_targeted": (
+        "Targeted i+1 + Keyword Definitions",
+        "The model rewrites the text, keeps your keywords and asks for a short "
+        "definition of those above the target level. Tick i+1 to aim a half-step "
+        "higher.",
+    ),
+}
 
 
 def _is_host(request: Request) -> bool:
@@ -63,6 +85,8 @@ templates = Jinja2Templates(
 templates.env.globals |= {
     "levels": GRANULAR_LEVELS,
     "conditions": CONDITIONS,
+    "condition_text": CONDITION_TEXT,
+    "parity_pct": PARITY_PCT,
     # A new stylesheet gets a new address, so the persistent web view reloads it.
     "css_version": (PACKAGE_DIR / "static" / "stat.css").stat().st_mtime_ns,
 }

@@ -1,0 +1,623 @@
+  <script>
+    const byId = (id) => document.getElementById(id);
+    const el = (tag, props = {}, ...children) => {
+      const node = Object.assign(document.createElement(tag), props);
+      node.append(...children);
+      return node;
+    };
+    const icon = (name) => {
+      const space = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(space, "svg");
+      const use = document.createElementNS(space, "use");
+      svg.setAttribute("class", `icon i-${name}`);
+      svg.setAttribute("aria-hidden", "true");
+      use.setAttribute("href", `#i-${name}`);
+      svg.append(use);
+      return svg;
+    };
+
+    // Plays the exit animation, then calls done, unless the node was revived meanwhile.
+    async function leave(node, done) {
+      node.classList.add("leaving");
+      await Promise.allSettled(node.getAnimations().map((animation) => animation.finished));
+      if (!node.classList.contains("leaving")) return;
+      done();
+      node.classList.remove("leaving");
+    }
+
+    function toast(message, kind = "success") {
+      const close = el("button", { type: "button", className: "quiet", ariaLabel: "Dismiss" }, icon("close"));
+      const note = el("div", { className: `toast ${kind}` },
+        icon(kind === "error" ? "alert" : "check"), el("span", {}, message), close);
+      if (kind === "error") note.setAttribute("role", "alert");
+      const remove = () => leave(note, () => note.remove());
+      close.addEventListener("click", remove);
+      // The modal History panel covers the page, so it shows its own toasts.
+      byId(byId("history")?.open ? "drawer-toasts" : "toasts").append(note);
+      setTimeout(remove, kind === "error" ? 9000 : 4000);
+    }
+
+    const failure = document.querySelector("[data-error]");
+    if (failure) toast(failure.dataset.error, "error");
+
+    const themeButton = byId("theme");
+    const root = document.documentElement;
+    themeButton.ariaPressed = String(root.dataset.theme === "dark");
+    themeButton.addEventListener("click", () => {
+      const theme = root.dataset.theme === "dark" ? "light" : "dark";
+      root.classList.add("theme-transition");
+      root.dataset.theme = theme;
+      themeButton.ariaPressed = String(theme === "dark");
+      try { localStorage.setItem("stat-theme", theme); } catch {}
+      setTimeout(() => root.classList.remove("theme-transition"), 500);
+    });
+
+    // Steps: the draft and the step 2 and 3 screens are kept for this window's session.
+    const main = document.querySelector("main");
+    const STEPS = ["", "Paste", "Configure", "Result"];
+    const WORD_CHUNK = /\S*[\p{L}\p{N}]\S*/gu; // the server's word rule
+    const countWords = (text) => text.match(WORD_CHUNK)?.length ?? 0;
+    const normal = (text) => text.replace(/\r\n/g, "\n").trim();
+    const signed = (number) => number > 0 ? `+${number}` : `${number}`;
+    const stored = (key) => {
+      try { return JSON.parse(sessionStorage.getItem(key)) ?? {}; } catch { return {}; }
+    };
+    let draft = stored("stat-draft"), pages = stored("stat-pages");
+    const save = () => {
+      try {
+        sessionStorage.setItem("stat-draft", JSON.stringify(draft));
+        sessionStorage.setItem("stat-pages", JSON.stringify(pages));
+      } catch {}
+    };
+    const here = () => Number(main.dataset.step);
+    const keep = () => { if (here() > 1) pages[here()] = main.innerHTML; save(); };
+
+    // The step that Back (-1) or Forward (1) can show, else null.
+    function destination(offset) {
+      let next = here() + offset;
+      if (next === 2) {
+        const retyped = here() === 1 && normal(byId("text").value) !== draft.analyzed;
+        if (!pages[2] || retyped) next = offset < 0 ? 1 : 0;
+      }
+      return next === 1 || pages[next] ? next : null;
+    }
+
+    // Restores a kept screen without a request, so nothing is generated or logged twice.
+    function go(offset) {
+      const step = destination(offset);
+      // Not during a timed reading, nor while a model call is about to replace the page.
+      if (!step || document.body.classList.contains("reading") || !byId("busy").hidden) return;
+      keep();
+      main.innerHTML = step === 1 ? byId("paste-template").innerHTML : pages[step];
+      main.dataset.step = step;
+      mount();
+      scrollTo(0, 0);
+    }
+
+    function remember(field) {
+      const key = field.dataset.draft;
+      if (!key) return;
+      draft[key] = field.type === "checkbox" ? field.checked : field.value;
+      save();
+    }
+
+    function fill() {
+      for (const field of main.querySelectorAll("[data-draft]")) {
+        const value = draft[field.dataset.draft];
+        if (value === undefined) continue;
+        if (field.type === "checkbox") field.checked = value; else field.value = value;
+      }
+    }
+
+    function readouts() {
+      const step = here();
+      const words = countWords(step === 1 ? byId("text").value
+        : step === 2 ? main.querySelector("[data-source]").value
+        : byId("adapted-text").textContent);
+      if (step === 1) {
+        byId("word-count").textContent = `${words} of 1500 words`;
+        byId("word-count").classList.toggle("over", words > 1500);
+      }
+      byId("status-step").textContent = `Step ${step} of 3: ${STEPS[step]}`;
+      byId("status-words").textContent = `${words} words`;
+      byId("back").disabled = destination(-1) === null;
+      byId("forward").disabled = destination(1) === null;
+    }
+
+    // A page fresh from the server: file it, and drop what was made for another text.
+    function arrive() {
+      const typed = byId("text")?.defaultValue; // a reopened or rejected text
+      if (typed) draft.source_text = typed;
+      const source = main.querySelector("[data-source]")?.defaultValue;
+      if (source !== undefined) {
+        if (normal(source) !== draft.analyzed) {
+          delete pages[2];
+          delete pages[3];
+          delete draft.protected_keywords;
+          delete draft.discipline;
+          draft.analyzed = normal(source);
+        }
+        draft.source_text = source;
+        if (here() === 2) draft.discipline ||= byId("discipline").value;
+        else byId("result-discipline").textContent = draft.discipline || "not set";
+      }
+      keep();
+    }
+
+    // Step 2: keyword toggles, and dimming what the chosen condition ignores.
+    const keywordList = () =>
+      byId("protected_keywords").value.split(/[,;]/).map((k) => k.trim()).filter(Boolean);
+    const keywordOf = (node) => node.dataset.keyword ?? node.textContent;
+
+    function showSetup() {
+      const condition = byId("condition_group");
+      if (!condition) return;
+      // Disabled fields are not submitted, so the server applies its defaults.
+      for (const group of main.querySelectorAll("[data-off]")) {
+        group.disabled = group.dataset.off.split(" ").includes(condition.value);
+      }
+      byId("condition-help").textContent = condition.selectedOptions[0]?.dataset.help
+        ?? "Choose a condition to see which settings it uses.";
+      const locked = byId("protected_keywords").matches(":disabled");
+      const chosen = new Set(keywordList().map((k) => k.toLowerCase()));
+      for (const node of main.querySelectorAll("[data-keyword], .word")) {
+        node.setAttribute("aria-pressed", chosen.has(keywordOf(node).toLowerCase()));
+        if (!node.matches(".word")) continue;
+        node.setAttribute("role", "button");
+        node.setAttribute("aria-disabled", locked);
+        node.tabIndex = locked ? -1 : 0;
+      }
+    }
+
+    function toggleKeyword(node) {
+      const box = byId("protected_keywords");
+      if (box.matches(":disabled")) return;
+      const keyword = keywordOf(node), current = keywordList();
+      const kept = current.filter((k) => k.toLowerCase() !== keyword.toLowerCase());
+      if (kept.length === current.length) kept.push(keyword);
+      box.value = kept.join(", ");
+      remember(box);
+      showSetup();
+    }
+
+    // Step 3: a copy of the adapted text can be polished; the log keeps the original.
+    function showEdit() {
+      const box = byId("edit-box");
+      if (!box) return;
+      const shown = byId("adapted-text");
+      const editing = !box.hidden;
+      const changed = shown.textContent !== box.defaultValue; // the logged text
+      shown.hidden = editing;
+      byId("edit").textContent = editing ? "Done editing" : "Edit adapted text";
+      byId("revert").hidden = !changed;
+      byId("edit-note").hidden = byId("edit-count").hidden = !(editing || changed);
+      // A timed reading must show exactly the logged stimulus.
+      byId("start").disabled = editing || changed;
+      const output = byId("edit-count");
+      const original = Number(output.dataset.original), parity = Number(output.dataset.parity);
+      const words = countWords(shown.textContent), change = words - original;
+      const within = Math.abs(change) * 100 <= parity * original;
+      output.textContent = `Source ${original} → edited ${words} words (${signed(change)}, ` +
+        `${signed(Number((change / original * 100).toFixed(2)))}%), total ` +
+        `${within ? "within" : "OUTSIDE"} ±${parity}%. ` +
+        `${signed(words - countWords(box.defaultValue))} words against the logged text.`;
+      output.classList.toggle("over", !within);
+    }
+
+    function editText(revert) {
+      const box = byId("edit-box"), shown = byId("adapted-text");
+      if (revert) shown.textContent = box.defaultValue;
+      box.hidden = revert || !box.hidden;
+      box.value = shown.textContent;
+      if (!box.hidden) box.focus();
+      showEdit();
+      readouts();
+      keep();
+    }
+
+    // Timed reading.
+    let startedAt = null, duration = null, clicks = 0;
+
+    function startReading() {
+      document.body.classList.add("reading");
+      byId("start").hidden = true;
+      byId("finish").hidden = false;
+      scrollTo(0, 0);
+      startedAt = performance.now();
+    }
+
+    async function finishReading() {
+      const finish = byId("finish"), status = byId("status");
+      // Keep the first measurement if saving has to be retried.
+      duration ??= Math.round(performance.now() - startedAt);
+      finish.disabled = true;
+      try {
+        const response = await fetch("/reading", {
+          method: "POST",
+          body: new URLSearchParams({
+            event_id: byId("controls").dataset.eventId,
+            reading_duration_ms: duration, interaction_count: clicks,
+          }),
+        });
+        if (!response.ok) throw new Error(response.status);
+        document.body.classList.remove("reading");
+        finish.hidden = true;
+        status.textContent = `Reading saved: ${duration} ms, ${clicks} click(s).`;
+        keep();
+        toast("Reading saved.");
+      } catch {
+        finish.disabled = false;
+        finish.querySelector(".label").textContent = "Retry saving";
+        status.textContent = "Could not save the reading data.";
+        toast("Could not save the reading data.", "error");
+      }
+    }
+
+    // Model calls take a while: show progress and prevent double submission.
+    let busyTimer;
+    main.addEventListener("submit", (event) => {
+      const form = event.target.closest("form[data-busy]");
+      if (!form) return;
+      const button = form.querySelector("button[type=submit]");
+      const label = button.querySelector(".label");
+      setTimeout(() => {
+        button.dataset.busy = "1";
+        button.disabled = true;
+        label.dataset.idle = label.textContent;
+        label.textContent = "Working…";
+        byId("busy-message").textContent = form.elements.condition_group?.value === "control"
+          ? "Preparing the unchanged text" : form.dataset.busy;
+        byId("busy").hidden = false;
+        const started = Date.now();
+        busyTimer = setInterval(() => {
+          byId("busy-seconds").textContent = Math.round((Date.now() - started) / 1000);
+        }, 1000);
+      });
+    });
+
+    // Re-enables a form that was submitted before the window returned to it.
+    function idle() {
+      clearInterval(busyTimer);
+      byId("busy").hidden = true;
+      byId("busy-seconds").textContent = "0";
+      const button = main.querySelector("button[data-busy]");
+      if (!button) return;
+      const label = button.querySelector(".label");
+      label.textContent = label.dataset.idle;
+      delete button.dataset.busy;
+      button.disabled = false;
+    }
+
+    // Copy buttons name the element that holds the text. The async clipboard API is
+    // avoided: its permission request crashes the Qt window, and plain-HTTP
+    // classroom devices lack it.
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-copy]");
+      if (!button) return;
+      const area = el("textarea", { value: byId(button.dataset.copy).textContent, className: "offscreen" });
+      button.after(area); // inside the History dialog, if the button is
+      area.select();
+      const copied = document.execCommand("copy");
+      area.remove();
+      button.focus();
+      button.classList.toggle("copied", copied);
+      toast(copied ? "Adapted text copied." : "Copy failed. Select the text and copy it by hand.",
+        copied ? "success" : "error");
+      setTimeout(() => button.classList.remove("copied"), 2000);
+    });
+
+    byId("quit")?.addEventListener("click", async () => {
+      const response = await fetch("/quit", { method: "POST", headers: { "X-STAT-Quit": "1" } });
+      if (response.ok) document.body.replaceChildren(el("main", {}, "STAT has stopped. You can close this tab."));
+      else toast("STAT could not quit. Press Ctrl+C in its terminal.", "error");
+    });
+
+    // Optional models: shows which are installed and downloads the others.
+    // The select is on step 2 only, which Back and Forward replace.
+    const dock = byId("download"); // on the host computer only
+    const adaptButtonFor = (select) => select?.form.querySelector("button[type=submit]");
+    let state = null, refusal = "", timer, dismissal, latest = 0;
+
+    // A finished download counts at once, even if the model list is a moment older.
+    const installed = (model) => state.download?.state === "done" && state.download.model === model.name
+      ? true : model.installed;
+    const selected = () => state?.models.find((model) => model.name === byId("model")?.value);
+
+    function renderDock(download) {
+      if (!download) {
+        if (!dock.hidden) leave(dock, () => { dock.hidden = true; });
+        return;
+      }
+      const downloading = download.state === "downloading";
+      dock.classList.remove("leaving");
+      dock.classList.toggle("done", download.state === "done");
+      dock.classList.toggle("failed", download.state === "error");
+      dock.hidden = false;
+      byId("download-model").textContent = download.model;
+      byId("download-percent").textContent = download.percent === null || download.state === "error"
+        ? "" : `${download.percent}%`;
+      byId("download-status").textContent = downloading ? `Downloading: ${download.status}`
+        : download.state === "done" ? "Installed and ready to use." : `Download failed. ${download.status}`;
+      const bar = byId("download-bar");
+      bar.hidden = download.state === "error";
+      if (download.percent === null) bar.removeAttribute("value"); else bar.value = download.percent;
+      byId("download-cancel").textContent = downloading ? "Cancel" : "Dismiss";
+    }
+
+    function renderCard(card) {
+      const model = state.models.find((entry) => entry.name === card.value);
+      const download = state.download;
+      const [kind, text] = download?.state === "downloading" && download.model === model.name
+        ? ["downloading", download.percent === null ? "Downloading" : `Downloading ${download.percent}%`]
+        : installed(model) === null ? ["unknown", "Status unknown"]
+        : installed(model) ? (card.checked ? ["ready", "Ready"] : ["installed", "Installed"])
+        : ["missing", dock ? "Click to download" : "Not installed"];
+      const badge = card.closest(".model-card").querySelector(".badge");
+      badge.dataset.state = kind;
+      badge.textContent = text;
+    }
+
+    function render() {
+      const select = byId("model");
+      const cards = select ? [...main.querySelectorAll(".model-card input")] : [];
+      for (const card of cards) card.checked = card.value === select.value;
+      if (!state) return;
+      const download = state.download;
+      const downloading = download?.state === "downloading";
+      if (dock) renderDock(download);
+      if (!select) return;
+      cards.forEach(renderCard);
+      const adaptButton = adaptButtonFor(select);
+      const missing = installed(selected()) === false;
+      const pending = missing || (downloading && download.model === select.value);
+      // The control condition calls no model, so no model can hold it back.
+      adaptButton.disabled = "busy" in adaptButton.dataset ||
+        (pending && select.form.elements.condition_group.value !== "control");
+      byId("model-download").hidden = !(dock && missing && !downloading);
+      const note = !state.ollama_available ? "Ollama is not running, so installed models cannot be checked."
+        : !missing || downloading ? "" : refusal || (dock ? "This model is not installed yet."
+        : "This model is not installed. Download it on the computer running STAT.");
+      byId("model-note").textContent = note;
+      byId("model-note").hidden = !note;
+    }
+
+    async function refresh() {
+      clearTimeout(timer);
+      const request = ++latest;
+      const previous = state?.download;
+      let next;
+      try {
+        const response = await fetch("/api/models/status");
+        if (!response.ok) throw new Error(response.status);
+        next = await response.json();
+      } catch {
+        timer = setTimeout(refresh, 5000);
+        return;
+      }
+      if (request !== latest) return; // a newer request replaces this one
+      state = next;
+      const download = state.download;
+      // A cancelled download leaves no state: return to the default model.
+      const select = byId("model");
+      if (select && previous?.state === "downloading" && !download && select.value === previous.model) {
+        select.value = state.default;
+        remember(select);
+      }
+      render();
+      clearTimeout(dismissal);
+      if (download?.state === "downloading") timer = setTimeout(refresh, 1000);
+      if (dock && download?.state === "done") dismissal = setTimeout(cancel, 6000);
+      if (previous?.state !== "downloading") return;
+      if (download?.state === "error") toast(`${download.model} was not downloaded. ${download.status}`, "error");
+      if (download?.state === "done") { // the dock itself celebrates
+        const adaptButton = adaptButtonFor(byId("model"));
+        adaptButton?.classList.add("unlocked");
+        setTimeout(() => adaptButton?.classList.remove("unlocked"), 2400);
+      }
+    }
+
+    const post = (path, data) => fetch(path, {
+      method: "POST", headers: { "X-STAT-Request": "1" }, body: new URLSearchParams(data),
+    });
+
+    async function cancel() {
+      const response = await post("/api/models/cancel");
+      await refresh();
+      return response.ok;
+    }
+
+    async function download() {
+      const response = await post("/api/models/pull", { model: byId("model").value });
+      refusal = response.ok ? "" : (await response.json()).detail;
+      if (refusal) toast(refusal, "error");
+      await refresh();
+    }
+
+    async function chooseModel() {
+      refusal = "";
+      render();
+      await refresh();
+      if (dock && selected()?.installed === false) await download();
+    }
+
+    byId("download-cancel")?.addEventListener("click", async () => {
+      const stopping = state?.download?.state === "downloading" && state.download.model;
+      try {
+        if (!await cancel()) throw new Error();
+        if (stopping) toast(`Download of ${stopping} cancelled.`);
+      } catch {
+        toast("STAT did not respond, so the download was not cancelled.", "error");
+      }
+    });
+
+    main.addEventListener("click", (event) => {
+      const hit = (selector) => event.target.closest(selector);
+      if (startedAt !== null && duration === null && hit("#reading-pane")) clicks++;
+      const word = hit("[data-keyword], .word");
+      const card = hit(".model-card input");
+      if (word) toggleKeyword(word);
+      else if (hit("#start")) startReading();
+      else if (hit("#finish")) finishReading();
+      else if (hit("#edit")) editText(false);
+      else if (hit("#revert")) editText(true);
+      else if (hit("#model-download")) download();
+      // A second click on the already chosen, missing model downloads it too.
+      else if (card && dock && state && byId("model").value === card.value &&
+          selected().installed === false && state.download?.state !== "downloading") download();
+    });
+    main.addEventListener("keydown", (event) => {
+      if ((event.key !== "Enter" && event.key !== " ") || !event.target.matches(".word")) return;
+      event.preventDefault();
+      event.target.click();
+    });
+    main.addEventListener("input", (event) => {
+      const field = event.target;
+      remember(field);
+      if (field.id === "protected_keywords") showSetup();
+      if (field.id === "edit-box") {
+        byId("adapted-text").textContent = field.value;
+        showEdit();
+        keep();
+      }
+      readouts();
+    });
+    main.addEventListener("change", (event) => {
+      const field = event.target;
+      if (field.matches(".model-card input")) {
+        const select = byId("model");
+        select.value = field.value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        return;
+      }
+      remember(field);
+      if (field.id === "model") chooseModel();
+      if (field.id === "condition_group") { showSetup(); render(); }
+    });
+
+    byId("back").addEventListener("click", () => go(-1));
+    byId("forward").addEventListener("click", () => go(1));
+    addEventListener("keydown", (event) => {
+      const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!offset || !event.altKey || event.ctrlKey || event.metaKey) return;
+      event.preventDefault(); // the window's own history could repeat a submission
+      if (!byId("history")?.open) go(offset);
+    });
+    byId("new-text").addEventListener("click", () => { draft = {}; pages = {}; save(); });
+
+    // Brings the screen in main to life, whether the server or Back/Forward drew it.
+    function mount() {
+      fill();
+      idle();
+      showSetup();
+      const box = byId("edit-box");
+      if (box) box.value = byId("adapted-text").textContent;
+      showEdit();
+      startedAt = duration = null;
+      clicks = 0;
+      if (byId("model") || dock) { render(); refresh(); }
+      readouts();
+    }
+    arrive();
+    addEventListener("pageshow", (event) => {
+      if (event.persisted) { draft = stored("stat-draft"); pages = stored("stat-pages"); }
+      mount();
+    });
+
+    const drawer = byId("history");
+    if (drawer) {
+      const body = byId("history-body");
+      const filter = byId("history-filter");
+      const search = byId("history-search");
+      const when = (stamp) => new Date(stamp).toLocaleString();
+      const conditionText = {{ condition_text|tojson }};
+      const named = (condition) => conditionText[condition]?.[0] ?? condition;
+      let records = [];
+
+      async function load(path, render) {
+        body.replaceChildren("Loading…");
+        try {
+          const response = await fetch(path);
+          if (!response.ok) throw new Error(response.status);
+          render(await response.json());
+        } catch {
+          body.replaceChildren("History could not be loaded. Close this panel and try again.");
+          toast("History could not be loaded.", "error");
+        }
+        body.scrollTop = 0;
+      }
+
+      function renderList() {
+        const query = search.value.trim().toLowerCase();
+        const condition = filter.querySelector("input[type=radio]:checked").value;
+        const shown = records.filter((r) => (!condition || r.condition_group === condition) &&
+          `${r.excerpt}\n${r.participant_id}\n${r.source_level}\n${r.adapted_level}`.toLowerCase().includes(query));
+        if (!shown.length) {
+          body.replaceChildren(records.length ? "No sessions match. Clear the search or choose All."
+            : "No texts yet. Each text you adapt is listed here.");
+          return;
+        }
+        body.replaceChildren(el("ul", { className: "records" }, ...shown.map((r) => {
+          const item = el("button", { type: "button" },
+            el("span", { className: "excerpt" }, r.excerpt),
+            el("span", { className: "meta" },
+              el("span", { className: "badge" }, r.source_level, icon("arrow"), r.adapted_level),
+              el("span", {}, `${r.original_word_count} to ${r.adapted_word_count} words`)),
+            el("span", { className: "meta" },
+              el("span", {}, when(r.session_timestamp_utc)),
+              el("span", {}, `Participant ${r.participant_id}`),
+              el("span", {}, named(r.condition_group))));
+          item.addEventListener("click", () => showRecord(r.id));
+          return el("li", {}, item);
+        })));
+      }
+
+      const showList = () => {
+        filter.hidden = false;
+        load("/api/history", (next) => { records = next; renderList(); });
+      };
+
+      const showRecord = (id) => {
+        filter.hidden = true;
+        load(`/api/history/${id}`, (record) => {
+          const back = el("button", { type: "button" }, icon("back"), "All texts");
+          back.addEventListener("click", showList);
+          const copy = el("button", { type: "button" },
+            el("span", { className: "morph" }, icon("copy"), icon("check")), "Copy text");
+          copy.dataset.copy = "history-adapted";
+          const cell = (row, text) => el("td", {}, el("div", { className: "words" },
+            ...(row.advanced_words && text !== "none"
+              ? text.split(", ").map((word) => el("span", { className: "highlight" }, word))
+              : [el("span", {}, text)])));
+          body.replaceChildren(
+            el("div", { className: "actions" }, back,
+              el("a", { className: "button", href: `/?record_id=${record.id}` }, "Reopen source text"),
+              copy),
+            el("p", { className: "muted" },
+              `${when(record.session_timestamp_utc)}. Participant ${record.participant_id}, ${named(record.condition_group)}, model ${record.slm_model_name}.`),
+            el("section", {},
+              el("h3", {}, "What changed"),
+              el("p", {}, record.comparison.change_summary),
+              el("div", { className: "table" }, el("table", { className: "compare" },
+                el("tr", {}, ...["Measure", "Before", "After"].map((name) => el("th", { scope: "col" }, name))),
+                ...record.comparison.rows.map((row) => el("tr", { className: row.advanced_words ? "advanced" : "" },
+                  el("th", { scope: "row" }, row.metric), cell(row, row.before), cell(row, row.after)))))),
+            el("section", {}, el("h3", {}, "Before"), el("div", { className: "text" }, record.source_text)),
+            el("section", {}, el("h3", {}, "After"),
+              el("div", { className: "text", id: "history-adapted" }, record.adapted_text)),
+          );
+        });
+      };
+
+      const close = () => leave(drawer, () => drawer.close());
+      search.addEventListener("input", renderList);
+      filter.addEventListener("change", renderList);
+      byId("open-history").addEventListener("click", () => {
+        drawer.classList.remove("leaving");
+        drawer.showModal();
+        showList();
+      });
+      byId("close-history").addEventListener("click", close);
+      drawer.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
+      drawer.addEventListener("click", (event) => { if (event.target === drawer) close(); });
+    }
+  </script>

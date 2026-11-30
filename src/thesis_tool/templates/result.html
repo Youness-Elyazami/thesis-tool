@@ -1,9 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ruler %}
+{% block step %}3{% endblock %}
 {% block content %}
+{% set condition_label = condition_text[result.condition][0] %}
 {% for warning in result.warnings %}
 <section class="alert researcher" role="status">{{ icon("alert") }}<div>{{ warning }}</div></section>
 {% endfor %}
+<textarea data-source hidden>{{ result.source_text }}</textarea>
 
 <div id="controls" data-event-id="{{ event_id }}">
   <p class="researcher">Starting hides everything except the adapted text. Start before the
@@ -15,7 +18,7 @@
     <span id="status" role="status"></span>
     <span class="tags researcher">
       <span class="badge">Participant {{ participant_id }}</span>
-      <span class="badge">{{ result.condition }}</span>
+      <span class="badge" title="CSV value: {{ result.condition }}">{{ condition_label }}</span>
       <span class="badge">Target {{ result.target_level }}</span>
       {% if result.i_plus_1 %}<span class="badge plus">i+1</span>{% endif %}
     </span>
@@ -25,11 +28,13 @@
 <section class="researcher">
   <h2>What changed</h2>
   <p>{{ result.comparison.change_summary }}</p>
+  <div class="lcd">
   {% if result.source_level == result.adapted_level %}
   {{ ruler({result.source_level: "before and after"}) }}
   {% else %}
   {{ ruler({result.source_level: "before", result.adapted_level: "after"}) }}
   {% endif %}
+  </div>
   <div class="table">
     <table class="compare">
       <tr><th scope="col">Measure</th><th scope="col">Before</th><th scope="col">After</th></tr>
@@ -56,6 +61,16 @@
   <section id="reading-pane">
     <h2 class="researcher">Adapted ({{ result.adapted_level }})</h2>
     <div class="text" id="adapted-text">{{ result.adapted_text }}</div>
+    <div class="editor researcher">
+      <textarea id="edit-box" rows="12" aria-label="Edit adapted text" hidden>{{ result.adapted_text }}</textarea>
+      <output id="edit-count" for="edit-box" class="readout" data-original="{{ result.original_word_count }}" data-parity="{{ parity_pct }}" hidden></output>
+      <p id="edit-note" class="help" hidden>Edits are for copying only. The study log keeps the
+        generated text, so restore it before timed reading.</p>
+      <div class="actions">
+        <button type="button" id="edit">Edit adapted text</button>
+        <button type="button" id="revert" hidden>Restore logged text</button>
+      </div>
+    </div>
   </section>
 </div>
 
@@ -63,13 +78,14 @@
   <h2>Verification</h2>
   <div class="table">
     <table>
-      <tr><th scope="row">Participant / condition</th><td>{{ participant_id }} / {{ result.condition }}</td></tr>
+      <tr><th scope="row">Participant / condition</th><td>{{ participant_id }} / <span title="CSV value: {{ result.condition }}">{{ condition_label }}</span></td></tr>
+      <tr><th scope="row">Discipline (not logged)</th><td id="result-discipline">not set</td></tr>
       <tr><th scope="row">Source level</th><td>{{ result.source_level }}</td></tr>
       <tr><th scope="row">Target level</th><td>{{ result.target_level }}{% if result.i_plus_1 %} (i+1){% endif %}</td></tr>
       <tr><th scope="row">Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>
-      <tr><th scope="row">Words</th><td>{{ result.original_word_count }} → {{ result.adapted_word_count }}
+      <tr><th scope="row">Words</th><td class="readout">{{ result.original_word_count }} → {{ result.adapted_word_count }}
         ({{ "%+d"|format(result.word_diff) }}, {{ "%+.2f"|format(result.word_diff_pct) }}%)
-        <span class="survival{{ ' lost' if not result.within_parity }}">{{ "within ±12%" if result.within_parity else "OUTSIDE ±12%" }}</span></td></tr>
+        <span class="survival{{ ' lost' if not result.within_parity }}">{{ "within" if result.within_parity else "OUTSIDE" }} ±{{ parity_pct }}%</span></td></tr>
       <tr><th scope="row">Model</th><td>{{ result.model }}, {{ result.attempts }} attempt(s), {{ result.latency_ms }} ms</td></tr>
     </table>
   </div>
@@ -91,47 +107,4 @@
   </div>
   {% endif %}
 </section>
-
-<script>
-  const start = document.getElementById("start");
-  const finish = document.getElementById("finish");
-  const status = document.getElementById("status");
-  const pane = document.getElementById("reading-pane");
-  const eventId = document.getElementById("controls").dataset.eventId;
-  let startedAt = null, duration = null, clicks = 0;
-
-  pane.addEventListener("click", () => { if (startedAt !== null && duration === null) clicks++; });
-
-  start.addEventListener("click", () => {
-    document.body.classList.add("reading");
-    start.hidden = true;
-    finish.hidden = false;
-    scrollTo(0, 0);
-    startedAt = performance.now();
-  });
-
-  finish.addEventListener("click", async () => {
-    // Keep the first measurement if saving has to be retried.
-    duration ??= Math.round(performance.now() - startedAt);
-    finish.disabled = true;
-    try {
-      const response = await fetch("/reading", {
-        method: "POST",
-        body: new URLSearchParams({
-          event_id: eventId, reading_duration_ms: duration, interaction_count: clicks,
-        }),
-      });
-      if (!response.ok) throw new Error(response.status);
-      document.body.classList.remove("reading");
-      finish.hidden = true;
-      status.textContent = `Reading saved: ${duration} ms, ${clicks} click(s).`;
-      toast("Reading saved.");
-    } catch {
-      finish.disabled = false;
-      finish.querySelector(".label").textContent = "Retry saving";
-      status.textContent = "Could not save the reading data.";
-      toast("Could not save the reading data.", "error");
-    }
-  });
-</script>
 {% endblock %}

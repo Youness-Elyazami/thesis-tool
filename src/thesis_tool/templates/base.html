@@ -29,7 +29,7 @@
   <header class="researcher">
     <div class="bar">
       <a class="brand" href="/">
-        <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="logo-bg" width="64" height="64" rx="16"/><rect class="logo-bar" x="12" y="38" width="10" height="14" rx="3"/><rect class="logo-bar" x="27" y="27" width="10" height="25" rx="3"/><rect class="logo-bar" x="42" y="13" width="10" height="39" rx="3"/></svg>
+        <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="logo-bg" width="64" height="64" rx="8"/><rect class="logo-bar" x="12" y="38" width="10" height="14" rx="1"/><rect class="logo-bar" x="27" y="27" width="10" height="25" rx="1"/><rect class="logo-bar" x="42" y="13" width="10" height="39" rx="1"/></svg>
         <span><b>STAT</b><small>Smart Test Adaptation Tool</small></span>
       </a>
       <button type="button" id="theme" class="theme-toggle quiet" aria-label="Dark theme" aria-pressed="false" title="Switch theme">
@@ -39,21 +39,33 @@
           <path class="sun-rays" d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M19.4 4.6l-1.8 1.8M6.4 17.6l-1.8 1.8"/>
         </svg>
       </button>
-      <a class="button" href="/">{{ icon("plus") }}New text</a>
+      <a class="button" id="new-text" href="/">{{ icon("plus") }}New text</a>
       {% if is_host %}
       <button type="button" id="open-history" aria-haspopup="dialog">{{ icon("history") }}History</button>
       <a class="button quiet" href="/admin/export.csv">{{ icon("download") }}Export CSV</a>
       {% endif %}
       {% if can_quit %}<button type="button" id="quit" class="quiet">{{ icon("power") }}Quit STAT</button>{% endif %}
-      {% if lan_url %}<div class="address muted">Classroom address: {{ lan_url }}</div>{% endif %}
     </div>
   </header>
-  <main>
+  <main data-step="{% block step %}1{% endblock %}">
     {% block content %}{% endblock %}
   </main>
+  <template id="paste-template">{% with text = "" %}{% include "_paste.html" %}{% endwith %}</template>
+  <nav class="edges researcher" aria-label="Steps">
+    <button type="button" id="back" class="edge" aria-label="Back" title="Back (Alt+Left)" disabled>◀</button>
+    <button type="button" id="forward" class="edge" aria-label="Forward" title="Forward (Alt+Right)" disabled>▶</button>
+  </nav>
+  <footer class="statusbar researcher">
+    <output id="status-step"></output>
+    <output id="status-words" class="readout"></output>
+    <span class="grow"></span>
+    {% if lan_url %}<span>Classroom address: {{ lan_url }}</span>{% endif %}
+    <span class="keys">Alt+← back, Alt+→ forward</span>
+  </footer>
   <div id="busy" class="busy researcher" role="status" hidden>
     <div class="card">
-      <div class="lines" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <h2>Working</h2>
+      <div class="marquee" aria-hidden="true"></div>
       <strong id="busy-message"></strong>
       <div class="muted" aria-hidden="true"><span id="busy-seconds">0</span> s elapsed</div>
     </div>
@@ -83,7 +95,7 @@
       <input type="search" id="history-search" placeholder="Search by text, participant or level" aria-label="Search saved sessions">
       <div class="segments" role="radiogroup" aria-label="Condition group">
         {% for value in [""] + conditions|list %}
-        <label><input class="visually-hidden" type="radio" name="history_condition" value="{{ value }}"{% if not value %} checked{% endif %}><span>{{ value or "All" }}</span></label>
+        <label><input class="visually-hidden" type="radio" name="history_condition" value="{{ value }}"{% if not value %} checked{% endif %}><span>{{ condition_text[value][0] if value else "All" }}</span></label>
         {% endfor %}
       </div>
     </div>
@@ -92,359 +104,6 @@
     <div class="corner" id="drawer-toasts" aria-live="polite"></div>
   </dialog>
   {% endif %}
-  <script>
-    const byId = (id) => document.getElementById(id);
-    const el = (tag, props = {}, ...children) => {
-      const node = Object.assign(document.createElement(tag), props);
-      node.append(...children);
-      return node;
-    };
-    const icon = (name) => {
-      const space = "http://www.w3.org/2000/svg";
-      const svg = document.createElementNS(space, "svg");
-      const use = document.createElementNS(space, "use");
-      svg.setAttribute("class", `icon i-${name}`);
-      svg.setAttribute("aria-hidden", "true");
-      use.setAttribute("href", `#i-${name}`);
-      svg.append(use);
-      return svg;
-    };
-
-    // Plays the exit animation, then calls done, unless the node was revived meanwhile.
-    async function leave(node, done) {
-      node.classList.add("leaving");
-      await Promise.allSettled(node.getAnimations().map((animation) => animation.finished));
-      if (!node.classList.contains("leaving")) return;
-      done();
-      node.classList.remove("leaving");
-    }
-
-    function toast(message, kind = "success") {
-      const close = el("button", { type: "button", className: "quiet", ariaLabel: "Dismiss" }, icon("close"));
-      const note = el("div", { className: `toast ${kind}` },
-        icon(kind === "error" ? "alert" : "check"), el("span", {}, message), close);
-      if (kind === "error") note.setAttribute("role", "alert");
-      const remove = () => leave(note, () => note.remove());
-      close.addEventListener("click", remove);
-      // The modal History panel covers the page, so it shows its own toasts.
-      byId(byId("history")?.open ? "drawer-toasts" : "toasts").append(note);
-      setTimeout(remove, kind === "error" ? 9000 : 4000);
-    }
-
-    const failure = document.querySelector("[data-error]");
-    if (failure) toast(failure.dataset.error, "error");
-
-    const themeButton = byId("theme");
-    const root = document.documentElement;
-    themeButton.ariaPressed = String(root.dataset.theme === "dark");
-    themeButton.addEventListener("click", () => {
-      const theme = root.dataset.theme === "dark" ? "light" : "dark";
-      root.classList.add("theme-transition");
-      root.dataset.theme = theme;
-      themeButton.ariaPressed = String(theme === "dark");
-      try { localStorage.setItem("stat-theme", theme); } catch {}
-      setTimeout(() => root.classList.remove("theme-transition"), 500);
-    });
-
-    // Model calls take a while: show progress and prevent double submission.
-    let busyTimer;
-    for (const form of document.querySelectorAll("form[data-busy]")) {
-      const button = form.querySelector("button[type=submit]");
-      const label = button.querySelector(".label");
-      const text = label.textContent;
-      form.addEventListener("submit", () => {
-        setTimeout(() => {
-          button.dataset.busy = "1";
-          button.disabled = true;
-          label.textContent = "Working…";
-          byId("busy-message").textContent = form.elements.condition_group?.value === "control"
-            ? "Preparing the unchanged text" : form.dataset.busy;
-          byId("busy").hidden = false;
-          const started = Date.now();
-          busyTimer = setInterval(() => {
-            byId("busy-seconds").textContent = Math.round((Date.now() - started) / 1000);
-          }, 1000);
-        });
-      });
-      // Re-enable after returning with the Back button, keeping the entered settings.
-      addEventListener("pageshow", () => {
-        delete button.dataset.busy;
-        button.disabled = false;
-        label.textContent = text;
-        clearInterval(busyTimer);
-        byId("busy").hidden = true;
-        byId("busy-seconds").textContent = "0";
-      });
-    }
-
-    // Copy buttons name the element that holds the text. The async clipboard API is
-    // avoided: its permission request crashes the Qt window, and plain-HTTP
-    // classroom devices lack it.
-    document.addEventListener("click", (event) => {
-      const button = event.target.closest("[data-copy]");
-      if (!button) return;
-      const area = el("textarea", { value: byId(button.dataset.copy).textContent, className: "offscreen" });
-      button.after(area); // inside the History dialog, if the button is
-      area.select();
-      const copied = document.execCommand("copy");
-      area.remove();
-      button.focus();
-      button.classList.toggle("copied", copied);
-      toast(copied ? "Adapted text copied." : "Copy failed. Select the text and copy it by hand.",
-        copied ? "success" : "error");
-      setTimeout(() => button.classList.remove("copied"), 2000);
-    });
-
-    byId("quit")?.addEventListener("click", async () => {
-      const response = await fetch("/quit", { method: "POST", headers: { "X-STAT-Quit": "1" } });
-      if (response.ok) document.body.replaceChildren(el("main", {}, "STAT has stopped. You can close this tab."));
-      else toast("STAT could not quit. Press Ctrl+C in its terminal.", "error");
-    });
-
-    // Optional models: shows which are installed and downloads the others.
-    const select = byId("model"); // on the analysis page
-    const dock = byId("download"); // on the host computer only
-    if (select || dock) {
-      const adaptButton = select?.form.querySelector("button[type=submit]");
-      const cards = select ? [...document.querySelectorAll(".model-card input")] : [];
-      let state = null, refusal = "", timer, dismissal, latest = 0;
-
-      // A finished download counts at once, even if the model list is a moment older.
-      const installed = (model) => state.download?.state === "done" && state.download.model === model.name
-        ? true : model.installed;
-      const selected = () => state?.models.find((model) => model.name === select.value);
-
-      function renderDock(download) {
-        if (!download) {
-          if (!dock.hidden) leave(dock, () => { dock.hidden = true; });
-          return;
-        }
-        const downloading = download.state === "downloading";
-        dock.classList.remove("leaving");
-        dock.classList.toggle("done", download.state === "done");
-        dock.classList.toggle("failed", download.state === "error");
-        dock.hidden = false;
-        byId("download-model").textContent = download.model;
-        byId("download-percent").textContent = download.percent === null || download.state === "error"
-          ? "" : `${download.percent}%`;
-        byId("download-status").textContent = downloading ? `Downloading: ${download.status}`
-          : download.state === "done" ? "Installed and ready to use." : `Download failed. ${download.status}`;
-        const bar = byId("download-bar");
-        bar.hidden = download.state === "error";
-        if (download.percent === null) bar.removeAttribute("value"); else bar.value = download.percent;
-        byId("download-cancel").textContent = downloading ? "Cancel" : "Dismiss";
-      }
-
-      function renderCard(card) {
-        const model = state.models.find((entry) => entry.name === card.value);
-        const download = state.download;
-        const [kind, text] = download?.state === "downloading" && download.model === model.name
-          ? ["downloading", download.percent === null ? "Downloading" : `Downloading ${download.percent}%`]
-          : installed(model) === null ? ["unknown", "Status unknown"]
-          : installed(model) ? (card.checked ? ["ready", "Ready"] : ["installed", "Installed"])
-          : ["missing", dock ? "Click to download" : "Not installed"];
-        const badge = card.closest(".model-card").querySelector(".badge");
-        badge.dataset.state = kind;
-        badge.textContent = text;
-      }
-
-      function render() {
-        for (const card of cards) card.checked = card.value === select.value;
-        if (!state) return;
-        const download = state.download;
-        const downloading = download?.state === "downloading";
-        if (dock) renderDock(download);
-        if (!select) return;
-        cards.forEach(renderCard);
-        const missing = installed(selected()) === false;
-        const pending = missing || (downloading && download.model === select.value);
-        // The control condition calls no model, so no model can hold it back.
-        adaptButton.disabled = "busy" in adaptButton.dataset ||
-          (pending && select.form.elements.condition_group.value !== "control");
-        byId("model-download").hidden = !(dock && missing && !downloading);
-        const note = !state.ollama_available ? "Ollama is not running, so installed models cannot be checked."
-          : !missing || downloading ? "" : refusal || (dock ? "This model is not installed yet."
-          : "This model is not installed. Download it on the computer running STAT.");
-        byId("model-note").textContent = note;
-        byId("model-note").hidden = !note;
-      }
-
-      async function refresh() {
-        clearTimeout(timer);
-        const request = ++latest;
-        const previous = state?.download;
-        let next;
-        try {
-          const response = await fetch("/api/models/status");
-          if (!response.ok) throw new Error(response.status);
-          next = await response.json();
-        } catch {
-          timer = setTimeout(refresh, 5000);
-          return;
-        }
-        if (request !== latest) return; // a newer request replaces this one
-        state = next;
-        const download = state.download;
-        // A cancelled download leaves no state: return to the default model.
-        if (select && previous?.state === "downloading" && !download && select.value === previous.model) {
-          select.value = state.default;
-        }
-        render();
-        clearTimeout(dismissal);
-        if (download?.state === "downloading") timer = setTimeout(refresh, 1000);
-        if (dock && download?.state === "done") dismissal = setTimeout(cancel, 6000);
-        if (previous?.state !== "downloading") return;
-        if (download?.state === "error") toast(`${download.model} was not downloaded. ${download.status}`, "error");
-        if (download?.state === "done") { // the dock itself celebrates
-          adaptButton?.classList.add("unlocked");
-          setTimeout(() => adaptButton?.classList.remove("unlocked"), 2400);
-        }
-      }
-
-      const post = (path, data) => fetch(path, {
-        method: "POST", headers: { "X-STAT-Request": "1" }, body: new URLSearchParams(data),
-      });
-
-      async function cancel() {
-        const response = await post("/api/models/cancel");
-        await refresh();
-        return response.ok;
-      }
-
-      async function download() {
-        const response = await post("/api/models/pull", { model: select.value });
-        refusal = response.ok ? "" : (await response.json()).detail;
-        if (refusal) toast(refusal, "error");
-        await refresh();
-      }
-
-      select?.addEventListener("change", async () => {
-        refusal = "";
-        render();
-        await refresh();
-        if (dock && selected()?.installed === false) await download();
-      });
-      for (const card of cards) {
-        card.addEventListener("change", () => {
-          select.value = card.value;
-          select.dispatchEvent(new Event("change"));
-        });
-        // A second click on the already chosen, missing model downloads it too.
-        card.addEventListener("click", () => {
-          if (dock && state && select.value === card.value && selected().installed === false &&
-              state.download?.state !== "downloading") download();
-        });
-      }
-      select?.form.elements.condition_group.addEventListener("change", render);
-      byId("model-download")?.addEventListener("click", download);
-      byId("download-cancel")?.addEventListener("click", async () => {
-        const stopping = state?.download?.state === "downloading" && state.download.model;
-        try {
-          if (!await cancel()) throw new Error();
-          if (stopping) toast(`Download of ${stopping} cancelled.`);
-        } catch {
-          toast("STAT did not respond, so the download was not cancelled.", "error");
-        }
-      });
-      // Runs on load and after Back, once the form's own handler has re-enabled it.
-      addEventListener("pageshow", () => { render(); refresh(); });
-    }
-
-    const drawer = byId("history");
-    if (drawer) {
-      const body = byId("history-body");
-      const filter = byId("history-filter");
-      const search = byId("history-search");
-      const when = (stamp) => new Date(stamp).toLocaleString();
-      let records = [];
-
-      async function load(path, render) {
-        body.replaceChildren("Loading…");
-        try {
-          const response = await fetch(path);
-          if (!response.ok) throw new Error(response.status);
-          render(await response.json());
-        } catch {
-          body.replaceChildren("History could not be loaded. Close this panel and try again.");
-          toast("History could not be loaded.", "error");
-        }
-        body.scrollTop = 0;
-      }
-
-      function renderList() {
-        const query = search.value.trim().toLowerCase();
-        const condition = filter.querySelector("input[type=radio]:checked").value;
-        const shown = records.filter((r) => (!condition || r.condition_group === condition) &&
-          `${r.excerpt}\n${r.participant_id}\n${r.source_level}\n${r.adapted_level}`.toLowerCase().includes(query));
-        if (!shown.length) {
-          body.replaceChildren(records.length ? "No sessions match. Clear the search or choose All."
-            : "No texts yet. Each text you adapt is listed here.");
-          return;
-        }
-        body.replaceChildren(el("ul", { className: "records" }, ...shown.map((r) => {
-          const item = el("button", { type: "button" },
-            el("span", { className: "excerpt" }, r.excerpt),
-            el("span", { className: "meta" },
-              el("span", { className: "badge" }, r.source_level, icon("arrow"), r.adapted_level),
-              el("span", {}, `${r.original_word_count} to ${r.adapted_word_count} words`)),
-            el("span", { className: "meta" },
-              el("span", {}, when(r.session_timestamp_utc)),
-              el("span", {}, `Participant ${r.participant_id}`),
-              el("span", {}, r.condition_group)));
-          item.addEventListener("click", () => showRecord(r.id));
-          return el("li", {}, item);
-        })));
-      }
-
-      const showList = () => {
-        filter.hidden = false;
-        load("/api/history", (next) => { records = next; renderList(); });
-      };
-
-      const showRecord = (id) => {
-        filter.hidden = true;
-        load(`/api/history/${id}`, (record) => {
-          const back = el("button", { type: "button" }, icon("back"), "All texts");
-          back.addEventListener("click", showList);
-          const copy = el("button", { type: "button" },
-            el("span", { className: "morph" }, icon("copy"), icon("check")), "Copy text");
-          copy.dataset.copy = "history-adapted";
-          const cell = (row, text) => el("td", {}, el("div", { className: "words" },
-            ...(row.advanced_words && text !== "none"
-              ? text.split(", ").map((word) => el("span", { className: "highlight" }, word))
-              : [el("span", {}, text)])));
-          body.replaceChildren(
-            el("div", { className: "actions" }, back,
-              el("a", { className: "button", href: `/?record_id=${record.id}` }, "Reopen source text"),
-              copy),
-            el("p", { className: "muted" },
-              `${when(record.session_timestamp_utc)}. Participant ${record.participant_id}, ${record.condition_group}, model ${record.slm_model_name}.`),
-            el("section", {},
-              el("h3", {}, "What changed"),
-              el("p", {}, record.comparison.change_summary),
-              el("div", { className: "table" }, el("table", { className: "compare" },
-                el("tr", {}, ...["Measure", "Before", "After"].map((name) => el("th", { scope: "col" }, name))),
-                ...record.comparison.rows.map((row) => el("tr", { className: row.advanced_words ? "advanced" : "" },
-                  el("th", { scope: "row" }, row.metric), cell(row, row.before), cell(row, row.after)))))),
-            el("section", {}, el("h3", {}, "Before"), el("div", { className: "text" }, record.source_text)),
-            el("section", {}, el("h3", {}, "After"),
-              el("div", { className: "text", id: "history-adapted" }, record.adapted_text)),
-          );
-        });
-      };
-
-      const close = () => leave(drawer, () => drawer.close());
-      search.addEventListener("input", renderList);
-      filter.addEventListener("change", renderList);
-      byId("open-history").addEventListener("click", () => {
-        drawer.classList.remove("leaving");
-        drawer.showModal();
-        showList();
-      });
-      byId("close-history").addEventListener("click", close);
-      drawer.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
-      drawer.addEventListener("click", (event) => { if (event.target === drawer) close(); });
-    }
-  </script>
+  {% include "_app.html" %}
 </body>
 </html>
