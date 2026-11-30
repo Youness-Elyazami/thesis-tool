@@ -2,6 +2,7 @@
 
 import math
 import re
+from collections.abc import Iterable
 from functools import lru_cache
 
 import spacy
@@ -32,6 +33,8 @@ PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 CAPTURED_BREAK = re.compile(f"({PARAGRAPH_BREAK.pattern})")
 # Only meaningful inside a paragraph, where no blank line can occur.
 LINE_WRAP = re.compile(r"\s*\n\s*")
+# After one of these characters English capitalises any word, name or not.
+CAPITALISERS = frozenset(".!?:\"'([“‘—–")
 
 # Composite weighting; the syntactic score gets the remainder. The weights and
 # scoring anchors are heuristics, not validated against a graded corpus.
@@ -159,6 +162,14 @@ def _is_content(token: Token) -> bool:
         or token.like_email
         or any(char.isdigit() for char in token.text)
     )
+
+
+def _opens_clause(token: Token) -> bool:
+    """Whether the word's position alone would explain a capital letter."""
+    if token.is_sent_start or not token.i:
+        return True
+    previous = token.nbor(-1)
+    return previous.is_space or previous.text[-1] in CAPITALISERS
 
 
 def _add_form(
@@ -372,6 +383,82 @@ class LexicalProfiler:
     def parse(self, text: str) -> Doc:
         """Tagged and lemmatised document, from the shared spaCy pipeline."""
         return self._nlp(text)
+
+    def tokens(self, text: str) -> list[Token]:
+        """Parsed tokens without spaces and hyphens, as keyword matching sees them."""
+        return [
+            token
+            for token in self.parse(text)
+            if not (token.is_space or token.text == "-")
+        ]
+
+    def occurrences(self, keyword: str, tokens: list[Token]) -> list[list[Token]]:
+        """Contiguous matches of a keyword, allowing inflection and hyphenation."""
+
+        def forms(token: Token) -> set[str]:
+            found = {token.lower_, token.lemma_.lower()}
+            # The lemmatiser leaves plurals tagged PROPN (often sentence-initial).
+            if token.pos_ == "PROPN" and token.lower_.endswith("s"):
+                found.add(token.lower_[:-1])
+            return {american_spelling(form) for form in found}
+
+        wanted = [forms(token) for token in self.tokens(keyword)]
+        size = len(wanted)
+        if not size:
+            return []
+        windows = (tokens[i : i + size] for i in range(len(tokens) - size + 1))
+        return [
+            window
+            for window in windows
+            if all(forms(token) & want for token, want in zip(window, wanted))
+        ]
+
+    def words_above(
+        self,
+        text: str,
+        target: str,
+        keywords: Iterable[str] = (),
+        names_from: str = "",
+    ) -> dict[str, str]:
+        """Content lemmas rated above the target's band, as lemma -> level.
+
+        Listed in order of first use. Exempt are the `keywords`, proper nouns, and
+        capitalised words that also occur capitalised inside a sentence, in `text`
+        or in `names_from`: spaCy tags adjectives such as "Nordic" as ADJ.
+        """
+        step = _level_step(target)  # rejects an unknown level
+        ceiling = CEFRLevel.from_str(GRANULAR_LEVELS[step].removesuffix("+"))
+        paragraphs = [
+            self.tokens(paragraph)
+            for paragraph in PARAGRAPH_BREAK.split(unwrap_lines(text))
+        ]
+        names = {
+            token.lower_
+            for tokens in (*paragraphs, self.tokens(unwrap_lines(names_from)))
+            for token in tokens
+            if token.text[0].isupper() and not _opens_clause(token)
+        }
+        keywords = list(keywords)
+        above: dict[str, CEFRLevel] = {}
+        for tokens in paragraphs:
+            protected = {
+                token.i
+                for keyword in keywords
+                for window in self.occurrences(keyword, tokens)
+                for token in window
+            }
+            for token in tokens:
+                if (
+                    token.i in protected
+                    or not _is_content(token)  # PROPN is not a content tag
+                    or (token.text[0].isupper() and token.lower_ in names)
+                ):
+                    continue
+                lemma = token.lemma_.lower()
+                level = self.lookup(lemma, token.pos_)[0]
+                if level > above.get(lemma, ceiling):
+                    above[lemma] = level
+        return {lemma: level.name for lemma, level in above.items()}
 
     def profile(self, text: str, baseline: str) -> ProfileResult:
         if baseline not in GRANULAR_LEVELS:

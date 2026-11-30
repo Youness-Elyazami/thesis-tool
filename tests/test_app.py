@@ -32,9 +32,10 @@ OPINION = {
     "suitable_for": "Upper-intermediate readers.",
     "suggested_keywords": ["plausible"],
 }
-# Easier than SOURCE and already glossed, so STAT changes nothing in it.
+# Easier than SOURCE, within B1 apart from the keyword, and already glossed, so STAT
+# changes nothing in it.
 REWRITE = {
-    "adapted_text": "The meticulous researchers chose to abandon the plausible, or "
+    "adapted_text": "The careful researchers chose to abandon the plausible, or "
     "likely, plan, because the weather was truly awful and their dog was sick."
 }
 FORM = {
@@ -253,6 +254,8 @@ def test_control_condition_logs_unchanged_text_without_model(client, fake):
 
 
 def test_untargeted_condition_logs_no_targeting(client, fake):
+    # With no protected keyword, "plausible" is above B1, so the model is asked twice.
+    fake.replies.append(REWRITE)
     adapt(client, fake, condition_group="untargeted_adaptation", i_plus_1="on")
 
     (row,) = export(client)
@@ -436,11 +439,72 @@ def test_result_shows_changes_comparison_and_copy_button(client, fake):
         assert expected in page
 
 
-def test_toolbar_is_hidden_during_timed_reading(client, fake):
+def test_toolbar_is_hidden_in_the_reading_view(client, fake):
     page = adapt(client, fake).text
 
     assert re.search(r'<header class="[^"]*\bresearcher\b', page)
     assert re.search(r'<dialog id="history" class="[^"]*\bresearcher\b', page)
+
+
+def test_result_offers_a_read_only_view_that_shows_no_timer(client, fake):
+    page = adapt(client, fake).text
+
+    for expected in (
+        "<h2>Step 3: Reading view</h2>", "Read adapted text only</button>",
+        "Hides diagnostics and metrics so only the adapted passage is shown on screen.",
+        '<span class="label">Back to results</span></button>',
+    ):
+        assert expected in page
+    for removed in (
+        "Timed reading", "timed reading", "Finish reading", "Reading saved",
+    ):
+        assert removed not in page
+
+
+def test_reading_view_script_submits_time_and_clicks(client, fake):
+    page = adapt(client, fake).text
+
+    # The browser behaviour itself is outside pytest; this guards the wiring.
+    for sent in (
+        'fetch("/reading"', "reading_duration_ms: duration",
+        "interaction_count: clicks",
+    ):
+        assert sent in page
+
+
+# --- non-target words above target ---
+
+
+def verification(page: str) -> str:
+    """Visible text of the word-ceiling row in the Verification table."""
+    row = re.search(
+        r'<th scope="row">Non-target words above target</th>(.*?)</tr>', page, re.S
+    )
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", row.group(1))).split())
+
+
+def test_verification_reports_no_word_above_target(client, fake):
+    page = adapt(client, fake).text
+
+    assert verification(page) == "✓ none"
+    assert "Non-target words above B1" not in page
+
+
+def test_verification_and_banner_name_the_remaining_words(client, fake):
+    hard = {"adapted_text": REWRITE["adapted_text"].replace("careful", "meticulous")}
+    fake.replies += [hard, hard]
+
+    page = client.post("/adapt", data=FORM).text
+
+    assert verification(page) == "meticulous (C2)"
+    banner = page[: page.index('id="controls"')]
+    assert "Non-target words above B1" in banner and "meticulous (C2)" in banner
+
+
+def test_control_result_marks_the_word_check_as_not_applied(client, fake):
+    page = adapt(client, fake, condition_group="control").text
+
+    assert verification(page) == "not checked (source text unchanged)"
 
 
 # --- history ---
@@ -897,6 +961,7 @@ def test_conditions_read_as_plain_english_but_submit_the_stored_values(client, f
 
 @pytest.mark.parametrize("condition", LABELS)
 def test_result_names_the_condition_in_plain_english(client, fake, condition):
+    fake.replies.append(REWRITE)  # for the retry of an untargeted rewrite
     page = adapt(client, fake, condition_group=condition).text
 
     verification = page[page.index("<h2>Verification</h2>"):]

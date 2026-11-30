@@ -9,14 +9,12 @@
 <textarea data-source hidden>{{ result.source_text }}</textarea>
 
 <div id="controls" class="card" data-event-id="{{ event_id }}">
-  <div class="bar step researcher"><h2>Step 3: Timed reading</h2>{{ winbtns() }}</div>
-  <p class="researcher">Starting hides everything except the adapted text. Start before the
-    participant looks at the screen.</p>
+  <div class="bar step researcher"><h2>Step 3: Reading view</h2>{{ winbtns() }}</div>
+  <p class="researcher">Hides diagnostics and metrics so only the adapted passage is shown on screen.</p>
   <div class="actions">
-    <button type="button" id="start" class="primary">{{ icon("play") }}Start timed reading</button>
-    <button type="button" id="finish" class="primary" hidden>{{ icon("check") }}<span class="label">Finish reading</span></button>
+    <button type="button" id="read-only" class="primary">{{ icon("play") }}Read adapted text only</button>
+    <button type="button" id="read-exit" hidden>{{ icon("back") }}<span class="label">Back to results</span></button>
     <button type="button" class="researcher" data-copy="adapted-text"><span class="morph">{{ icon("copy") }}{{ icon("check") }}</span>Copy adapted text</button>
-    <span id="status" role="status"></span>
     <span class="tags researcher">
       <span class="badge">Participant {{ participant_id }}</span>
       <span class="badge" title="CSV value: {{ result.condition }}">{{ condition_label }}</span>
@@ -67,8 +65,8 @@
       <div class="editor researcher">
         <textarea id="edit-box" rows="12" aria-label="Edit adapted text" hidden>{{ result.adapted_text }}</textarea>
         <output id="edit-count" for="edit-box" class="readout" data-original="{{ result.original_word_count }}" data-parity="{{ parity_pct }}" hidden></output>
-        <p id="edit-note" class="help" hidden>Edits are for copying only. The study log keeps the
-          generated text, so restore it before timed reading.</p>
+        <p id="edit-note" class="help" hidden>Edits are for copying only and are not checked again.
+          The study log keeps the generated text, so restore it before opening the reading view.</p>
         <div class="actions">
           <button type="button" id="edit">Edit adapted text</button>
           <button type="button" id="revert" hidden>Restore logged text</button>
@@ -87,6 +85,11 @@
       <tr><th scope="row">Source level</th><td>{{ result.source_level }}</td></tr>
       <tr><th scope="row">Target level</th><td>{{ result.target_level }}{% if result.i_plus_1 %} (i+1){% endif %}</td></tr>
       <tr><th scope="row">Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>
+      <tr><th scope="row">Non-target words above target</th><td>
+        {%- if result.condition == "control" %}not checked (source text unchanged)
+        {%- elif not result.above_target %}<span class="survival">✓ none</span>
+        {%- else %}<div class="words">{% for word, band in result.above_target.items() %}<span class="survival lost">{{ word }} ({{ band }})</span> {% endfor %}</div>
+        {%- endif %}</td></tr>
       <tr><th scope="row">Words</th><td class="readout">{{ result.original_word_count }} → {{ result.adapted_word_count }}
         ({{ "%+d"|format(result.word_diff) }}, {{ "%+.2f"|format(result.word_diff_pct) }}%)
         <span class="survival{{ ' lost' if not result.within_parity }}">{{ "within" if result.within_parity else "OUTSIDE" }} ±{{ parity_pct }}%</span></td></tr>

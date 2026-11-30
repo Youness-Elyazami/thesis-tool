@@ -341,3 +341,84 @@ def test_wrapped_text_is_measured_like_unwrapped_text(profiler, method, argument
     assert measure(wrapped, *arguments) == measure(
         wrapped.replace("\n", " "), *arguments
     )
+
+
+# --- non-target lexical ceiling ---
+
+
+@pytest.mark.parametrize(
+    ("target", "above"),
+    [
+        ("A2", {"abandon": "B1", "crucial": "B2", "plausible": "C1", "meticulous": "C2"}),
+        ("A2+", {"abandon": "B1", "crucial": "B2", "plausible": "C1", "meticulous": "C2"}),
+        ("B1", {"crucial": "B2", "plausible": "C1", "meticulous": "C2"}),
+        ("C1+", {"meticulous": "C2"}),
+        ("C2", {}),
+    ],
+)
+def test_words_above_are_strictly_over_the_target_band(profiler, target, above):
+    assert profiler.words_above(LADDER, target) == above
+
+
+def test_words_above_lists_each_lemma_once(profiler):
+    text = "They abandoned the dog.\n\nWe abandon the plan."
+
+    assert profiler.words_above(text, "A2") == {"abandon": "B1"}
+
+
+def test_proper_nouns_and_names_inside_a_sentence_are_not_flagged(profiler):
+    text = "Columbus sailed west. Many people in the Nordic region like Columbus."
+
+    above = profiler.words_above(text, "A1")
+
+    assert "nordic" not in above and "columbus" not in above
+    assert above["region"] == "B1"
+
+
+def test_a_name_opening_a_sentence_is_recognised_from_the_source(profiler):
+    text = "Nordic nations like the plan."
+
+    assert profiler.words_above(text, "A2", names_from="We like the Nordic plan.") == {}
+    # No evidence of a name anywhere: the capital may only mark the sentence start.
+    assert profiler.words_above(text, "A2") == {"nordic": "C2"}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Water\n\nAbundant water helps the dog.",
+        "We see water. Abundant water helps the dog.",
+        'We read: "Abundant water helps the dog."',
+    ],
+)
+def test_a_capital_forced_by_position_does_not_make_a_name(profiler, text):
+    assert profiler.words_above(text, "A2") == {"abundant": "B1"}
+
+
+def test_protected_keywords_are_not_flagged(profiler):
+    above = profiler.words_above(LADDER, "B1", ["Plausible", "meticulous plan"])
+
+    assert above == {"crucial": "B2"}
+
+
+@pytest.mark.parametrize(
+    ("text", "keyword"),
+    [
+        ("They analysed the plan.", "analyze"),
+        ("They analyzed the plan.", "analyse"),
+        ("We like the organisations.", "organization"),
+    ],
+)
+def test_protected_keywords_match_inflections_and_both_spellings(profiler, text, keyword):
+    assert profiler.words_above(text, "A2", [keyword]) == {}
+
+
+def test_a_word_that_only_resembles_a_keyword_is_flagged(profiler):
+    above = profiler.words_above("We like the organisation.", "A2", ["organise"])
+
+    assert above == {"organisation": "B1"}
+
+
+def test_words_above_rejects_an_unknown_level(profiler):
+    with pytest.raises(ValueError, match="level"):
+        profiler.words_above(LADDER, "D1")

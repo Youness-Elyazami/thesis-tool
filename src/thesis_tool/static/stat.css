@@ -270,7 +270,7 @@ td.changed { background: var(--soft); font-weight: 700; }
 .morph .i-check, button.copied .morph .i-copy { visibility: hidden; }
 button.copied .morph .i-check { visibility: visible; }
 
-/* Timed reading: only the passage, and nothing moves */
+/* Reading view: only the passage, and nothing moves */
 body.reading .researcher { display: none !important; }
 body.reading *, body.reading *::before { animation: none !important; transition: none !important; }
 body.reading { padding: 0; background-image: none; }

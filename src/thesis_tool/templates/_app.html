@@ -54,7 +54,7 @@
     });
 
     // Windows XP play: a wireframe follows a dragged border or title bar and springs
-    // back, so the layout never moves. Never during a timed reading.
+    // back, so the layout never moves. Never in the reading view.
     const FRAMES = ".window, .card, .alert, .dock, .toast, .drawer";
     const CONTROLS = "a, button, input, textarea, select, label, summary, progress, [role=button]";
     addEventListener("pointerdown", (event) => {
@@ -170,7 +170,7 @@
     // Restores a kept screen without a request, so nothing is generated or logged twice.
     function go(offset) {
       const step = destination(offset);
-      // Not during a timed reading, nor while a model call is about to replace the page.
+      // Not in the reading view, nor while a model call is about to replace the page.
       if (!step || document.body.classList.contains("reading") || !byId("busy").hidden) return;
       keep();
       main.innerHTML = step === 1 ? byId("paste-template").innerHTML : pages[step];
@@ -276,8 +276,8 @@
       byId("edit").textContent = editing ? "Done editing" : "Edit adapted text";
       byId("revert").hidden = !changed;
       byId("edit-note").hidden = byId("edit-count").hidden = !(editing || changed);
-      // A timed reading must show exactly the logged stimulus.
-      byId("start").disabled = editing || changed;
+      // The reading view must show exactly the logged stimulus.
+      byId("read-only").disabled = editing || changed;
       const output = byId("edit-count");
       const original = Number(output.dataset.original), parity = Number(output.dataset.parity);
       const words = countWords(shown.textContent), change = words - original;
@@ -300,22 +300,29 @@
       keep();
     }
 
-    // Timed reading.
+    // Reading view: only the adapted passage stays on screen. Time and clicks are
+    // logged on leaving it, and neither is shown.
     let startedAt = null, duration = null, clicks = 0;
 
-    function startReading() {
-      document.body.classList.add("reading");
-      byId("start").hidden = true;
-      byId("finish").hidden = false;
+    function readingView(on) {
+      document.body.classList.toggle("reading", on);
+      byId("read-only").hidden = on;
+      byId("read-exit").hidden = !on;
       scrollTo(0, 0);
+    }
+
+    function openReadingView() {
+      readingView(true);
+      duration = null;
+      clicks = 0;
       startedAt = performance.now();
     }
 
-    async function finishReading() {
-      const finish = byId("finish"), status = byId("status");
+    async function closeReadingView() {
+      const exit = byId("read-exit"), label = exit.querySelector(".label");
       // Keep the first measurement if saving has to be retried.
       duration ??= Math.round(performance.now() - startedAt);
-      finish.disabled = true;
+      exit.disabled = true;
       try {
         const response = await fetch("/reading", {
           method: "POST",
@@ -325,17 +332,13 @@
           }),
         });
         if (!response.ok) throw new Error(response.status);
-        document.body.classList.remove("reading");
-        finish.hidden = true;
-        status.textContent = `Reading saved: ${duration} ms, ${clicks} click(s).`;
+        label.textContent = "Back to results";
+        readingView(false);
         keep();
-        toast("Reading saved.");
       } catch {
-        finish.disabled = false;
-        finish.querySelector(".label").textContent = "Retry saving";
-        status.textContent = "Could not save the reading data.";
-        toast("Could not save the reading data.", "error");
+        label.textContent = "Retry saving"; // stays open, so no reading is lost unseen
       }
+      exit.disabled = false;
     }
 
     // Model calls take a while: show progress and prevent double submission.
@@ -582,8 +585,8 @@
       const word = hit("[data-keyword], .word");
       const card = hit(".model-card input");
       if (word) toggleKeyword(word);
-      else if (hit("#start")) startReading();
-      else if (hit("#finish")) finishReading();
+      else if (hit("#read-only")) openReadingView();
+      else if (hit("#read-exit")) closeReadingView();
       else if (hit("#edit")) editText(false);
       else if (hit("#revert")) editText(true);
       else if (hit("#model-download")) download();

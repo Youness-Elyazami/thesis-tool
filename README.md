@@ -96,7 +96,9 @@ and logs a new adaptation.
 ## Study records
 
 Adaptations and reading times are appended to `data/study_records.db`; export them
-with **Export CSV** in the top bar or the History panel.
+with **Export CSV** in the top bar or the History panel. **Read adapted text only** hides
+everything but the passage and shows no timer, but **Back to results** logs the time spent
+and the clicks on the passage. Every visit adds a row, including a researcher's preview.
 
 ## Appearance
 

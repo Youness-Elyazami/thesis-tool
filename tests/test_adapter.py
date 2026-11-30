@@ -199,7 +199,7 @@ def test_overlong_text_is_rejected(profiler):
 )
 def test_keyword_is_glossed_only_above_target_level(profiler, keyword, target, glossed):
     result, client = run(
-        profiler, [reply(REWRITE)], level=target, keywords=[keyword]
+        profiler, [reply(REWRITE)] * 2, level=target, keywords=[keyword]
     )
 
     report = result.keywords[0]
@@ -223,7 +223,7 @@ def prompt_line(client, label: str) -> str:
 
 def test_i_plus_1_raises_the_level_used_for_gating(profiler):
     result, client = run(
-        profiler, [reply(REWRITE)], level="B2+", i_plus_1=True, keywords=["plausible"]
+        profiler, [reply(REWRITE)] * 2, level="B2+", i_plus_1=True, keywords=["plausible"]
     )
 
     assert result.target_level == "C1"
@@ -234,7 +234,7 @@ def test_i_plus_1_raises_the_level_used_for_gating(profiler):
 def test_target_defaults_to_detected_level(profiler):
     detected = profiler.diagnose(SOURCE).overall_level
 
-    result, _ = run(profiler, [reply(REWRITE)], level=None)
+    result, _ = run(profiler, [reply(REWRITE)] * 2, level=None)
 
     assert result.source_level == detected
     assert result.target_level == detected
@@ -263,7 +263,7 @@ def test_proper_name_keyword_is_unrated_and_not_glossed(profiler):
 
 
 def test_keyword_absent_from_source_is_warned_and_not_requested(profiler):
-    result, client = run(profiler, [reply(REWRITE)], keywords=["photosynthesis"])
+    result, client = run(profiler, [reply(REWRITE)] * 2, keywords=["photosynthesis"])
 
     assert result.keywords[0].in_source is False
     assert result.keywords[0].survived is None
@@ -356,13 +356,14 @@ def test_retry_feedback_names_every_problem(profiler):
 
 
 def test_absent_keyword_does_not_trigger_a_retry(profiler):
-    _, client = run(profiler, [reply(REWRITE)], keywords=["photosynthesis"])
+    _, client = run(profiler, [reply(REWRITE)], keywords=["photosynthesis"],
+                    level="C2")
 
     assert len(client.calls) == 1
 
 
 def test_prompt_demands_paraphrase_instead_of_copying(profiler):
-    _, client = run(profiler, [reply(REWRITE)])
+    _, client = run(profiler, [reply(REWRITE)] * 2)
 
     assert "Paraphrase" in client.prompt()
     assert "never copy" in client.prompt()
@@ -500,7 +501,8 @@ def test_untargeted_condition_strips_all_lexical_targeting(profiler):
 
 
 def test_untargeted_condition_without_targeting_has_no_warning(profiler):
-    result, _ = run(profiler, [reply(REWRITE)], condition="untargeted_adaptation")
+    result, _ = run(profiler, [reply(REWRITE)], condition="untargeted_adaptation",
+                    level="C2")
 
     assert result.warnings == []
 
@@ -523,14 +525,14 @@ def test_source_cannot_close_the_prompt_delimiter(profiler):
 
 
 def test_gloss_instruction_gives_a_structural_pattern(profiler):
-    _, client = run(profiler, [reply(REWRITE)], level="B1", keywords=["plausible"])
+    _, client = run(profiler, [reply(REWRITE)] * 2, level="B1", keywords=["plausible"])
 
     assert "between commas" in client.prompt()
     assert "TARGET_WORD, a brief 3-6 word definition," in client.prompt()
 
 
 def test_gloss_pattern_has_nothing_to_leak_into_the_passage(profiler):
-    _, client = run(profiler, [reply(REWRITE)], level="B1", keywords=["plausible"])
+    _, client = run(profiler, [reply(REWRITE)] * 2, level="B1", keywords=["plausible"])
 
     prompt = client.prompt()
     assert "enzyme" not in prompt
@@ -595,7 +597,7 @@ def test_near_verbatim_rewrite_is_retried(profiler, condition, near_copy):
 
 def test_overlap_of_exactly_the_threshold_is_accepted(profiler):
     # 14 of 20 4-grams shared: 0.70 does not exceed 0.70.
-    result, client = run(profiler, [reply(reworded_ending(3))], level="B2")
+    result, client = run(profiler, [reply(reworded_ending(3))], level="C2")
 
     assert len(client.calls) == 1
     assert not any("verbatim" in w for w in result.warnings)
@@ -655,7 +657,7 @@ def test_block_limit_applies_only_to_oversized_model_input(profiler, text, condi
 
 
 def test_selected_model_is_called_and_recorded(profiler):
-    client = FakeOllama(reply(REWRITE))
+    client = FakeOllama(reply(REWRITE), reply(REWRITE))
 
     result = Adapter(profiler, client).adapt(
         SOURCE, "B1", False, [], "i_plus_1_targeted", "qwen3.5:9b"
@@ -675,7 +677,7 @@ def test_failure_names_the_selected_model(profiler):
 
 
 def test_fast_cpu_model_is_selectable(profiler):
-    client = FakeOllama(reply(REWRITE))
+    client = FakeOllama(reply(REWRITE), reply(REWRITE))
 
     result = Adapter(profiler, client).adapt(
         SOURCE, "B1", False, [], "i_plus_1_targeted", "qwen2.5:3b"
@@ -698,7 +700,7 @@ def test_unlisted_model_is_rejected(profiler, model):
 def test_both_calls_enforce_the_pydantic_schema(profiler):
     analysis = FakeOllama(OPINION)
     Adapter(profiler, analysis).analyze(SOURCE)
-    _, adaptation = run(profiler, [reply(REWRITE)])
+    _, adaptation = run(profiler, [reply(REWRITE)] * 2)
 
     assert analysis.calls[0]["format"] == ModelOpinion.model_json_schema()
     assert adaptation.calls[0]["format"] == Rewrite.model_json_schema()
@@ -720,7 +722,7 @@ CLEAN = json.dumps({"adapted_text": REWRITE})
     ],
 )
 def test_stray_braces_and_fences_around_the_json_are_ignored(profiler, raw):
-    result, client = run(profiler, [raw])
+    result, client = run(profiler, [raw], level="C2")
 
     assert len(client.calls) == 1
     assert result.adapted_text.split() == REWRITE.split()
@@ -742,7 +744,7 @@ def test_stray_braces_and_fences_around_the_json_are_ignored(profiler, raw):
     ],
 )
 def test_markup_never_leaks_into_the_adapted_text(profiler, leaked):
-    result, _ = run(profiler, [reply(leaked)])
+    result, _ = run(profiler, [reply(leaked)], level="C2")
 
     assert result.adapted_text == REWRITE
 
@@ -822,7 +824,7 @@ def rows(result) -> dict[str, tuple[str, str]]:
 
 
 def test_comparison_table_covers_every_measure(profiler):
-    result, _ = run(profiler, [reply(REWRITE)])
+    result, _ = run(profiler, [reply(REWRITE)] * 2)
 
     table = rows(result)
     assert list(table) == [
@@ -970,7 +972,7 @@ NEW_SECOND = f"{words(120, 'plausible', 'sheep')}\n\n{words(120, 'pig')}"
 
 def test_each_block_is_rewritten_separately_and_reassembled(profiler):
     result, client = run(
-        profiler, [reply(NEW_FIRST), reply(NEW_SECOND)], text=LONG
+        profiler, [reply(NEW_FIRST), reply(NEW_SECOND)], text=LONG, level="C2"
     )
 
     assert sources(client) == [FIRST, SECOND]
@@ -987,6 +989,7 @@ def test_paragraph_breaks_are_restored_within_a_block(profiler):
         profiler,
         [reply(NEW_FIRST.replace("\n\n", "\n")), reply(NEW_SECOND)],
         text=LONG,
+        level="C2",
     )
 
     assert result.adapted_text == f"{NEW_FIRST}\n\n\n{NEW_SECOND}"
@@ -996,7 +999,8 @@ def test_lost_paragraph_break_is_warned(profiler):
     merged = NEW_FIRST.replace("\n\n", " ")
 
     result, client = run(
-        profiler, [reply(merged), reply(merged), reply(NEW_SECOND)], text=LONG
+        profiler, [reply(merged), reply(merged), reply(NEW_SECOND)], text=LONG,
+        level="C2",
     )
 
     assert "keep 2 paragraphs" in client.prompt(1)
@@ -1040,6 +1044,7 @@ def test_only_the_block_outside_parity_is_retried(profiler):
         profiler,
         [reply(NEW_FIRST), reply(words(300)), reply(NEW_SECOND)],
         text=LONG,
+        level="C2",
     )
 
     assert sources(client) == [FIRST, SECOND, SECOND]
@@ -1112,7 +1117,7 @@ def test_retry_names_the_word_count_direction(profiler, first, direction):
 def test_rewrites_show_one_format_example_and_the_analysis_none(profiler):
     analysis = FakeOllama(OPINION)
     Adapter(profiler, analysis).analyze(SOURCE)
-    _, adaptation = run(profiler, [reply(REWRITE)])
+    _, adaptation = run(profiler, [reply(REWRITE)] * 2)
 
     system = adaptation.calls[0]["messages"][0]["content"]
     assert system.count("Input:") == 1 and 'JSON Output: {"adapted_text":' in system
@@ -1130,7 +1135,7 @@ class OldOllama(FakeOllama):
 
 
 def test_client_without_think_support_is_still_usable(profiler):
-    client = OldOllama(reply(REWRITE))
+    client = OldOllama(reply(REWRITE), reply(REWRITE))
 
     result = Adapter(profiler, client).adapt(
         SOURCE, "B1", False, [], "untargeted_adaptation"
@@ -1155,7 +1160,7 @@ def test_installed_client_library_gets_think_off(profiler, monkeypatch):
 
 
 def test_prompt_protects_negation_tense_and_polarity(profiler):
-    _, client = run(profiler, [reply(REWRITE)])
+    _, client = run(profiler, [reply(REWRITE)] * 2)
 
     prompt = client.prompt()
     assert "Preserve negations, tense and emotional polarity" in prompt
@@ -1170,7 +1175,7 @@ def test_hard_wrapped_input_and_output_lines_are_joined(profiler):
     wrapped = SOURCE.replace(" because ", " because\n").replace(" and ", "\nand ")
 
     result, client = run(
-        profiler, [reply(REWRITE.replace(" because ", "\nbecause "))], text=wrapped
+        profiler, [reply(REWRITE.replace(" because ", "\nbecause "))], level="C2", text=wrapped
     )
 
     assert result.source_text == SOURCE
@@ -1248,7 +1253,7 @@ def test_copy_ceiling_drops_a_full_band_below_the_source(profiler, level, flagge
 
 
 def test_lowering_the_level_adds_explicit_simplification_rules(profiler):
-    _, client = run(profiler, [reply(REWRITE)], level="A2")
+    _, client = run(profiler, [reply(REWRITE)] * 2, level="A2")
 
     for rule in (
         "simple A1-A2 words", "10-14 words",
@@ -1266,7 +1271,7 @@ def test_no_simplification_rules_without_lowering(profiler):
 
 
 def test_glosses_are_requested_in_simple_words(profiler):
-    _, client = run(profiler, [reply(REWRITE)], level="B1", keywords=["plausible"])
+    _, client = run(profiler, [reply(REWRITE)] * 2, level="B1", keywords=["plausible"])
 
     assert "meaning of 3-6 simple A1-A2 words" in client.prompt()
 
@@ -1297,7 +1302,8 @@ def test_level_that_never_falls_is_flagged(profiler):
 
 @pytest.mark.parametrize("level", ["B2", "C1"])
 def test_no_reduction_is_required_at_or_above_the_source_level(profiler, level):
-    _, client = run(profiler, [reply(HARDER)], level=level)
+    _, client = run(profiler, [reply(HARDER)], level=level,
+                    keywords=["meticulous", "plausible"])
 
     assert len(client.calls) == 1
 
@@ -1425,7 +1431,7 @@ def test_a_gloss_from_the_model_is_left_alone(profiler, model_gloss):
 )
 def test_no_gloss_is_added_when_none_was_requested(profiler, level, condition):
     result, _ = run(
-        profiler, [reply(REWRITE)], level=level, condition=condition,
+        profiler, [reply(REWRITE)] * 2, level=level, condition=condition,
         keywords=["plausible"],
     )
 
@@ -1469,7 +1475,7 @@ def test_added_gloss_keeps_punctuation_clean(profiler, adapted, expected):
 def test_added_gloss_follows_the_inflected_british_form(profiler):
     result, _ = run(
         profiler, [reply("She sympathised with us.")] * 2,
-        text="We sympathise with them and with all of their friends.", level="A1",
+        text="We sympathise with them and with all of their friends.", level="A2",
         keywords=["sympathise"],
     )
 
@@ -1537,3 +1543,138 @@ def test_learner_definitions_are_brief_simple_and_not_negated(
     # A comma would cut the appositive in two; a final preposition would dangle.
     assert definition.replace(" ", "").isalpha()
     assert definition.split()[-1] not in {"of", "for", "to", "with"}
+
+
+# --- non-target lexical ceiling ---
+
+# Both rewrite SOURCE within the length limit; only OVER uses a word above A2.
+WITHIN = (
+    "The careful team chose to leave the likely plan, because the weather was truly "
+    "awful and their dog was sick."
+)
+OVER = WITHIN.replace("leave", "abandon")
+OVER_TWICE = OVER.replace("careful", "meticulous")
+
+
+def test_word_above_target_is_retried_with_the_word_and_level(profiler):
+    result, client = run(profiler, [reply(OVER), reply(WITHIN)], level="A2+")
+
+    assert (
+        "Replace these non-target words above A2+ with simpler words at or below A2+: "
+        "abandon (B1)"
+    ) in client.prompt(1)
+    assert result.adapted_text == WITHIN
+    assert result.above_target == {}
+    assert not any("Non-target words" in w for w in result.warnings)
+
+
+def test_words_that_remain_above_target_are_reported(profiler):
+    result, client = run(profiler, [reply(OVER_TWICE)] * 2, level="A2+")
+
+    assert len(client.calls) == 2
+    assert result.above_target == {"meticulous": "C2", "abandon": "B1"}
+    (warning,) = [w for w in result.warnings if "Non-target words" in w]
+    assert "meticulous (C2), abandon (B1)" in warning
+
+
+def test_protected_keyword_may_exceed_the_target(profiler):
+    result, client = run(profiler, [reply(OVER)], level="A2+", keywords=["abandon"])
+
+    assert len(client.calls) == 1
+    assert result.above_target == {}
+
+
+def test_words_inside_an_inline_definition_are_checked(profiler):
+    glossed = WITHIN.replace("leave", "abandon, meaning crucial to leave,")
+
+    result, client = run(
+        profiler, [reply(glossed)] * 2, level="A2+", keywords=["abandon"]
+    )
+
+    assert "at or below A2+: crucial (B2)" in client.prompt(1)
+    assert result.above_target == {"crucial": "B2"}
+
+
+def test_untargeted_rewrite_exempts_no_keyword(profiler):
+    result, _ = run(
+        profiler, [reply(OVER)] * 2, level="A2+", keywords=["abandon"],
+        condition="untargeted_adaptation",
+    )
+
+    assert result.above_target == {"abandon": "B1"}
+
+
+def test_control_text_is_not_audited(profiler):
+    result, _ = run(profiler, [], condition="control")
+
+    assert result.above_target == {}
+    assert not any("Non-target words" in w for w in result.warnings)
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [(OVER_TWICE, OVER), (OVER, OVER_TWICE)],
+)
+def test_attempt_with_fewer_words_above_target_is_selected(profiler, first, second):
+    result, _ = run(profiler, [reply(first), reply(second)], level="A2+")
+
+    assert result.adapted_text == OVER
+
+
+def test_words_within_target_outrank_a_better_length(profiler):
+    longer = f"{WITHIN} Then they all went home to eat."
+
+    result, _ = run(profiler, [reply(OVER), reply(longer)], level="A2+")
+
+    assert result.adapted_text == longer
+    assert result.within_parity is False
+
+
+def test_a_kept_keyword_outranks_fewer_words_above_target(profiler):
+    lost = WITHIN.replace("likely", "good")
+
+    result, _ = run(
+        profiler,
+        [reply(OVER.replace("likely", "plausible")), reply(lost)],
+        level="A2+", keywords=["plausible"],
+    )
+
+    assert result.missing_keywords == []
+    assert result.above_target == {"abandon": "B1"}
+
+
+@pytest.mark.parametrize(
+    ("keywords", "reservation"),
+    [
+        (["plausible"], "Only the protected keywords may be above B1."),
+        ([], "Use no word above B1."),
+    ],
+)
+def test_prompt_caps_every_non_target_word_at_the_target(profiler, keywords, reservation):
+    _, client = run(profiler, [reply(REWRITE)] * 2, keywords=keywords)
+
+    assert (
+        "All non-target words, including every word inside an inline definition, must "
+        "be at or below CEFR B1."
+    ) in client.prompt()
+    assert reservation in client.prompt()
+
+
+def test_a1_prompt_never_invites_a2_words(profiler):
+    _, client = run(profiler, [reply(REWRITE)] * 2, level="A1", keywords=["plausible"])
+
+    assert "meaning of 3-6 simple A1 words" in client.prompt()
+    assert "with simple A1 words" in client.prompt()
+    assert "A1-A2" not in client.prompt()
+
+
+def test_stored_definition_above_the_target_is_not_inserted(profiler):
+    adapted = "That plan seemed feasible."  # "possible", in its definition, is A2
+
+    result, _ = run(
+        profiler, [reply(adapted)] * 2, level="A1", keywords=["feasible"],
+        text="The plan was feasible to all of us, and we talked about it at home.",
+    )
+
+    assert result.adapted_text == adapted
+    assert not any("STAT added" in w for w in result.warnings)
