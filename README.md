@@ -1,7 +1,8 @@
-# STAT — Smart Test Adaptation Tool
+# STAT — Smart Text Adaptation Tool
 
 Diagnoses the CEFR level of an English text and adapts it with a local language model.
-Texts stay on the computer running STAT.
+Texts stay on the computer running STAT, unless you point it at a
+[remote Ollama server](#remote-ollama-server).
 
 ## First run
 
@@ -26,7 +27,7 @@ Ollama and the default model `qwen3.5:4b` (several gigabytes) are downloaded.
 |---|---|
 | spaCy model `en_core_web_sm` | installed into `.venv` |
 | [Ollama](https://ollama.com) | installed with `winget` (Windows) or Ollama's install script (Linux, macOS) |
-| Ollama server on `127.0.0.1:11434` | started; stopped again on exit only if STAT started it |
+| Ollama server on `127.0.0.1:11434` | started; stopped again on exit only if STAT started it. Skipped while a configured remote server answers |
 | Model `qwen3.5:4b` | downloaded, with progress shown in the browser |
 
 The browser opens first and shows these checks on a startup page, which turns into
@@ -40,11 +41,34 @@ Ollama or the model, STAT still opens for text diagnosis and the `control` condi
 
 ## Optional models
 
-Step 2 shows each model as ready, installed or click to download. Selecting
-`qwen3.5:9b` (needs a GPU) downloads it in the background; **Cancel** in the download
-card aborts it.
+Step 2 shows each model as ready, installed or click to download. Besides the default
+there are `qwen3.5:9b` (needs a GPU) and `qwen2.5:3b` (smaller, faster on a CPU).
+Selecting a missing one downloads it in the background; **Cancel** in the download card
+aborts it. Use one model for all stimuli in a study.
 **Adapt text** stays disabled for an adapted condition until the selected model is
 installed. Downloads can be started and cancelled only on the computer running STAT.
+
+## Remote Ollama server
+
+To generate on another computer, such as a GPU host on your LAN or Tailscale network,
+set its address before starting STAT:
+
+```bash
+STAT_OLLAMA_URL=http://gpu-host:11434 uv run stat-app
+```
+
+A bare `gpu-host` or `gpu-host:11434` works too. If it answers, STAT does not install
+or start Ollama here; if it does not, STAT says so and uses this computer. A missing
+default model is downloaded to the server in use.
+
+On the computer running STAT, **Remote Ollama server** under *Model* in step 2 changes
+the address until STAT stops; **Connect** with an empty field returns to this computer
+(restart without `STAT_OLLAMA_URL` if no local Ollama is running). The other computer
+must accept network connections (`OLLAMA_HOST=0.0.0.0` there).
+
+Texts are sent to that server, over plain HTTP unless the address is `https`, and
+Ollama has no password: use only a trusted network. The study log records the model
+name, not the server.
 
 ## Starting STAT
 

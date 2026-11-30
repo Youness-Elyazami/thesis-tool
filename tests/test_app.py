@@ -14,7 +14,12 @@ from fastapi.testclient import TestClient
 from fakes import FakeOllama
 from thesis_tool import ollama_models
 from thesis_tool.adapter import EXCERPT_WORDS, MAX_BLOCK_WORDS
-from thesis_tool.app import DEFAULT_DB_PATH, OLLAMA_TIMEOUT_S, create_app
+from thesis_tool.app import (
+    DEFAULT_DB_PATH,
+    OLLAMA_TIMEOUT_S,
+    WINDOW_QUIPS,
+    create_app,
+)
 from thesis_tool.profiler import get_profiler
 
 SOURCE = (
@@ -88,10 +93,10 @@ def test_default_database_location():
 
 
 def test_timeout_covers_the_largest_single_reply_on_a_cpu():
-    # The limit applies per call: a 2.2 tokens/word reply budget, at the 3 tokens/s
+    # The limit applies per call: a 2.5 tokens/word reply budget, at the 3 tokens/s
     # measured on a CPU-only 16 GB PC.
     assert OLLAMA_TIMEOUT_S == 600.0
-    assert OLLAMA_TIMEOUT_S >= max(MAX_BLOCK_WORDS, EXCERPT_WORDS) * 2.2 / 3
+    assert OLLAMA_TIMEOUT_S >= max(MAX_BLOCK_WORDS, EXCERPT_WORDS) * 2.5 / 3
 
 
 def test_index_offers_the_paste_form(client):
@@ -161,8 +166,8 @@ def test_model_dropdown_defaults_to_the_4b_model(client, fake):
     page = client.post("/analyze", data={"text": SOURCE}).text
 
     select = re.search(r'<select id="model".*?</select>', page, re.S).group()
-    assert re.findall(r'value="([^"]+)"', select) == ["qwen3.5:4b", "qwen3.5:9b"]
-    assert "(high-capacity GPU)" in select
+    assert re.findall(r'value="([^"]+)"', select) == ["qwen3.5:4b", "qwen3.5:9b", "qwen2.5:3b"]
+    assert "(high-capacity GPU)" in select and "(fast CPU)" in select
 
 
 # --- step 2 ---
@@ -393,7 +398,7 @@ def test_export_keeps_unicode_and_neutralises_formulas(client, fake):
 def test_pages_carry_the_stat_name_and_toolbar(client):
     page = client.get("/").text
 
-    assert "STAT — Smart Test Adaptation Tool" in page
+    assert "STAT — Smart Text Adaptation Tool" in page
     assert ">New text</a>" in page and ">History</button>" in page
     assert 'href="/admin/export.csv"' in page
     assert client.get("/static/stat-icon.svg").status_code == 200
@@ -577,10 +582,12 @@ def wait_for_download(client, state: str) -> dict:
 def test_status_lists_installed_and_missing_models(client, ollama_server):
     assert model_status(client) == {
         "default": "qwen3.5:4b",
+        "url": ollama_server.url,
         "ollama_available": True,
         "models": [
             {"name": "qwen3.5:4b", "installed": True},
             {"name": "qwen3.5:9b", "installed": False},
+            {"name": "qwen2.5:3b", "installed": False},
         ],
         "download": None,
     }
@@ -592,7 +599,7 @@ def test_status_without_ollama_reports_unknown_models(client, monkeypatch):
     status = model_status(client)
 
     assert status["ollama_available"] is False
-    assert [m["installed"] for m in status["models"]] == [None, None]
+    assert [m["installed"] for m in status["models"]] == [None, None, None]
 
 
 def test_pull_downloads_an_optional_model(client, ollama_server):
@@ -716,6 +723,110 @@ def test_generation_uses_the_same_ollama_server_as_the_model_manager(db_path):
         assert str(client._client.base_url) == "http://127.0.0.1:11434"
 
 
+# --- remote Ollama host ---
+
+
+@pytest.fixture
+def local(monkeypatch):
+    """This computer's own address, with nothing listening; restored afterwards."""
+    monkeypatch.setattr(ollama_models, "DEFAULT_URL", "http://127.0.0.1:9")
+    monkeypatch.setattr(ollama_models, "OLLAMA_URL", "http://127.0.0.1:9")
+    return "http://127.0.0.1:9"
+
+
+def use_ollama(client, url: str, headers=PULL):
+    return client.post("/api/ollama", data={"url": url}, headers=headers)
+
+
+def test_a_remote_server_that_answers_is_used_everywhere(
+    db_path, local, ollama_server, monkeypatch
+):
+    monkeypatch.setattr(ollama_models, "OLLAMA_URL", local)
+    app = create_app(get_profiler(), None, db_path)
+    with TestClient(app, client=("127.0.0.1", 50000)) as running:
+        response = use_ollama(running, ollama_server.url + "/")
+
+        assert response.json() == {"url": ollama_server.url}
+        generator = app.state.adapter._client._client
+        assert str(generator.base_url) == ollama_server.url
+        assert model_status(running)["url"] == ollama_server.url
+        assert model_status(running)["ollama_available"] is True
+
+        assert use_ollama(running, " ").json() == {"url": local}
+        assert str(app.state.adapter._client._client.base_url) == local
+
+
+@pytest.mark.parametrize(
+    ("url", "status"),
+    [
+        ("http://127.0.0.1:1", 502),
+        ("ftp://gpu-box", 422),
+        ("http://user:secret@gpu-box", 422),
+        ("http://gpu-box:port", 422),
+    ],
+)
+def test_an_unusable_server_changes_nothing(client, local, url, status):
+    response = use_ollama(client, url)
+
+    assert response.status_code == status and response.json()["detail"]
+    assert ollama_models.OLLAMA_URL == local
+
+
+def test_only_the_host_may_choose_the_server(client, remote, ollama_server, local):
+    assert use_ollama(remote, ollama_server.url).status_code == 403
+    assert use_ollama(client, ollama_server.url, headers={}).status_code == 403
+    assert ollama_models.OLLAMA_URL == local
+    assert remote.get("/api/models/status").json()["url"] is None
+
+
+def test_the_server_field_is_offered_to_the_host_only(client, fake, remote):
+    fake.replies.extend([OPINION, OPINION])
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    field = re.search(r'<input[^>]*id="ollama-url"[^>]*>', page).group()
+    assert "name=" not in field
+    assert 'id="ollama-url"' not in remote.post("/analyze", data={"text": SOURCE}).text
+
+
+# --- window keys and icon highlights ---
+
+
+def test_each_window_key_has_ten_quips_and_its_own_animation(client):
+    assert list(WINDOW_QUIPS) == ["min", "max", "close"]
+    pools = [[*entry["quips"], entry["rare"]] for entry in WINDOW_QUIPS.values()]
+    assert [len(pool) for pool in pools] == [10, 10, 10]
+    assert len({quip for pool in pools for quip in pool}) == 30
+
+    page = client.get("/").text
+    css = client.get("/static/stat.css").text
+
+    assert re.findall(r'data-win="(\w+)"', page)[:3] == ["min", "max", "close"]
+    assert "Math.random() < 1 / 50" in page and "[RARE ✦]" in page
+    assert "setTimeout(closePopup, 3000)" in page
+    assert 'id="status-note"' not in page
+    frames = {
+        kind: re.search(rf"@keyframes win-{kind} \{{(.*)\}}", css).group(1)
+        for kind in WINDOW_QUIPS
+    }
+    assert len(set(frames.values())) == 3
+    for kind in WINDOW_QUIPS:
+        assert f".play-{kind} {{ animation: win-{kind} " in css
+    assert "translateY(14px) scaleY(.88) scaleX(1.03)" in frames["min"]
+    assert "scale(1.035, 1.03) rotate(.6deg)" in frames["max"]
+    assert re.findall(r"translateX\((-?\d+)px\)", frames["close"]) == ["-8", "8", "-5", "5"]
+
+
+def test_action_icons_have_a_white_top_highlight(client):
+    page = client.get("/").text
+    css = client.get("/static/stat.css").text
+
+    for name in ("arrow", "back", "play", "plus", "history", "download", "power"):
+        symbol = re.search(rf'<symbol id="i-{name}".*?</symbol>', page).group()
+        assert 'class="glint"' in symbol
+    assert ":is(.toolbar, button.primary) .icon { --glint: #fff; }" in css
+
+
 # --- themes, notifications and offline assets ---
 
 
@@ -750,7 +861,7 @@ def test_models_show_status_badges_without_a_second_form_field(client, fake):
     page = client.post("/analyze", data={"text": SOURCE}).text
 
     cards = re.findall(r'<input type="radio" name="model_card" form="none" value="([^"]+)"', page)
-    assert cards == ["qwen3.5:4b", "qwen3.5:9b"]
+    assert cards == ["qwen3.5:4b", "qwen3.5:9b", "qwen2.5:3b"]
     assert "Click to download" in page and 'id="toasts"' in page
 
 

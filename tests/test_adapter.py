@@ -610,7 +610,7 @@ def test_second_near_copy_is_flagged(profiler):
 def test_reply_budget_scales_with_the_rewritten_block(profiler):
     _, client = run(profiler, [reply(words(200, "cat"))], text=words(200))
 
-    assert client.calls[0]["options"]["num_predict"] == 440
+    assert client.calls[0]["options"]["num_predict"] == 500
     assert client.calls[0]["keep_alive"] == "15m"
 
 
@@ -619,7 +619,7 @@ def test_analysis_budget_follows_the_excerpt_not_the_whole_text(profiler):
 
     Adapter(profiler, client).analyze(words(1000))
 
-    assert client.calls[0]["options"]["num_predict"] == 1320
+    assert client.calls[0]["options"]["num_predict"] == 1500
 
 
 def test_paragraph_too_long_for_the_context_window_is_rejected(profiler):
@@ -666,6 +666,16 @@ def test_failure_names_the_selected_model(profiler):
         Adapter(profiler, client).adapt(
             SOURCE, "B1", False, [], "i_plus_1_targeted", "qwen3.5:9b"
         )
+
+
+def test_fast_cpu_model_is_selectable(profiler):
+    client = FakeOllama(reply(REWRITE))
+
+    result = Adapter(profiler, client).adapt(
+        SOURCE, "B1", False, [], "i_plus_1_targeted", "qwen2.5:3b"
+    )
+
+    assert client.calls[0]["model"] == result.model == "qwen2.5:3b"
 
 
 @pytest.mark.parametrize("model", ["llama3", "qwen3.5:2b"])
@@ -910,23 +920,32 @@ def sources(client) -> list[str]:
 @pytest.mark.parametrize(
     ("paragraphs", "blocks"),
     [
-        ((70, 70), [140]),  # not over the threshold
-        ((300,), [300]),  # nothing to split on
-        ((71, 70), [71, 70]),
-        ((30,) * 8, [120, 120]),
-        ((12,) * 20, [120, 120]),  # dialogue turns
-        ((100, 30, 100), [130, 100]),
-        ((120, 180, 110), [120, 180, 110]),  # paragraphs are never cut
-        ((200, 10), [210]),  # a short fragment joins its neighbour
-        ((10, 200, 120), [210, 120]),
+        ((135, 135), [270]),  # not over the threshold
+        ((350,), [350]),  # nothing to split on
+        ((136, 135), [136, 135]),
+        ((120, 120), [240]),
+        ((100,) * 3, [200, 100]),
+        ((60,) * 8, [240, 240]),
+        ((12,) * 40, [240, 240]),  # dialogue turns
+        ((240, 360, 220), [240, 360, 220]),  # paragraphs are never cut
+        ((300, 20), [320]),  # a short fragment joins its neighbour
+        ((70, 210, 70), [350]),  # both short ends join the middle
+        ((390, 30), [390, 30]),  # a merge must stay rewritable
     ],
 )
 def test_paragraphs_are_grouped_into_balanced_blocks(paragraphs, blocks):
     assert block_sizes(text_of(*paragraphs)) == blocks
 
 
+@pytest.mark.parametrize("size", [250, 300, 350])
+def test_a_typical_passage_needs_at_most_two_calls(size):
+    paragraphs = [size // 5] * 5
+
+    assert len(split_blocks(text_of(*paragraphs))[0]) <= 2
+
+
 def test_blocks_and_breaks_rebuild_the_original_text():
-    text = f"{words(100)}\n\n\n{words(20)}\n \n  {words(100)}\n\n{words(110)}"
+    text = f"{words(200)}\n\n\n{words(40)}\n \n  {words(200)}\n\n{words(220)}"
 
     blocks, breaks = split_blocks(text)
 
@@ -935,12 +954,12 @@ def test_blocks_and_breaks_rebuild_the_original_text():
     assert len(blocks) == 3
 
 
-# Two blocks of 120 words; "plausible" is only in the second.
-FIRST = f"{words(60, 'cat')}\n\n{words(60, 'bird')}"
-SECOND = f"{words(60, 'plausible')}\n\n{words(60, 'fish')}"
+# Two blocks of 240 words; "plausible" is only in the second.
+FIRST = f"{words(120, 'cat')}\n\n{words(120, 'bird')}"
+SECOND = f"{words(120, 'plausible')}\n\n{words(120, 'fish')}"
 LONG = f"{FIRST}\n\n\n{SECOND}"
-NEW_FIRST = f"{words(60, 'horse')}\n\n{words(60, 'cow')}"
-NEW_SECOND = f"{words(60, 'plausible', 'sheep')}\n\n{words(60, 'pig')}"
+NEW_FIRST = f"{words(120, 'horse')}\n\n{words(120, 'cow')}"
+NEW_SECOND = f"{words(120, 'plausible', 'sheep')}\n\n{words(120, 'pig')}"
 
 
 def test_each_block_is_rewritten_separately_and_reassembled(profiler):
@@ -950,7 +969,7 @@ def test_each_block_is_rewritten_separately_and_reassembled(profiler):
 
     assert sources(client) == [FIRST, SECOND]
     assert result.adapted_text == f"{NEW_FIRST}\n\n\n{NEW_SECOND}"
-    assert result.adapted_word_count == 240
+    assert result.adapted_word_count == 480
     assert result.adapted_level == profiler.diagnose(result.adapted_text).overall_level
     assert result.attempts == 1
     assert result.within_parity is True
@@ -991,10 +1010,10 @@ def test_keyword_is_sent_only_to_the_block_that_contains_it(profiler):
 
 
 def test_repeated_keyword_is_glossed_only_in_its_first_block(profiler):
-    text = f"{words(120, 'plausible')}\n\n{words(120, 'plausible', 'cat')}"
+    text = f"{words(240, 'plausible')}\n\n{words(240, 'plausible', 'cat')}"
     replies = [
-        reply(words(120, "plausible", "cow")),
-        reply(words(120, "plausible", "pig")),
+        reply(words(240, "plausible", "cow")),
+        reply(words(240, "plausible", "pig")),
     ]
 
     result, client = run(profiler, replies, text=text, keywords=["plausible"])
@@ -1008,19 +1027,19 @@ def test_repeated_keyword_is_glossed_only_in_its_first_block(profiler):
 def test_only_the_block_outside_parity_is_retried(profiler):
     result, client = run(
         profiler,
-        [reply(NEW_FIRST), reply(words(150)), reply(NEW_SECOND)],
+        [reply(NEW_FIRST), reply(words(300)), reply(NEW_SECOND)],
         text=LONG,
     )
 
     assert sources(client) == [FIRST, SECOND, SECOND]
-    assert "had 150 words" in client.prompt(2)
-    assert "between 106 and 134 words" in client.prompt(2)
+    assert "had 300 words" in client.prompt(2)
+    assert "between 212 and 268 words" in client.prompt(2)
     assert result.attempts == 2
     assert result.within_parity is True
 
 
 def test_block_outside_parity_is_flagged_even_if_the_total_is_not(profiler):
-    long_block, short_block = words(140), words(100)  # +20 and -20 of 120 each
+    long_block, short_block = words(280), words(200)  # +40 and -40 of 240 each
 
     result, client = run(
         profiler,
@@ -1035,9 +1054,9 @@ def test_block_outside_parity_is_flagged_even_if_the_total_is_not(profiler):
 
 
 def test_keyword_lost_from_one_block_is_retried_and_reported(profiler):
-    text = f"{words(120, 'meticulous')}\n\n{words(120, 'meticulous', 'cat')}"
-    kept = reply(words(120, "meticulous", "cow"))
-    lost = reply(words(120, "pig"))
+    text = f"{words(240, 'meticulous')}\n\n{words(240, 'meticulous', 'cat')}"
+    kept = reply(words(240, "meticulous", "cow"))
+    lost = reply(words(240, "pig"))
 
     result, client = run(
         profiler, [kept, lost, lost], text=text, keywords=["meticulous"]
@@ -1066,6 +1085,62 @@ def test_long_control_text_is_returned_unchanged(profiler):
     assert result.adapted_text == LONG
     assert result.within_parity is True
     assert result.missing_keywords == []
+
+
+@pytest.mark.parametrize(
+    ("first", "direction"), [(40, "shorter"), (10, "longer")]
+)
+def test_retry_names_the_word_count_direction(profiler, first, direction):
+    _, client = run(profiler, [reply(words(first)), reply(words(20))])
+
+    correction = client.prompt(1).splitlines()[-1]
+    assert f"had {first} words, so make it {direction} (between 18 and 22" in correction
+    assert "keywords" not in correction
+
+
+def test_rewrites_show_one_format_example_and_the_analysis_none(profiler):
+    analysis = FakeOllama(OPINION)
+    Adapter(profiler, analysis).analyze(SOURCE)
+    _, adaptation = run(profiler, [reply(REWRITE)])
+
+    system = adaptation.calls[0]["messages"][0]["content"]
+    assert system.count("Input:") == 1 and 'JSON Output: {"adapted_text":' in system
+    assert "Input:" not in analysis.prompt()
+
+
+class OldOllama(FakeOllama):
+    """A client library from before the `think` argument."""
+
+    def chat(self, model, messages, format, options, keep_alive):
+        return super().chat(
+            model=model, messages=messages, format=format, options=options,
+            keep_alive=keep_alive,
+        )
+
+
+def test_client_without_think_support_is_still_usable(profiler):
+    client = OldOllama(reply(REWRITE))
+
+    result = Adapter(profiler, client).adapt(
+        SOURCE, "B1", False, [], "untargeted_adaptation"
+    )
+
+    assert result.adapted_text == REWRITE
+    assert "think" not in client.calls[0]
+
+
+def test_installed_client_library_gets_think_off(profiler, monkeypatch):
+    sent = []
+
+    def request(self, *args, **kwargs):
+        sent.append(kwargs["json"])
+        raise ConnectionError("stop here")
+
+    monkeypatch.setattr(ollama.Client, "_request", request)
+
+    Adapter(profiler, ollama.Client()).analyze(SOURCE)
+
+    assert sent[0]["think"] is False
 
 
 def test_prompt_protects_negation_tense_and_polarity(profiler):

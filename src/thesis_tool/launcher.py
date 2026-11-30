@@ -17,6 +17,7 @@ import httpx
 import spacy
 import uvicorn
 
+from thesis_tool import ollama_models
 from thesis_tool.adapter import MODEL
 from thesis_tool.app import DEFAULT_DB_PATH, app
 from thesis_tool.ollama_models import (
@@ -29,7 +30,7 @@ from thesis_tool.ollama_models import (
 from thesis_tool.profiler import get_profiler
 from thesis_tool.startup import StartupPage
 
-TITLE = "STAT — Smart Test Adaptation Tool"
+TITLE = "STAT — Smart Text Adaptation Tool"
 HOST = "127.0.0.1"
 PORT = 8765
 STARTUP_TIMEOUT_S = 120  # loading the language models is slow on a first run
@@ -112,9 +113,21 @@ def stop(process: subprocess.Popen) -> None:
 
 
 def start_ollama(progress: Progress) -> subprocess.Popen | None:
-    """Make Ollama answer, installing it if needed; the server if STAT started it."""
+    """Make Ollama answer, installing it if needed; the server if STAT started it.
+
+    A configured remote server that answers is used as it is.
+    """
     if installed_models() is not None:
         return None
+    if ollama_models.OLLAMA_URL != ollama_models.DEFAULT_URL:
+        progress(
+            f"No Ollama server answers at {ollama_models.OLLAMA_URL}; "
+            "using this computer instead.",
+            None,
+        )
+        ollama_models.OLLAMA_URL = ollama_models.DEFAULT_URL
+        if installed_models() is not None:
+            return None
     executable = find_ollama() or install_ollama(progress)
     if installed_models() is not None:  # the installer started it
         return None

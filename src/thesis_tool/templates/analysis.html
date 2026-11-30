@@ -109,12 +109,12 @@
       <fieldset data-off="control">
         <legend>Model</legend>
         <select id="model" name="model" data-draft="model" class="visually-hidden" tabindex="-1" aria-hidden="true">
-          {% for model in models %}<option value="{{ model }}">{{ model }}{{ " (default)" if loop.first else " (high-capacity GPU)" }}</option>{% endfor %}
+          {% for model in models %}<option value="{{ model }}">{{ model }} ({{ model_text[model][0] }})</option>{% endfor %}
         </select>
         {% for model in models %}
         <label class="model-card">
           <input type="radio" name="model_card" form="none" value="{{ model }}"{% if loop.first %} checked{% endif %}>
-          <span class="name">{{ model }}<small>{{ "Default model" if loop.first else "Higher capacity, needs a GPU" }}</small></span>
+          <span class="name">{{ model }}<small>{{ model_text[model][1] }}</small></span>
           <span class="badge">Checking</span>
         </label>
         {% endfor %}
@@ -122,6 +122,17 @@
           <span id="model-note" class="muted" role="status" hidden></span>
           <button type="button" id="model-download" hidden>{{ icon("download") }}Download model</button>
         </div>
+        {% if is_host %}
+        <details class="remote">
+          <summary>Remote Ollama server</summary>
+          <label for="ollama-url">Server address</label>
+          <div class="inline-field">
+            <input type="text" id="ollama-url" placeholder="http://127.0.0.1:11434" aria-describedby="ollama-note" autocomplete="off" spellcheck="false">
+            <button type="button" id="ollama-connect">Connect</button>
+          </div>
+          <small id="ollama-note" class="muted">Texts are sent to this server, so use only a trusted one. Leave empty for this computer.</small>
+        </details>
+        {% endif %}
       </fieldset>
     </div>
     <div class="setup-foot">

@@ -90,15 +90,51 @@
       }
     });
 
-    let noteTimer;
+    // The _ □ × keys only play: their window moves and a popup answers for 3 seconds.
+    const QUIPS = {{ window_quips|tojson }};
+    const PLAYS = Object.keys(QUIPS).map((kind) => `play-${kind}`);
+    let popup, popupTimer;
+
+    function closePopup() {
+      clearTimeout(popupTimer);
+      popup?.remove();
+    }
+
+    function showPopup(key) {
+      const { title, quips, rare } = QUIPS[key.dataset.win];
+      const lucky = Math.random() < 1 / 50;
+      const close = el("button", { type: "button", ariaLabel: "Close message" }, icon("close"));
+      const ok = el("button", { type: "button", className: "ok" }, "OK");
+      closePopup();
+      popup = el("div", { className: "popup researcher" },
+        el("div", { className: "bar" },
+          el("strong", {}, lucky ? `${title} [RARE ✦]` : title), close),
+        el("p", {}, lucky ? rare : quips[Math.floor(Math.random() * quips.length)]), ok);
+      popup.setAttribute("role", "status");
+      for (const button of [close, ok]) button.addEventListener("click", closePopup);
+      document.body.append(popup);
+      // Under the key, or above it near the bottom edge, and always on screen.
+      const at = key.getBoundingClientRect(), { offsetWidth: width, offsetHeight: height } = popup;
+      const below = at.bottom + 10;
+      popup.style.left = `${Math.max(8, Math.min(at.right - width, root.clientWidth - width - 8))}px`;
+      popup.style.top = `${Math.max(8, below + height > innerHeight - 8 ? at.top - height - 10 : below)}px`;
+      popupTimer = setTimeout(closePopup, 3000);
+    }
+
     document.addEventListener("click", (event) => {
-      const key = event.target.closest("[data-note]");
+      const key = event.target.closest("[data-win]");
       if (!key) return;
-      key.classList.add("wiggle");
-      key.addEventListener("animationend", () => key.classList.remove("wiggle"), { once: true });
-      byId("status-note").textContent = key.dataset.note;
-      clearTimeout(noteTimer);
-      noteTimer = setTimeout(() => { byId("status-note").textContent = ""; }, 2500);
+      showPopup(key); // placed before its window starts to move
+      const frame = key.closest(".card, .window");
+      const at = key.getBoundingClientRect().top - frame.getBoundingClientRect().top;
+      frame.classList.remove(...PLAYS);
+      void frame.offsetWidth; // restarts an animation that is still running
+      // Pivot on the title bar, so a tall window does not jump off screen.
+      frame.style.transformOrigin = `50% ${at}px`;
+      frame.classList.add(`play-${key.dataset.win}`);
+    });
+    document.addEventListener("animationend", (event) => {
+      if (event.animationName.startsWith("win-")) event.target.classList.remove(...PLAYS);
     });
 
     // Steps: the draft and the step 2 and 3 screens are kept for this window's session.
@@ -434,6 +470,12 @@
       if (dock) renderDock(download);
       renderStatus();
       if (!select) return;
+      const address = byId("ollama-url");
+      // An empty or untouched field shows the server in use: typing is not overwritten.
+      if (address && address !== document.activeElement &&
+          (!address.value || address.value === address.dataset.shown)) {
+        address.value = address.dataset.shown = state.url;
+      }
       cards.forEach(renderCard);
       const adaptButton = adaptButtonFor(select);
       const missing = installed(selected()) === false;
@@ -502,6 +544,21 @@
       await refresh();
     }
 
+    async function connectOllama() {
+      const address = byId("ollama-url");
+      try {
+        const response = await post("/api/ollama", { url: address.value });
+        const reply = await response.json();
+        if (!response.ok) throw new Error(reply.detail);
+        address.value = address.dataset.shown = reply.url;
+        refusal = "";
+        toast(`Using Ollama at ${reply.url}.`);
+      } catch (error) {
+        toast(error.message, "error");
+      }
+      await refresh();
+    }
+
     async function chooseModel() {
       refusal = "";
       render();
@@ -530,11 +587,17 @@
       else if (hit("#edit")) editText(false);
       else if (hit("#revert")) editText(true);
       else if (hit("#model-download")) download();
+      else if (hit("#ollama-connect")) connectOllama();
       // A second click on the already chosen, missing model downloads it too.
       else if (card && dock && state && byId("model").value === card.value &&
           selected().installed === false && state.download?.state !== "downloading") download();
     });
     main.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target.id === "ollama-url") {
+        event.preventDefault(); // Enter must not start an adaptation
+        connectOllama();
+        return;
+      }
       if ((event.key !== "Enter" && event.key !== " ") || !event.target.matches(".word")) return;
       event.preventDefault();
       event.target.click();

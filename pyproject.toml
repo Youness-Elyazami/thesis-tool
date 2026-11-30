@@ -1,7 +1,7 @@
 [project]
 name = "thesis-tool"
 version = "0.1.0"
-description = "STAT — Smart Test Adaptation Tool"
+description = "STAT — Smart Text Adaptation Tool"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

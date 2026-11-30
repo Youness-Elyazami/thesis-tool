@@ -1,15 +1,18 @@
-"""The local Ollama server's models: what is installed and cancellable downloads."""
+"""The Ollama server in use: its address, installed models and cancellable downloads."""
 
 import json
+import os
 import socket
 import threading
+import warnings
 from collections.abc import Callable
 from contextlib import suppress
+from urllib.parse import urlsplit
 
 import httpx
 
-OLLAMA_HOST = "127.0.0.1:11434"
-OLLAMA_URL = f"http://{OLLAMA_HOST}"
+OLLAMA_HOST = "127.0.0.1:11434"  # where STAT starts its own server
+DEFAULT_URL = f"http://{OLLAMA_HOST}"
 # A download may pause for minutes while Ollama verifies a multi-gigabyte layer.
 PULL_TIMEOUT = httpx.Timeout(10, read=600)
 
@@ -20,13 +23,51 @@ class PullError(Exception):
     """Ollama could not download a model."""
 
 
-def installed_models() -> set[str] | None:
+def normalize_url(text: str) -> str:
+    """`scheme://host[:port]`; a bare host means http on Ollama's port."""
+    text = text.strip()
+    bare = "://" not in text
+    parts = urlsplit(f"http://{text}" if bare else text)
+    port = parts.port  # raises ValueError for a port that is not a number in range
+    if (
+        parts.scheme not in ("http", "https")
+        or not parts.hostname
+        or any(char.isspace() for char in parts.netloc)
+        or "@" in parts.netloc
+        or parts.path not in ("", "/")
+        or parts.query
+        or parts.fragment
+    ):
+        raise ValueError(
+            "Enter the Ollama address as host, host:port or http://host:port."
+        )
+    suffix = ":11434" if bare and port is None else ""
+    return f"{parts.scheme}://{parts.netloc}{suffix}"
+
+
+def _configured_url() -> str:
+    """STAT_OLLAMA_URL if it is a usable address, else this computer."""
+    if value := os.environ.get("STAT_OLLAMA_URL", "").strip():
+        try:
+            return normalize_url(value)
+        except ValueError as error:
+            warnings.warn(f"STAT_OLLAMA_URL ignored. {error}", stacklevel=2)
+    return DEFAULT_URL
+
+
+# The server in use: generation, model checks and downloads all go there.
+OLLAMA_URL = _configured_url()
+
+
+def installed_models(url: str | None = None) -> set[str] | None:
     """Names of the downloaded models, or None if Ollama does not answer."""
     try:
-        response = httpx.get(f"{OLLAMA_URL}/api/tags", timeout=5, trust_env=False)
+        response = httpx.get(
+            f"{url or OLLAMA_URL}/api/tags", timeout=5, trust_env=False
+        )
         response.raise_for_status()
         return {model["name"] for model in response.json()["models"]}
-    except (httpx.HTTPError, ValueError, KeyError):
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
         return None
 
 

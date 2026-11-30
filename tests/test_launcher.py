@@ -272,6 +272,31 @@ def test_stopped_ollama_is_started_silently(
     assert options["env"]["OLLAMA_HOST"] == "127.0.0.1:11434"
 
 
+def test_answering_remote_server_skips_the_local_one(
+    monkeypatch, ollama_server, installers, spawned
+):
+    monkeypatch.setattr(launcher, "find_ollama", lambda: pytest.fail("searched"))
+
+    assert launcher.ensure_environment(silent) is None
+    assert spawned == [] and installers == []
+    assert ollama_models.OLLAMA_URL == ollama_server.url
+
+
+def test_silent_remote_server_falls_back_to_this_computer(monkeypatch, spawned):
+    monkeypatch.setattr(ollama_models, "OLLAMA_URL", "http://gpu-box:11434")
+    answers(monkeypatch, None, None, None, set())
+    monkeypatch.setattr(launcher, "find_ollama", lambda: "/bin/ollama")
+    updates = []
+
+    assert isinstance(
+        launcher.start_ollama(lambda *u: updates.append(u)), FakeProcess
+    )
+
+    assert "No Ollama server answers at http://gpu-box:11434" in updates[0][0]
+    assert ollama_models.OLLAMA_URL == ollama_models.DEFAULT_URL
+    assert spawned[0][0] == ["/bin/ollama", "serve"]
+
+
 def test_absent_ollama_is_installed_then_started(monkeypatch, spawned):
     answers(monkeypatch, None, None, set())
     monkeypatch.setattr(launcher, "find_ollama", lambda: None)
@@ -737,7 +762,7 @@ def test_linux_entry_starts_stat_without_a_terminal(installer, tmp_path):
     assert path == tmp_path / ".local/share/applications/stat.desktop"
     entry = path.read_text(encoding="utf-8")
     assert f'Exec="{python}" -m thesis_tool.launcher\n' in entry
-    assert "Name=STAT\n" in entry and "Terminal=false\n" in entry
+    assert "Name=STAT — Smart Text Adaptation Tool\n" in entry and "Terminal=false\n" in entry
     icon = Path(entry.split("Icon=")[1].splitlines()[0])
     assert icon.name == "stat-icon.svg" and icon.is_file()
 

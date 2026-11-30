@@ -18,6 +18,53 @@ def test_installed_models_are_listed(ollama_server):
     assert ollama_models.installed_models() == {"qwen3.5:4b"}
 
 
+@pytest.mark.parametrize(
+    ("typed", "url"),
+    [
+        ("gpu-box", "http://gpu-box:11434"),
+        (" 100.64.0.7:8080/ ", "http://100.64.0.7:8080"),
+        ("http://gpu-box:11434", "http://gpu-box:11434"),
+        ("https://gpu.example.ts.net", "https://gpu.example.ts.net"),
+        ("[::1]", "http://[::1]:11434"),
+    ],
+)
+def test_server_addresses_are_normalised(typed, url):
+    assert ollama_models.normalize_url(typed) == url
+
+
+@pytest.mark.parametrize(
+    "typed",
+    ["", "ftp://gpu", "http://", "gpu box", "gpu:99999", "gpu/api", "me@gpu", "gpu?x=1"],
+)
+def test_unusable_server_addresses_are_rejected(typed):
+    with pytest.raises(ValueError):
+        ollama_models.normalize_url(typed)
+
+
+@pytest.mark.parametrize(
+    ("value", "url"),
+    [
+        (None, "http://127.0.0.1:11434"),
+        ("  ", "http://127.0.0.1:11434"),
+        ("gpu-box", "http://gpu-box:11434"),
+    ],
+)
+def test_server_comes_from_the_environment(monkeypatch, value, url):
+    if value is None:
+        monkeypatch.delenv("STAT_OLLAMA_URL", raising=False)
+    else:
+        monkeypatch.setenv("STAT_OLLAMA_URL", value)
+
+    assert ollama_models._configured_url() == url
+
+
+def test_bad_environment_value_falls_back_with_a_warning(monkeypatch):
+    monkeypatch.setenv("STAT_OLLAMA_URL", "ftp://gpu")
+
+    with pytest.warns(UserWarning, match="STAT_OLLAMA_URL"):
+        assert ollama_models._configured_url() == ollama_models.DEFAULT_URL
+
+
 def test_silent_ollama_is_reported_as_unknown(monkeypatch):
     monkeypatch.setattr(ollama_models, "OLLAMA_URL", "http://127.0.0.1:9")
 

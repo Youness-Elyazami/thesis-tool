@@ -61,6 +61,63 @@ CONDITION_TEXT = {
 }
 
 
+# Per model: its note in the hidden list, and the line on its card.
+MODEL_TEXT = {
+    "qwen3.5:4b": ("default", "Default model"),
+    "qwen3.5:9b": ("high-capacity GPU", "Higher capacity, needs a GPU"),
+    "qwen2.5:3b": ("fast CPU", "Smaller and faster without a GPU"),
+}
+
+# The decorative title-bar keys: a popup title and quips, `rare` shown 1 time in 50.
+WINDOW_QUIPS = {
+    "min": {
+        "title": "Minimize",
+        "quips": [
+            "The taskbar can wait. These thesis texts cannot.",
+            "Hide? With unadapted paragraphs still on the desk?",
+            "Minimizing is for tools with nothing left to adapt.",
+            "I tried ducking. A B2 word saw me.",
+            "No naps in the taskbar before data collection.",
+            "Small window, same deadline.",
+            "I'm staying up here where the CEFR levels are.",
+            "Out of sight is not out of the methodology chapter.",
+            "The taskbar is full of excuses. I'm not joining.",
+        ],
+        "rare": "You found the secret taskbar lounge. Your thesis has the only key.",
+    },
+    "max": {
+        "title": "Maximize",
+        "quips": [
+            "Already at maximum academic power.",
+            "Any bigger and I'd need ethics approval.",
+            "This window has reached C2 size.",
+            "Nowhere left to expand. I checked the corners.",
+            "Maximum width, maximum rigour.",
+            "I'm as big as your literature review.",
+            "Further growth is left to future research.",
+            "The monitor filed a complaint last time.",
+            "100% of the window, 100% of the effort.",
+        ],
+        "rare": "Maximum exceeded. A committee has been formed to study your ambition.",
+    },
+    "close": {
+        "title": "Close",
+        "quips": [
+            "Nice try, use Quit STAT.",
+            "Error 403: Thesis not finished.",
+            "Close? We were just getting to the results.",
+            "This × is purely theoretical.",
+            "Request rejected by Reviewer 2.",
+            "I refuse, with 95% confidence.",
+            "Not until every keyword has survived.",
+            "You can't close what isn't peer reviewed.",
+            "Access denied: your supervisor is watching.",
+        ],
+        "rare": "Fine, I'm closing… just kidding. Go write your discussion section.",
+    },
+}
+
+
 def _is_host(request: Request) -> bool:
     return request.client is not None and request.client.host in LOCAL_CLIENTS
 
@@ -87,6 +144,8 @@ templates.env.globals |= {
     "conditions": CONDITIONS,
     "condition_text": CONDITION_TEXT,
     "parity_pct": PARITY_PCT,
+    "model_text": MODEL_TEXT,
+    "window_quips": WINDOW_QUIPS,
     # A new stylesheet gets a new address, so the browser's cached copy is replaced.
     "css_version": (PACKAGE_DIR / "static" / "stat.css").stat().st_mtime_ns,
 }
@@ -152,16 +211,25 @@ def create_app(
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.adapter = Adapter(
-            profiler or get_profiler(),
-            client
-            or ollama.Client(host=ollama_models.OLLAMA_URL, timeout=OLLAMA_TIMEOUT_S),
-        )
+        def connect() -> None:
+            """Generate on the Ollama server that is currently configured."""
+            app.state.adapter = Adapter(
+                profiler or get_profiler(),
+                client
+                or ollama.Client(
+                    host=ollama_models.OLLAMA_URL,
+                    timeout=OLLAMA_TIMEOUT_S,
+                    trust_env=False,  # as the model checks: no proxy for LAN hosts
+                ),
+            )
+
+        app.state.connect = connect
+        connect()
         app.state.store = StudyStore(db_path or DEFAULT_DB_PATH)
         yield
         app.state.downloads.cancel()
 
-    app = FastAPI(title="STAT — Smart Test Adaptation Tool", lifespan=lifespan)
+    app = FastAPI(title="STAT — Smart Text Adaptation Tool", lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=PACKAGE_DIR / "static"), name="static")
     # Set by the launcher: what Quit STAT does, and the --lan address.
     app.state.quit = None
@@ -264,6 +332,7 @@ def create_app(
         installed = ollama_models.installed_models()
         return {
             "default": MODEL,
+            "url": ollama_models.OLLAMA_URL if _is_host(request) else None,
             "ollama_available": installed is not None,
             "models": [
                 {
@@ -289,6 +358,29 @@ def create_app(
     def cancel_model(request: Request):
         request.app.state.downloads.cancel()
         return {"cancelled": True}
+
+    # Decides where texts are sent, so it is guarded like the downloads.
+    @app.post("/api/ollama", dependencies=MODEL_CONTROL)
+    def use_ollama(request: Request, url: Annotated[str, Form()] = ""):
+        try:
+            url = (
+                ollama_models.normalize_url(url)
+                if url.strip()
+                else ollama_models.DEFAULT_URL
+            )
+        except ValueError as error:
+            raise HTTPException(422, str(error)) from error
+        # This computer is always accepted, so a remote server can be left behind.
+        if (
+            url != ollama_models.DEFAULT_URL
+            and ollama_models.installed_models(url) is None
+        ):
+            raise HTTPException(502, f"No Ollama server answers at {url}.")
+        if url != ollama_models.OLLAMA_URL:
+            request.app.state.downloads.cancel()
+            ollama_models.OLLAMA_URL = url
+            request.app.state.connect()
+        return {"url": url}
 
     @app.get("/api/history", dependencies=HOST_ONLY)
     def history(request: Request):

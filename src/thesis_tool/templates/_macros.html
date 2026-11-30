@@ -15,8 +15,8 @@
 {# Title-bar keys that only play: nothing in STAT closes or hides through them. #}
 {% macro winbtns() -%}
 <span class="winbtns" aria-hidden="true">
-  <button type="button" tabindex="-1" data-note="Window pinned to desk ✦">_</button>
-  <button type="button" tabindex="-1" data-note="Already life-sized ✦">□</button>
-  <button type="button" tabindex="-1" data-note="This window stays open ✦">×</button>
+  <button type="button" tabindex="-1" data-win="min">_</button>
+  <button type="button" tabindex="-1" data-win="max">□</button>
+  <button type="button" tabindex="-1" data-win="close">×</button>
 </span>
 {%- endmacro %}

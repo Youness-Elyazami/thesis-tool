@@ -25,7 +25,7 @@ $path = Join-Path $shell.SpecialFolders('Desktop') 'STAT.lnk'
 $link = $shell.CreateShortcut($path)
 $link.TargetPath = $env:STAT_TARGET
 $link.WorkingDirectory = $env:STAT_DIRECTORY
-$link.Description = 'Smart Test Adaptation Tool'
+$link.Description = 'Smart Text Adaptation Tool'
 $link.Save()
 Write-Output $path
 """
@@ -52,8 +52,8 @@ def _linux(home: Path, environ: Mapping[str, str], python: Path) -> Path:
         data / "applications" / "stat.desktop",
         "[Desktop Entry]\n"
         "Type=Application\n"
-        "Name=STAT\n"
-        "Comment=Smart Test Adaptation Tool\n"
+        "Name=STAT — Smart Text Adaptation Tool\n"
+        "Comment=Smart Text Adaptation Tool\n"
         f"Exec={_exec_argument(python)} -m thesis_tool.launcher\n"
         f"Icon={ICON}\n"
         "Terminal=false\n"
@@ -102,6 +102,7 @@ def _macos(home: Path, python: Path) -> Path:
     script.chmod(0o755)
     info = {
         "CFBundleName": "STAT",
+        "CFBundleDisplayName": "Smart Text Adaptation Tool",
         "CFBundleIdentifier": "org.stat.desktop",
         "CFBundleExecutable": "STAT",
         "CFBundlePackageType": "APPL",
