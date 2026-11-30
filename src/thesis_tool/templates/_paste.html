@@ -2,7 +2,7 @@
 {% from "_macros.html" import icon, ruler, winbtns %}
 <div class="paste">
   <section class="card">
-    <div class="bar"><h1>Step 1: Paste a text</h1>{{ winbtns() }}</div>
+    <div class="bar step"><h1>Step 1: Paste a text</h1>{{ winbtns() }}</div>
     <p class="muted">STAT places it on the CEFR scale, then adapts it for your reader.</p>
     {{ ruler({}) }}
     <form method="post" action="/analyze" data-busy="Measuring the text">

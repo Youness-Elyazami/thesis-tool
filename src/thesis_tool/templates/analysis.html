@@ -61,7 +61,7 @@
 </div>
 
 <section class="card setup">
-  <div class="bar"><h2>Step 2: Set up adaptation</h2>{{ winbtns() }}</div>
+  <div class="bar step"><h2>Step 2: Set up adaptation</h2>{{ winbtns() }}</div>
   <form method="post" action="/adapt" data-busy="Ollama is adapting your text, block by block">
     <textarea name="source_text" data-source hidden>{{ analysis.source_text }}</textarea>
     <div class="setup-body">

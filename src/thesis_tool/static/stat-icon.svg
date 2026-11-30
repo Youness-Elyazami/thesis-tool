@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
   <title>STAT</title>
-  <path fill="#18145d" d="M0 0h16v16H0z"/>
-  <path fill="#ee9232" d="M1 1h14v14H1z"/>
-  <path fill="#18145d" d="M3 10h3v4H3zM7 7h3v7H7zM11 3h3v11h-3z"/>
-  <path fill="#f2eeeb" d="M4 11h1v2H4zM8 8h1v5H8zM12 4h1v9h-1z"/>
+  <path fill="#141836" d="M0 0h16v16H0z"/>
+  <path fill="#ee8628" d="M1 1h14v14H1z"/>
+  <path fill="#141836" d="M3 10h3v4H3zM7 7h3v7H7zM11 3h3v11h-3z"/>
+  <path fill="#f5f4f0" d="M4 11h1v2H4zM8 8h1v5H8zM12 4h1v9h-1z"/>
 </svg>
