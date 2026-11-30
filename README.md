@@ -7,8 +7,8 @@ Texts stay on the computer running STAT, unless you point it at a
 ## First run
 
 No Python is needed. The script installs [uv](https://docs.astral.sh/uv/) if it is
-missing, builds the isolated `.venv`, adds a desktop shortcut and starts STAT. It is
-safe to run again.
+missing, builds the isolated `.venv`, adds a desktop shortcut (on Windows also a Start
+Menu entry) and starts STAT. It is safe to run again.
 
 **Windows:** double-click `setup.bat`.
 

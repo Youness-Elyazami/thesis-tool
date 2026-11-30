@@ -4,6 +4,7 @@ import plistlib
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -795,6 +796,26 @@ def test_windows_shortcut_targets_the_windowless_command(
     assert options["env"]["PATH"] == "p" and options["check"] is True
     assert options["env"]["STAT_TARGET"] == str(python.with_name("stat-gui.exe"))
     assert options["env"]["STAT_DIRECTORY"] == str(ROOT)
+    icon = Path(options["env"]["STAT_ICON"])
+    assert icon == ROOT / "src" / "thesis_tool" / "static" / "stat.ico"
+    assert '$link.IconLocation = "$env:STAT_ICON,0"' in command[-1]
+    assert "foreach ($folder in 'Programs', 'Desktop')" in command[-1]
+
+
+def test_windows_icon_holds_every_shell_size():
+    data = (ROOT / "src" / "thesis_tool" / "static" / "stat.ico").read_bytes()
+    reserved, kind, count = struct.unpack_from("<3H", data)
+    assert (reserved, kind) == (0, 1)
+
+    sizes = []
+    for index in range(count):
+        width, height, _, _, _, bits, length, offset = struct.unpack_from(
+            "<4B2H2I", data, 6 + 16 * index
+        )
+        assert width == height and bits == 32
+        assert length and offset + length <= len(data)
+        sizes.append(width or 256)  # the format writes 256 as 0
+    assert sizes == [16, 24, 32, 48, 256]
 
 
 @pytest.mark.parametrize(

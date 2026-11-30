@@ -17,16 +17,20 @@ PROJECT_DIR = Path(__file__).resolve().parents[1]
 ICON = Path(thesis_tool.__file__).resolve().parent / "static" / "stat-icon.svg"
 # Paths arrive in environment variables, so no character in them needs quoting.
 # SpecialFolders also finds a Desktop that OneDrive has moved.
+# Windows cannot draw an SVG or PNG there: the icon has to be the .ico.
 SHORTCUT_SCRIPT = """
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $shell = New-Object -ComObject WScript.Shell
-$path = Join-Path $shell.SpecialFolders('Desktop') 'STAT.lnk'
-$link = $shell.CreateShortcut($path)
-$link.TargetPath = $env:STAT_TARGET
-$link.WorkingDirectory = $env:STAT_DIRECTORY
-$link.Description = 'Smart Text Adaptation Tool'
-$link.Save()
+foreach ($folder in 'Programs', 'Desktop') {
+    $path = Join-Path $shell.SpecialFolders($folder) 'STAT.lnk'
+    $link = $shell.CreateShortcut($path)
+    $link.TargetPath = $env:STAT_TARGET
+    $link.WorkingDirectory = $env:STAT_DIRECTORY
+    $link.Description = 'Smart Text Adaptation Tool'
+    $link.IconLocation = "$env:STAT_ICON,0"
+    $link.Save()
+}
 Write-Output $path
 """
 
@@ -70,6 +74,7 @@ def _windows(home: Path, environ: Mapping[str, str], python: Path) -> Path:
                 **environ,
                 "STAT_TARGET": str(target),
                 "STAT_DIRECTORY": str(PROJECT_DIR),
+                "STAT_ICON": str(ICON.with_name("stat.ico")),
             },
             capture_output=True,
             encoding="utf-8",
