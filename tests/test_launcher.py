@@ -1,5 +1,4 @@
 import importlib.util
-import json
 import os
 import plistlib
 import shutil
@@ -8,14 +7,15 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import tomllib
+from contextlib import suppress
 from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
 import pytest
 import spacy
-import webview
 
 from fakes import FakeOllama
 from thesis_tool import launcher, ollama_models
@@ -99,11 +99,12 @@ def test_project_registers_console_and_windowless_commands():
     assert PROJECT["project"]["gui-scripts"]["stat-gui"] == target
 
 
-def test_webview_backend_depends_on_the_platform():
-    dependencies = PROJECT["project"]["dependencies"]
+def test_project_needs_no_window_toolkit_or_browser_engine():
+    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
+    locked = {package["name"] for package in lock["package"]}
+    toolkits = ("pywebview", "pyqt", "pyside", "qtpy")
 
-    assert "pywebview>=6.2.1 ; sys_platform != 'linux'" in dependencies
-    assert "pywebview[qt]>=6.2.1 ; sys_platform == 'linux'" in dependencies
+    assert not [name for name in locked if name.startswith(toolkits)]
 
 
 def test_spacy_model_is_pinned_to_the_wheel_for_the_installed_spacy():
@@ -409,7 +410,7 @@ def test_interrupted_preflight_stops_the_server(monkeypatch, ollama_server):
     assert process.terminated
 
 
-# --- port, window and browser ---
+# --- port ---
 
 
 def test_preferred_port_is_used_when_free(monkeypatch):
@@ -430,228 +431,6 @@ def test_busy_port_falls_back_to_a_free_one(monkeypatch):
             assert sock.getsockname()[1] not in (0, other.getsockname()[1])
 
 
-class Events(list):
-    def __iadd__(self, handler):
-        self.append(handler)
-        return self
-
-
-class FakeWindow:
-    def __init__(self) -> None:
-        self.events = SimpleNamespace(closed=Events())
-        self.scripts: list[str] = []
-        self.urls: list[str] = []
-        self.destroyed = threading.Event()
-
-    def run_js(self, script: str) -> None:
-        self.scripts.append(script)
-
-    def load_url(self, url: str) -> None:
-        self.urls.append(url)
-
-    def destroy(self) -> None:
-        self.destroyed.set()
-
-
-@pytest.fixture
-def gui(monkeypatch):
-    """A fake pywebview that runs the start function, as the GUI loop would."""
-    shown = SimpleNamespace(window=FakeWindow(), created=None, backend=None)
-
-    def create_window(title, **options):
-        shown.created = (title, options)
-        return shown.window
-
-    def start(function, args, gui, **options):
-        shown.backend, shown.start_options = gui, options
-        function(*args)
-
-    monkeypatch.setattr(webview, "create_window", create_window)
-    monkeypatch.setattr(webview, "start", start)
-    monkeypatch.setattr(launcher, "qt_starts", lambda: True)
-    return shown
-
-
-def stub_session(url="http://127.0.0.1:1"):
-    pull = ollama_models.ModelPull("qwen3.5:4b")
-
-    def start(progress):
-        progress('Downloading "model" (5%)', 5)
-        return url
-
-    return SimpleNamespace(pull=pull, start=start, error=None)
-
-
-def test_termination_closes_the_window_instead_of_raising_in_its_loop(
-    monkeypatch, gui
-):
-    before = signal.getsignal(signal.SIGTERM)
-
-    def terminated_while_open(function, args, gui, **options):
-        signal.getsignal(signal.SIGTERM)(signal.SIGTERM, None)
-
-    monkeypatch.setattr(webview, "start", terminated_while_open)
-
-    assert launcher.open_window(stub_session()) is True
-    assert gui.window.destroyed.wait(3)
-    assert signal.getsignal(signal.SIGTERM) is before
-
-
-@pytest.mark.parametrize(("platform", "backend"), [("linux", "qt"), ("win32", None)])
-def test_native_window_shows_progress_then_stat(
-    monkeypatch, on_platform, gui, platform, backend
-):
-    on_platform(platform)
-    monkeypatch.delenv("QTWEBENGINE_DISABLE_SANDBOX", raising=False)
-    session = stub_session()
-
-    assert launcher.open_window(session) is True
-
-    title, options = gui.created
-    assert title == "STAT — Smart Test Adaptation Tool"
-    assert 'id="bar"' in options["html"]
-    assert gui.backend == backend
-    assert gui.start_options == {"private_mode": False}  # keeps the chosen theme
-    assert webview.settings["ALLOW_DOWNLOADS"] is True
-    assert gui.window.scripts == [f"show({json.dumps('Downloading \"model\" (5%)')}, 5)"]
-    assert gui.window.urls == ["http://127.0.0.1:1"]
-    assert gui.window.events.closed == [session.pull.cancel]
-    sandbox = os.environ.get("QTWEBENGINE_DISABLE_SANDBOX")
-    assert sandbox == ("1" if platform == "linux" else None)
-
-
-def test_chosen_sandbox_setting_is_kept(monkeypatch, on_platform, gui):
-    on_platform("linux")
-    monkeypatch.setenv("QTWEBENGINE_DISABLE_SANDBOX", "0")
-
-    launcher.open_window(stub_session())
-
-    assert os.environ["QTWEBENGINE_DISABLE_SANDBOX"] == "0"
-
-
-def test_sandbox_is_disabled_before_qt_is_tried(monkeypatch, on_platform, capsys):
-    on_platform("linux")
-    monkeypatch.delenv("QTWEBENGINE_DISABLE_SANDBOX", raising=False)
-    seen = []
-    monkeypatch.setattr(
-        launcher,
-        "qt_starts",
-        lambda: seen.append(os.environ.get("QTWEBENGINE_DISABLE_SANDBOX")) and False,
-    )
-    monkeypatch.setattr(
-        webview, "create_window", lambda *a, **k: pytest.fail("window created")
-    )
-
-    assert launcher.open_window(stub_session()) is False
-    assert seen == ["1"]
-    assert "Qt could not start" in capsys.readouterr().err
-
-
-def test_missing_webview_backend_is_reported(monkeypatch, gui, capsys):
-    def start(function, args, gui, **options):
-        raise webview.WebViewException("You must have either QT or GTK")
-
-    monkeypatch.setattr(webview, "start", start)
-
-    assert launcher.open_window(stub_session()) is False
-    assert "QT or GTK" in capsys.readouterr().err
-
-
-def test_closed_window_loads_nothing():
-    session, window = stub_session(), FakeWindow()
-    session.pull.cancel()
-
-    launcher.load_window(window, session)
-
-    assert window.urls == []
-
-
-def test_startup_error_is_shown_and_kept(capsys):
-    session, window = stub_session(), FakeWindow()
-
-    def fail(progress):
-        raise RuntimeError("no server")
-
-    session.start = fail
-    launcher.load_window(window, session)
-
-    assert str(session.error) == "no server"
-    assert "STAT could not start: no server" in window.scripts[-1]
-    assert window.urls == []
-
-
-def test_progress_survives_a_destroyed_window():
-    session, window = stub_session(), FakeWindow()
-
-    def gone(script):
-        raise webview.WebViewException("destroyed")
-
-    window.run_js = gone
-    launcher.load_window(window, session)
-
-    assert window.urls == ["http://127.0.0.1:1"]
-
-
-@pytest.mark.parametrize(("code", "works"), [(0, True), (-6, False)])
-def test_qt_is_probed_in_a_child_process(monkeypatch, code, works):
-    commands = []
-
-    def run(command, **options):
-        commands.append(command)
-        return SimpleNamespace(returncode=code, stderr=b"no platform plugin")
-
-    monkeypatch.setattr(subprocess, "run", run)
-
-    assert launcher.qt_starts() is works
-    assert commands == [[sys.executable, "-c", launcher.QT_PROBE]]
-
-
-def test_hanging_qt_probe_counts_as_failure(monkeypatch):
-    def run(command, **options):
-        raise subprocess.TimeoutExpired(command, options["timeout"])
-
-    monkeypatch.setattr(subprocess, "run", run)
-
-    assert launcher.qt_starts() is False
-
-
-def test_chromium_browser_opens_an_app_window(monkeypatch, spawned):
-    monkeypatch.setattr(
-        shutil, "which", lambda name: "/bin/brave" if name == "brave" else None
-    )
-    monkeypatch.setattr(launcher.webbrowser, "open", lambda url: pytest.fail("tab"))
-
-    launcher.open_browser("http://127.0.0.1:1")
-
-    assert spawned == [(["/bin/brave", "--app=http://127.0.0.1:1"], {})]
-
-
-def test_edge_is_found_in_program_files(monkeypatch, on_platform, tmp_path):
-    edge = tmp_path / "Microsoft" / "Edge" / "Application" / "msedge.exe"
-    edge.parent.mkdir(parents=True)
-    edge.touch()
-    on_platform("win32")
-    monkeypatch.setenv("PROGRAMFILES(X86)", str(tmp_path))
-    monkeypatch.setattr(shutil, "which", lambda name: None)
-
-    assert launcher.app_browser() == str(edge)
-
-
-@pytest.mark.parametrize("browser", [None, "/broken/chromium"])
-def test_default_browser_is_the_last_resort(monkeypatch, browser):
-    def popen(command):
-        raise OSError("cannot execute")
-
-    opened = []
-    monkeypatch.setattr(launcher, "app_browser", lambda: browser)
-    monkeypatch.setattr(subprocess, "Popen", popen)
-    monkeypatch.setattr(launcher.webbrowser, "open", opened.append)
-
-    launcher.open_browser("http://127.0.0.1:1")
-
-    assert opened == ["http://127.0.0.1:1"]
-
-
 # --- whole launch, with a real web server ---
 
 
@@ -663,94 +442,240 @@ def launch(monkeypatch, tmp_path):
     monkeypatch.setattr(launcher, "app", app)
     monkeypatch.setattr(launcher, "PORT", free_port())
     monkeypatch.setattr(launcher, "ensure_environment", lambda progress, pull: ollama)
+    monkeypatch.setattr(launcher.webbrowser, "open", lambda url: True)
     monkeypatch.setattr(launcher.signal, "signal", lambda *args: None)
     return app, ollama
 
 
-def in_window(monkeypatch, visit):
-    """Replace the native window: start the session, then visit its address."""
+def while_serving(monkeypatch, action):
+    """Run action, in the launcher's thread, as soon as STAT itself answers."""
+    ready = launcher.wait_until_ready
 
-    def window(session):
-        visit(session.start(silent))
-        return True
+    def then(url, thread):
+        ready(url, thread)
+        action(url)
 
-    monkeypatch.setattr(launcher, "open_window", window)
+    monkeypatch.setattr(launcher, "wait_until_ready", then)
 
 
-def test_closing_the_window_stops_the_server_and_ollama(monkeypatch, launch):
+def in_browser(monkeypatch, visit):
+    """Stand in for the default browser, which loads pages beside the launcher."""
+    monkeypatch.setattr(
+        launcher.webbrowser,
+        "open",
+        lambda url: threading.Thread(target=visit, args=(url,), daemon=True).start(),
+    )
+
+
+def stat_url() -> str:
+    return f"http://127.0.0.1:{launcher.PORT}"
+
+
+def get(url: str) -> httpx.Response:
+    return httpx.get(url, trust_env=False)
+
+
+def press_quit(url: str) -> None:
+    httpx.post(f"{url}/quit", headers={"X-STAT-Quit": "1"}, trust_env=False)
+
+
+def assert_stopped(ollama) -> None:
+    assert ollama.terminated
+    with pytest.raises(httpx.ConnectError):
+        get(stat_url())
+
+
+def test_startup_page_reports_progress_then_hands_over_to_stat(monkeypatch, launch):
     app, ollama = launch
-    seen = []
-    in_window(
-        monkeypatch,
-        lambda url: seen.append((url, httpx.get(url, trust_env=False).status_code)),
+    reported = threading.Event()
+    statuses, pages = [], []
+
+    def provision(progress, pull):
+        progress("Downloading qwen3.5:4b (25%)", 25)
+        assert reported.wait(5)
+        return ollama
+
+    def browser(url):  # what the startup page's script does
+        try:
+            pages.append(get(url).text)
+            while (response := get(f"{url}/startup")).status_code == 200:
+                statuses.append(response.json())
+                if response.json()["percent"] == 25:
+                    reported.set()
+                time.sleep(0.02)
+            statuses.append(response.status_code)
+            pages.append(get(url).text)
+        finally:
+            press_quit(url)
+
+    monkeypatch.setattr(launcher, "ensure_environment", provision)
+    in_browser(monkeypatch, browser)
+
+    launcher.main([])
+
+    assert 'id="bar"' in pages[0]
+    assert "Downloading qwen3.5:4b (25%)" in [s["message"] for s in statuses[:-1]]
+    assert statuses[-1] == 404  # STAT itself answers, so the page reloads
+    assert ">Quit STAT</button>" in pages[1] and 'id="bar"' not in pages[1]
+    assert app.state.lan_url is None
+    assert_stopped(ollama)
+
+
+def test_browser_opens_before_anything_is_installed(monkeypatch, launch):
+    order = []
+
+    def provision(progress, pull):
+        order.append("provision")
+
+    monkeypatch.setattr(launcher, "ensure_environment", provision)
+    monkeypatch.setattr(launcher.webbrowser, "open", order.append)
+    while_serving(monkeypatch, press_quit)
+
+    launcher.main([])
+
+    assert order == [stat_url(), "provision"]
+
+
+def test_quit_during_startup_cancels_the_download_and_starts_nothing(
+    monkeypatch, launch
+):
+    _, ollama = launch
+
+    def provision(progress, pull):
+        press_quit(stat_url())
+        assert pull.cancelled.wait(5)
+        return ollama
+
+    monkeypatch.setattr(launcher, "ensure_environment", provision)
+    monkeypatch.setattr(
+        launcher, "wait_until_ready", lambda url, thread: pytest.fail("served")
     )
 
     launcher.main([])
 
-    url = f"http://127.0.0.1:{launcher.PORT}"
-    assert seen == [(url, 200)]
-    assert ollama.terminated
-    assert app.state.quit is None and app.state.lan_url is None
-    with pytest.raises(httpx.ConnectError):
-        httpx.get(url, trust_env=False)
+    assert_stopped(ollama)
 
 
-def test_session_starts_only_once(monkeypatch, launch):
-    runs = []
-    monkeypatch.setattr(
-        launcher, "ensure_environment", lambda progress, pull: runs.append(1)
+def test_fatal_startup_error_stays_on_the_page_until_quit(monkeypatch, launch):
+    seen = []
+
+    def provision(progress, pull):
+        raise launcher.SetupError("No spaCy model.")
+
+    def browser(url):
+        try:
+            while not (status := get(f"{url}/startup").json())["failed"]:
+                time.sleep(0.02)
+            time.sleep(0.7)  # still served after the failure
+            seen.append((status["message"], get(url).status_code))
+        finally:
+            press_quit(url)
+
+    monkeypatch.setattr(launcher, "ensure_environment", provision)
+    in_browser(monkeypatch, browser)
+
+    with pytest.raises(launcher.SetupError):
+        launcher.main([])
+
+    assert seen == [("STAT could not start: No spaCy model.", 200)]
+
+
+def test_server_keeps_running_until_it_is_asked_to_stop(monkeypatch, launch):
+    seen = []
+
+    def use_then_quit(url):
+        time.sleep(0.7)  # longer than one wait of the launcher
+        seen.append(get(url).status_code)
+        press_quit(url)
+
+    while_serving(
+        monkeypatch,
+        lambda url: threading.Thread(target=use_then_quit, args=(url,)).start(),
     )
-    session = launcher.Session(lan=False)
+
+    launcher.main([])
+
+    assert seen == [200]
+
+
+def test_quit_does_not_wait_forever_for_a_model_call(monkeypatch, launch):
+    app, ollama = launch
+    entered, release = threading.Event(), threading.Event()
+
+    @app.get("/slow")
+    def slow():
+        entered.set()
+        release.wait(30)
+
+    def request(url):
+        with suppress(httpx.HTTPError):
+            httpx.get(f"{url}/slow", timeout=30, trust_env=False)
+
+    def quit_during_a_call(url):
+        threading.Thread(target=request, args=(url,), daemon=True).start()
+        assert entered.wait(5)
+        press_quit(url)
+
+    while_serving(monkeypatch, quit_during_a_call)
+    monkeypatch.setattr(launcher, "SHUTDOWN_TIMEOUT_S", 0.2)
+    started = time.monotonic()
     try:
-        assert session.start(silent) == session.start(silent)
+        launcher.main([])
     finally:
-        session.close()
+        release.set()
 
-    assert runs == [1]
+    assert time.monotonic() - started < 10
+    assert ollama.terminated
 
 
-def test_closing_during_provisioning_starts_no_server(monkeypatch, launch):
+def test_ctrl_c_stops_the_server_and_ollama(monkeypatch, launch):
     _, ollama = launch
 
-    def closed_meanwhile(progress, pull):
-        pull.cancel()
-        return ollama
+    def interrupt(url):
+        raise KeyboardInterrupt
 
-    monkeypatch.setattr(launcher, "ensure_environment", closed_meanwhile)
-    session = launcher.Session(lan=False)
+    while_serving(monkeypatch, interrupt)
 
-    assert session.start(silent) is None
-    assert session.start(silent) is None
-    session.close()
+    launcher.main([])
 
-    assert session.server is None and ollama.terminated
+    assert_stopped(ollama)
+
+
+def test_termination_stops_the_server_and_ollama(monkeypatch, launch):
+    _, ollama = launch
+    handlers = {}
+    monkeypatch.setattr(launcher.signal, "signal", handlers.__setitem__)
+    while_serving(
+        monkeypatch, lambda url: handlers[signal.SIGTERM](signal.SIGTERM, None)
+    )
+
+    with pytest.raises(SystemExit):
+        launcher.main([])
+
+    assert_stopped(ollama)
+
+
+def test_interrupted_provisioning_starts_no_server(monkeypatch, launch):
+    def interrupt(progress, pull):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(launcher, "ensure_environment", interrupt)
+    monkeypatch.setattr(
+        launcher, "wait_until_ready", lambda url, thread: pytest.fail("served")
+    )
+
+    launcher.main([])
+
+    with pytest.raises(httpx.ConnectError):
+        get(stat_url())
 
 
 def test_ollama_started_by_someone_else_is_not_terminated(monkeypatch, launch):
     monkeypatch.setattr(launcher, "ensure_environment", lambda progress, pull: None)
     monkeypatch.setattr(launcher, "stop", lambda process: pytest.fail("terminated"))
-    in_window(monkeypatch, lambda url: None)
+    while_serving(monkeypatch, press_quit)
 
     launcher.main([])
-
-
-def test_browser_fallback_serves_until_quit(monkeypatch, launch):
-    _, ollama = launch
-    opened = []
-
-    def browser(url):
-        opened.append(url)
-        page = httpx.get(url, trust_env=False).text
-        assert "Quit STAT" in page
-        httpx.post(f"{url}/quit", headers={"X-STAT-Quit": "1"}, trust_env=False)
-
-    monkeypatch.setattr(launcher, "open_window", lambda session: False)
-    monkeypatch.setattr(launcher, "open_browser", browser)
-
-    launcher.main([])
-
-    assert opened == [f"http://127.0.0.1:{launcher.PORT}"]
-    assert ollama.terminated
 
 
 def test_lan_flag_serves_the_network_and_shows_the_address(monkeypatch, launch):
@@ -762,12 +687,13 @@ def test_lan_flag_serves_the_network_and_shows_the_address(monkeypatch, launch):
         bound.append(host)
         return bind("127.0.0.1")  # tests must not listen on the network
 
+    def look(url):
+        pages.append(get(url).text)
+        press_quit(url)
+
     monkeypatch.setattr(launcher, "bind_socket", local_bind)
     monkeypatch.setattr(launcher, "lan_address", lambda: "192.168.1.2")
-    in_window(
-        monkeypatch,
-        lambda url: pages.append(httpx.get(url, trust_env=False).text),
-    )
+    while_serving(monkeypatch, look)
 
     launcher.main(["--lan"])
 
@@ -784,23 +710,11 @@ def test_failed_server_start_still_terminates_ollama(monkeypatch, launch):
         raise RuntimeError("STAT's web server did not start.")
 
     monkeypatch.setattr(launcher, "wait_until_ready", never_ready)
-    in_window(monkeypatch, lambda url: None)
 
     with pytest.raises(RuntimeError):
         launcher.main([])
 
-    assert ollama.terminated
-
-
-def test_error_inside_the_window_ends_with_that_error(monkeypatch, launch):
-    def window(session):
-        session.error = RuntimeError("broken")
-        return True
-
-    monkeypatch.setattr(launcher, "open_window", window)
-
-    with pytest.raises(RuntimeError, match="broken"):
-        launcher.main([])
+    assert_stopped(ollama)
 
 
 # --- desktop shortcut ---

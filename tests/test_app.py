@@ -543,8 +543,8 @@ def test_classroom_address_is_shown_on_the_host_only(client, remote):
 
 
 def test_copy_never_asks_for_clipboard_permission(client):
-    # pywebview 6.2.1 on Qt answers any permission request with a TypeError, which
-    # aborts the native window; execCommand copies without asking.
+    # Classroom devices on plain HTTP have no async clipboard; execCommand works
+    # there and asks for no permission.
     page = client.get("/").text
 
     assert "navigator.clipboard" not in page

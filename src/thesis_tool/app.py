@@ -87,7 +87,7 @@ templates.env.globals |= {
     "conditions": CONDITIONS,
     "condition_text": CONDITION_TEXT,
     "parity_pct": PARITY_PCT,
-    # A new stylesheet gets a new address, so the persistent web view reloads it.
+    # A new stylesheet gets a new address, so the browser's cached copy is replaced.
     "css_version": (PACKAGE_DIR / "static" / "stat.css").stat().st_mtime_ns,
 }
 HOST_ONLY = [Depends(_require_host)]
@@ -163,7 +163,7 @@ def create_app(
 
     app = FastAPI(title="STAT — Smart Test Adaptation Tool", lifespan=lifespan)
     app.mount("/static", StaticFiles(directory=PACKAGE_DIR / "static"), name="static")
-    # Set by the desktop launcher when it needs a Quit button or serves the network.
+    # Set by the launcher: what Quit STAT does, and the --lan address.
     app.state.quit = None
     app.state.lan_url = None
     app.state.downloads = ollama_models.ModelDownloads()

@@ -80,7 +80,7 @@ def _windows(home: Path, environ: Mapping[str, str], python: Path) -> Path:
     except (OSError, subprocess.SubprocessError) as error:
         print(f"No .lnk shortcut ({error}); writing STAT.vbs.", file=sys.stderr)
     desktop = home / "Desktop"
-    # Window style 1: a hidden style would also hide STAT's own window.
+    # Window style 1 is the normal one; stat-gui opens no console of its own.
     return _write(
         (desktop if desktop.is_dir() else PROJECT_DIR) / "STAT.vbs",
         'Set shell = CreateObject("WScript.Shell")\n'

@@ -292,8 +292,7 @@
     }
 
     // Copy buttons name the element that holds the text. The async clipboard API is
-    // avoided: its permission request crashes the Qt window, and plain-HTTP
-    // classroom devices lack it.
+    // avoided: plain-HTTP classroom devices lack it.
     document.addEventListener("click", (event) => {
       const button = event.target.closest("[data-copy]");
       if (!button) return;
@@ -310,9 +309,17 @@
     });
 
     byId("quit")?.addEventListener("click", async () => {
-      const response = await fetch("/quit", { method: "POST", headers: { "X-STAT-Quit": "1" } });
-      if (response.ok) document.body.replaceChildren(el("main", {}, "STAT has stopped. You can close this tab."));
-      else toast("STAT could not quit. Press Ctrl+C in its terminal.", "error");
+      try {
+        const response = await fetch("/quit", { method: "POST", headers: { "X-STAT-Quit": "1" } });
+        if (!response.ok) throw new Error(response.status);
+      } catch {
+        toast("STAT did not respond. It may already have stopped.", "error");
+        return;
+      }
+      clearTimeout(timer); // no more model status polling
+      clearTimeout(dismissal);
+      document.body.replaceChildren(el("main", {}, el("section", { className: "stopped" },
+        el("h1", {}, "STAT has stopped"), el("p", {}, "You can close this tab."))));
     });
 
     // Optional models: shows which are installed and downloads the others.
