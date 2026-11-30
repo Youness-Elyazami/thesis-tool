@@ -55,8 +55,8 @@ CONDITION_TEXT = {
     "i_plus_1_targeted": (
         "Targeted i+1 + Keyword Definitions",
         "The model rewrites the text, keeps your keywords and asks for a short "
-        "definition of those above the target level. Tick i+1 to aim a half-step "
-        "higher.",
+        "definition of those above the target level; if it leaves one out, STAT may "
+        "add a stored definition and says so. Tick i+1 to aim a half-step higher.",
     ),
 }
 

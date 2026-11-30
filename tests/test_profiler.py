@@ -7,6 +7,7 @@ from thesis_tool.profiler import (
     get_profiler,
     infer_level_from_zipf,
     resolve_target_level,
+    unwrap_lines,
 )
 
 # One content word per level: dog A1, decide A2, abandon B1,
@@ -310,3 +311,33 @@ def test_targets_keep_the_british_lemma_from_the_text(profiler):
     result = profiler.profile("The patient has anaemia.", "B2")
 
     assert by_lemma(result)["anaemia"].cefr_level == "C1"
+
+
+# --- hard-wrapped input ---
+
+
+@pytest.mark.parametrize(
+    ("raw", "clean"),
+    [
+        ("A dog\nran.", "A dog ran."),
+        ("A dog \r\n   ran\n\tfast.", "A dog ran fast."),
+        ("One\nline.\n\nTwo\nline.", "One line.\n\nTwo line."),
+        ("One.\n\n\nTwo.\n \n  Three.", "One.\n\n\nTwo.\n \n  Three."),
+        ("", ""),
+    ],
+)
+def test_single_newlines_are_joined_and_paragraph_breaks_kept(raw, clean):
+    assert unwrap_lines(raw) == clean
+    assert unwrap_lines(clean) == clean
+
+
+@pytest.mark.parametrize(
+    ("method", "arguments"), [("diagnose", ()), ("profile", ("B1",))]
+)
+def test_wrapped_text_is_measured_like_unwrapped_text(profiler, method, arguments):
+    wrapped = "The dog can decide to\nabandon a crucial and\nmeticulous plan."
+    measure = getattr(profiler, method)
+
+    assert measure(wrapped, *arguments) == measure(
+        wrapped.replace("\n", " "), *arguments
+    )

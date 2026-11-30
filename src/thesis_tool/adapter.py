@@ -5,27 +5,30 @@ import json
 import re
 import time
 from collections.abc import Callable
-from typing import Annotated, Protocol
+from typing import Annotated, NamedTuple, Protocol
 
 import httpx
 import ollama
 from pydantic import BaseModel, BeforeValidator, StringConstraints, ValidationError
 from spacy.tokens import Token
 
+from thesis_tool.learner_glosses import LEARNER_GLOSSES
 from thesis_tool.profiler import (
+    CAPTURED_BREAK,
     CONTENT_POS,
     GRANULAR_LEVELS,
-    PARAGRAPH_BREAK,
     LexicalProfiler,
     TextDiagnosis,
+    american_spelling,
     resolve_target_level,
+    unwrap_lines,
 )
 
 # Default first; the second needs a GPU, the third is a faster choice on a CPU.
 MODELS = ("qwen3.5:4b", "qwen3.5:9b", "qwen2.5:3b")
 MODEL = MODELS[0]
 # One context size for both calls, so Ollama does not reload the model between them.
-OPTIONS = {"temperature": 0.2, "seed": 42, "num_ctx": 2048}
+OPTIONS = {"temperature": 0.15, "seed": 42, "num_ctx": 2048}
 KEEP_ALIVE = "15m"
 CONDITIONS = ("control", "untargeted_adaptation", "i_plus_1_targeted")
 MAX_SOURCE_WORDS = 1500
@@ -35,6 +38,8 @@ MAX_BLOCK_WORDS = 400
 PARITY_PCT = 12
 MAX_ATTEMPTS = 2
 COPY_OVERLAP = 0.70  # a rewrite above this 4-gram Jaccard overlap is a copy
+LOWERING_COPY_OVERLAP = 0.55  # the ceiling when lowering by a full CEFR band or more
+MIN_COPY_WORDS = 8  # shorter paragraphs, such as headings, may be kept as they are
 MAX_SUGGESTIONS = 8
 EXCERPT_WORDS = 600
 # Multi-paragraph texts over BLOCK_LIMIT words are rewritten block by block.
@@ -63,6 +68,10 @@ REWRITE_SYSTEM_PROMPT = (
 )
 
 WORD = re.compile(r"\w+(?:'\w+)*")
+NEGATION = re.compile(
+    r"(?i)\b(?:not|never|no|without|none|nobody|nothing|nowhere|neither|nor|cannot)\b"
+    r"|n['\u2019]t\b"
+)
 # A code fence opening or closing a string.
 FENCE = re.compile(r"\A```[\w-]*|```\Z")
 
@@ -80,6 +89,11 @@ NOT_GLOSS_OPENERS = frozenset(
     "who yet you".split()
 )
 MAX_GLOSS_WORDS = 10
+# After a keyword: where a gloss can be inserted, and where it needs no closing comma.
+GLOSS_SLOT = re.compile(r"[\s,.;:!?]|$")
+CLAUSE_END = re.compile(r"[ \t]*(?:[,.;:!?\n]|$)")
+# Words in these roles lean on a following word, which a gloss would cut them from.
+MODIFIER_DEPS = {"advmod", "amod", "compound", "nmod", "poss"}
 MAX_LISTED_WORDS = 8  # words named per list in the change summary
 
 
@@ -170,6 +184,30 @@ class Analysis(BaseModel):
     warnings: list[str]
 
 
+class BlockRewrite(NamedTuple):
+    text: str
+    attempts: int
+    missing: list[str]  # protected keywords the text lost
+    failures: dict[str, str]  # failed check -> retry feedback
+    gap: int  # words more or fewer than the source
+    ceiling: float  # highest 4-gram overlap accepted for this block
+    added: dict[str, str]  # keyword -> definition that STAT inserted
+
+    @property
+    def score(self) -> tuple:
+        """Checks passed, compared from the most to the least important."""
+        failed = self.failures
+        return (
+            "copy" not in failed,
+            -len(self.missing),
+            "negation" not in failed,
+            "cefr" not in failed,
+            "parity" not in failed,
+            "breaks" not in failed,
+            -self.gap,
+        )
+
+
 class KeywordReport(BaseModel):
     keyword: str
     lemma: str
@@ -238,13 +276,53 @@ def _four_grams(text: str) -> set[tuple[str, ...]]:
     return {tuple(found[i : i + 4]) for i in range(max(1, len(found) - 3))}
 
 
-def _is_copy(source: str, adapted: str) -> bool:
-    first, second = _four_grams(source), _four_grams(adapted)
-    return len(first & second) / len(first | second) > COPY_OVERLAP
+def _jaccard(first: str, second: str) -> float:
+    one, other = _four_grams(first), _four_grams(second)
+    return len(one & other) / len(one | other)
+
+
+def _overlap(source: str, adapted: str) -> float:
+    """Highest 4-gram overlap: of the whole block or of any one source paragraph."""
+    outputs = _split_paragraphs(adapted)[0]
+    return max(
+        [_jaccard(source, adapted)]
+        + [
+            _jaccard(paragraph, output)
+            for paragraph in _split_paragraphs(source)[0]
+            if word_count(paragraph) >= MIN_COPY_WORDS
+            for output in outputs
+        ]
+    )
+
+
+def _steps_down(level: str | None, target: str) -> int:
+    """Half-band steps from a measured level down to the target; 0 if not lower."""
+    if level is None:
+        return 0
+    return max(0, GRANULAR_LEVELS.index(level) - GRANULAR_LEVELS.index(target))
+
+
+def _copy_ceiling(level: str | None, target: str) -> float:
+    # Two half-band steps are one full CEFR band.
+    return LOWERING_COPY_OVERLAP if _steps_down(level, target) >= 2 else COPY_OVERLAP
+
+
+def _precedes_its_head(token: Token) -> bool:
+    """Whether the word, or the list it belongs to, modifies a later word."""
+    while token.dep_ == "conj":
+        token = token.head
+    return token.dep_ in MODIFIER_DEPS and token.head.i > token.i
+
+
+def _word_range(original: int) -> tuple[int, int]:
+    return (
+        -(-original * (100 - PARITY_PCT) // 100),
+        original * (100 + PARITY_PCT) // 100,
+    )
 
 
 def _clean_source(text: str) -> str:
-    text = text.replace("\r\n", "\n").strip()
+    text = unwrap_lines(text.strip())
     words = word_count(text)
     if not words:
         raise ValueError("The text contains no words.")
@@ -257,7 +335,7 @@ def _clean_source(text: str) -> str:
 
 def _split_paragraphs(text: str) -> tuple[list[str], list[str]]:
     """Paragraphs and the breaks between them, exactly as written."""
-    parts = re.split(f"({PARAGRAPH_BREAK.pattern})", text)
+    parts = CAPTURED_BREAK.split(text)
     return parts[::2], parts[1::2]
 
 
@@ -500,7 +578,7 @@ class Adapter:
             # The lemmatiser leaves plurals tagged PROPN (often sentence-initial).
             if token.pos_ == "PROPN" and token.lower_.endswith("s"):
                 found.add(token.lower_[:-1])
-            return found
+            return {american_spelling(form) for form in found}
 
         wanted = [forms(token) for token in self._tokens(keyword)]
         size = len(wanted)
@@ -512,6 +590,11 @@ class Adapter:
             for window in windows
             if all(forms(token) & want for token, want in zip(window, wanted))
         ]
+
+    def _target_key(self, keyword: str, found: list[list[Token]]) -> tuple[str, ...]:
+        """Lemmas that identify one target across inflections and spellings."""
+        window = found[0] if found else self._tokens(keyword)
+        return tuple(american_spelling(token.lemma_.lower()) for token in window)
 
     def _keyword_level(self, occurrences: list[list[Token]]) -> str | None:
         """Hardest cefrpy level among the keyword's content words."""
@@ -550,6 +633,47 @@ class Adapter:
                 ):
                     return gloss
         return None
+
+    def _add_glosses(
+        self, adapted: str, reports: list[KeywordReport], max_words: int
+    ) -> tuple[str, dict[str, str]]:
+        """Insert a stored definition after each keyword the model left unglossed.
+
+        A definition that would take the text past `max_words` is skipped.
+        """
+        added: dict[str, str] = {}
+        for report in reports:
+            key = " ".join(map(american_spelling, report.lemma.split()))
+            if not (report.glossed and (definition := LEARNER_GLOSSES.get(key))):
+                continue
+            gloss = f"meaning {definition}"
+            if word_count(adapted) + word_count(gloss) > max_words:
+                continue
+            tokens = self._tokens(adapted)
+            # Any appositive counts here, so that definitions are never stacked.
+            if self._find_gloss(report.keyword, tokens, adapted, ""):
+                continue
+            # No insertion may split any protected keyword.
+            spans = [
+                (found[0].idx, found[-1].idx + len(found[-1]))
+                for other in reports
+                for found in self._occurrences(other.keyword, tokens)
+            ]
+            for window in self._occurrences(report.keyword, tokens):
+                end = window[-1].idx + len(window[-1])
+                closed = CLAUSE_END.match(adapted, end)
+                # Nor an adjective and its noun, or "plausible-sounding".
+                if (
+                    not GLOSS_SLOT.match(adapted, end)
+                    or any(first < end < last for first, last in spans)
+                    or (not closed and _precedes_its_head(window[-1]))
+                ):
+                    continue
+                comma = "" if closed else ","
+                adapted = f"{adapted[:end]}, {gloss}{comma}{adapted[end:]}"
+                added[report.keyword] = gloss
+                break
+        return adapted, added
 
     # --- before / after comparison ---
 
@@ -623,20 +747,24 @@ class Adapter:
             )
 
         tokens = self._tokens(text)
-        suggested = [
-            keyword
-            for keyword in parse_keywords(
-                "\n".join(opinion.suggested_keywords if opinion else [])
-            )
-            if len(keyword.split()) <= 4 and self._occurrences(keyword, tokens)
-        ]
-        suggested += [w.surface_forms[0] for w in diagnosis.lexical.jargon_candidates]
+        suggested: dict[tuple[str, ...], str] = {}
+        for keyword in parse_keywords(
+            "\n".join(opinion.suggested_keywords if opinion else [])
+        ):
+            if len(keyword.split()) <= 4 and (
+                found := self._occurrences(keyword, tokens)
+            ):
+                suggested.setdefault(self._target_key(keyword, found), keyword)
+        for word in diagnosis.lexical.jargon_candidates:
+            keyword = word.surface_forms[0]
+            found = self._occurrences(keyword, tokens)
+            suggested.setdefault(self._target_key(keyword, found), keyword)
         return Analysis(
             source_text=text,
             diagnosis=diagnosis,
             word_count=count,
             model_available=opinion is not None,
-            suggested_keywords=parse_keywords("\n".join(suggested))[:MAX_SUGGESTIONS],
+            suggested_keywords=list(suggested.values())[:MAX_SUGGESTIONS],
             warnings=warnings,
             **(opinion.model_dump(exclude={"suggested_keywords"}) if opinion else {}),
         )
@@ -714,9 +842,18 @@ class Adapter:
         reports = []
         # routed[i]: reports for the keywords that occur in block i.
         routed: list[list[KeywordReport]] = [[] for _ in blocks]
+        targets: dict[tuple[str, ...], str] = {}
         for keyword in keywords:
             matches = [self._occurrences(keyword, tokens) for tokens in block_tokens]
             found = [window for windows in matches for window in windows]
+            key = self._target_key(keyword, found)
+            if key in targets:
+                warnings.append(
+                    f"'{keyword}' is the same target as '{targets[key]}', so it is "
+                    "tracked once."
+                )
+                continue
+            targets[key] = keyword
             level = self._keyword_level(found)
             lemma = (
                 " ".join(token.lemma_.lower() for token in found[0])
@@ -753,7 +890,7 @@ class Adapter:
 
         original = word_count(text)
         if is_control:
-            rewrites = [(block, 0, []) for block in blocks]
+            rewrites = [BlockRewrite(block, 0, [], {}, 0, 0.0, {}) for block in blocks]
             latency_ms, model = 0, "none"
         else:
             started = time.perf_counter()
@@ -762,12 +899,12 @@ class Adapter:
                 for block, block_reports in zip(blocks, routed)
             ]
             latency_ms = round((time.perf_counter() - started) * 1000)
-        outputs = [output for output, _, _ in rewrites]
-        attempts = max(used for _, used, _ in rewrites)
+        outputs = [rewrite.text for rewrite in rewrites]
+        attempts = max(rewrite.attempts for rewrite in rewrites)
         adapted = _join(outputs, breaks)
 
         # A keyword must survive in every block that contained it.
-        lost = {keyword for _, _, gone in rewrites for keyword in gone}
+        lost = {keyword for rewrite in rewrites for keyword in rewrite.missing}
         missing = [r.keyword for r in reports if r.keyword in lost]
         for report in reports:
             if report.in_source:
@@ -779,11 +916,11 @@ class Adapter:
             for number, (block, output) in pairs
             if not within_parity(word_count(block), word_count(output))
         ]
-        copied = [
-            number
-            for number, (block, output) in pairs
-            if not is_control and _is_copy(block, output)
-        ]
+        failed = {
+            check: [n for n, r in enumerate(rewrites, 1) if check in r.failures]
+            for check in ("copy", "cefr", "negation")
+        }
+        copied = failed["copy"]
         reflowed = [
             number
             for number, (block, output) in pairs
@@ -795,9 +932,23 @@ class Adapter:
                 if len(copied) == len(blocks)
                 else f"block(s) {', '.join(map(str, copied))} of {len(blocks)}"
             )
+            ceilings = sorted({rewrites[n - 1].ceiling for n in copied})
             warnings.append(
                 f"The model returned {what} nearly verbatim (4-gram overlap above "
-                f"{COPY_OVERLAP:.2f}); do not use it as an adapted stimulus."
+                f"{' / '.join(f'{c:.2f}' for c in ceilings)}); do not use it as an "
+                "adapted stimulus."
+            )
+        if failed["cefr"]:
+            warnings.append(
+                "The measured CEFR score did not fall below the source's"
+                f"{_in_blocks(failed['cefr'], len(blocks))}, although the target "
+                "level is lower; review before use."
+            )
+        if failed["negation"]:
+            warnings.append(
+                "The number of negations differs from the source"
+                f"{_in_blocks(failed['negation'], len(blocks))}; check that no "
+                "meaning was reversed."
             )
         if missing:
             warnings.append(
@@ -806,12 +957,18 @@ class Adapter:
         if unbalanced:
             warnings.append(
                 f"Word count differs from the source by more than {PARITY_PCT}% after "
-                f"{attempts} attempts{_in_blocks(unbalanced, len(blocks))}."
+                f"{attempts} attempt(s){_in_blocks(unbalanced, len(blocks))}."
             )
         if reflowed:
             warnings.append(
                 "Paragraph breaks differ from the source"
                 f"{_in_blocks(reflowed, len(blocks))}."
+            )
+        if added := {k: v for r in rewrites for k, v in r.added.items()}:
+            listed = "; ".join(f"{word} (“{gloss}”)" for word, gloss in added.items())
+            warnings.append(
+                f"STAT added a stored definition that the model left out: {listed}. "
+                "It is not model output, so check that it fits the sentence."
             )
         after = self._profiler.diagnose(adapted)
         present = [r for r in reports if r.in_source]
@@ -846,27 +1003,73 @@ class Adapter:
             ),
         )
 
-    def _missing(self, adapted: str, reports: list[KeywordReport]) -> list[str]:
+    def _verify(
+        self,
+        source: str,
+        before: TextDiagnosis,
+        adapted: str,
+        target: str,
+        reports: list[KeywordReport],
+    ) -> BlockRewrite:
+        """Every check on one rewritten block, with feedback for each failure."""
+        failures: dict[str, str] = {}
+        ceiling = _copy_ceiling(before.overall_level, target)
+        if _overlap(source, adapted) > ceiling:
+            failures["copy"] = "it copied the source nearly verbatim, so paraphrase"
         tokens = self._tokens(adapted)
-        return [
+        missing = [
             r.keyword for r in reports if not self._occurrences(r.keyword, tokens)
         ]
+        if missing:
+            failures["keywords"] = (
+                f"it lost the keywords: {', '.join(missing)}, so include each one"
+            )
+        expected, found = (len(NEGATION.findall(t)) for t in (source, adapted))
+        if found != expected:
+            failures["negation"] = (
+                f"negation mismatch: it had {found} negations but the source has "
+                f"{expected}, so keep every not, never, no and without"
+            )
+        if _steps_down(before.overall_level, target):
+            score = self._profiler.diagnose(adapted).composite_score
+            if score is None or score >= before.composite_score:
+                failures["cefr"] = (
+                    f"it was not easier than the source (CEFR score {score}, source "
+                    f"{before.composite_score}), so use simpler words and shorter "
+                    "sentences"
+                )
+        original, count = word_count(source), word_count(adapted)
+        if not within_parity(original, count):
+            low, high = _word_range(original)
+            direction = "shorter" if count > high else "longer"
+            failures["parity"] = (
+                f"it had {count} words, so make it {direction} "
+                f"(between {low} and {high} words)"
+            )
+        paragraphs = len(_split_paragraphs(source)[0])
+        if len(_split_paragraphs(adapted)[0]) != paragraphs:
+            failures["breaks"] = (
+                f"keep {paragraphs} paragraphs, separated by blank lines"
+                if paragraphs > 1
+                else "keep 1 paragraph, with no blank line"
+            )
+        gap = abs(count - original)
+        return BlockRewrite(adapted, 0, missing, failures, gap, ceiling, {})
 
     def _rewrite(
         self, text: str, target: str, reports: list[KeywordReport], model: str
-    ) -> tuple[str, int, list[str]]:
-        """Best rewrite of one block, the number of calls and the keywords it lost.
+    ) -> BlockRewrite:
+        """The best-scoring rewrite of one block, with any missing glosses added.
 
-        Retries once if the reply is unusable, nearly copies the source, misses
-        the length or loses a protected keyword.
+        Retries once, naming each failed check, if the reply is unusable or fails one.
         """
+        before = self._profiler.diagnose(text)
         original = word_count(text)
-        low = -(-original * (100 - PARITY_PCT) // 100)
-        high = original * (100 + PARITY_PCT) // 100
-        prompt = self._rewrite_prompt(text, original, low, high, target, reports)
+        prompt = self._rewrite_prompt(
+            text, target, reports, _steps_down(before.overall_level, target) > 0
+        )
         feedback = ""
-        # Ranked by (copy, number missing, length gap); then text and missing.
-        candidates: list[tuple[bool, int, int, str, list[str]]] = []
+        candidates: list[BlockRewrite] = []
         for attempt in range(1, MAX_ATTEMPTS + 1):
             try:
                 reply = self._ask(
@@ -877,40 +1080,30 @@ class Adapter:
                     raise
                 feedback = "\nYour previous reply was not valid JSON. Return adapted_text."
                 continue
-            adapted = _restore_breaks(text, reply.adapted_text)
-            count = word_count(adapted)
-            missing = self._missing(adapted, reports)
-            copied = _is_copy(text, adapted)
-            gap = abs(count - original)
-            candidates.append((copied, len(missing), gap, adapted, missing))
-            problems = []
-            if copied:
-                problems.append("it copied the source nearly verbatim, so paraphrase")
-            if not within_parity(original, count):
-                direction = "shorter" if count > high else "longer"
-                problems.append(
-                    f"it had {count} words, so make it {direction} "
-                    f"(between {low} and {high} words)"
-                )
-            if missing:
-                problems.append(
-                    f"it lost the keywords: {', '.join(missing)}, so include each one"
-                )
-            if not problems:
-                return adapted, attempt, missing
-            feedback = f"\nCorrect your previous rewrite: {'; '.join(problems)}."
-        *_, adapted, missing = min(candidates, key=lambda c: c[:3])
-        return adapted, MAX_ATTEMPTS, missing
+            adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
+            candidates.append(self._verify(text, before, adapted, target, reports))
+            if not candidates[-1].failures:
+                break
+            problems = "; ".join(candidates[-1].failures.values())
+            feedback = f"\nCorrect your previous rewrite: {problems}."
+        best = max(candidates, key=lambda candidate: candidate.score)
+        glossed, added = self._add_glosses(
+            best.text, reports, _word_range(original)[1]
+        )
+        if added:
+            checked = self._verify(text, before, glossed, target, reports)
+            # Judged on the model's own words: an insertion must not hide a copy.
+            checked.failures.pop("copy", None)
+            if "copy" in best.failures:
+                checked.failures["copy"] = best.failures["copy"]
+            best = checked._replace(added=added)
+        return best._replace(attempts=attempt)
 
     def _rewrite_prompt(
-        self,
-        text: str,
-        original: int,
-        low: int,
-        high: int,
-        target: str,
-        reports: list[KeywordReport],
+        self, text: str, target: str, reports: list[KeywordReport], lowering: bool
     ) -> str:
+        original = word_count(text)
+        low, high = _word_range(original)
         base = target.removesuffix("+")
         half = f", slightly above {base}" if target.endswith("+") else ""
         gloss = ", ".join(r.keyword for r in reports if r.glossed)
@@ -920,12 +1113,19 @@ class Adapter:
             f"Target CEFR level: {target}{half} ({LEVEL_GUIDES[base]}).",
             f"Length: between {low} and {high} words (the source has {original}).",
             "Keep the meaning, facts and paragraph breaks. Add no new information.",
-            "Preserve negations, tense and emotional polarity: keep every negated "
-            'statement negated, never turning "didn\'t stop" into "failed to" or '
-            '"didn\'t like" into "disliked".',
+            "Preserve negations, tense and emotional polarity: keep every not, never, "
+            "no and without, and keep every negated statement negated, never turning "
+            '"didn\'t stop" into "failed to" or "didn\'t like" into "disliked".',
             "Paraphrase: restructure the sentences in your own words; never copy "
             "sentences from the source verbatim.",
         ]
+        if lowering:
+            lines.append(
+                "The target is below the source level: replace every harder word"
+                f"{' except the keywords' if reports else ''} with simple A1-A2 words, "
+                "and split long sentences into short clauses of 10-14 words. Rewrite "
+                "each sentence; never only insert definitions into copied sentences."
+            )
         if reports:
             lines.append(
                 "Every keyword listed below must appear in the rewrite; inflection "
@@ -936,10 +1136,9 @@ class Adapter:
                 f"GLOSS: {gloss}",
                 # A structural pattern, not an example sentence that could leak.
                 "For each GLOSS keyword, the first time it appears, write the keyword "
-                "followed immediately by a short plain-English synonym or meaning "
-                "between commas (at most 2 times per keyword). Pattern, with "
-                "TARGET_WORD standing for the keyword: "
-                "TARGET_WORD, a brief 3-6 word definition,",
+                "followed immediately by a meaning of 3-6 simple A1-A2 words between "
+                "commas (at most 2 times per keyword). Pattern, with TARGET_WORD "
+                "standing for the keyword: TARGET_WORD, a brief 3-6 word definition,",
             ]
         if plain:
             lines += [

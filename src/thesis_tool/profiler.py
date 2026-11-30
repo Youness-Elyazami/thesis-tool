@@ -29,6 +29,9 @@ NOMINAL_MODIFIER_DEPS = {
     "amod", "compound", "poss", "prep", "relcl", "acl", "appos", "nmod",
 }
 PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
+CAPTURED_BREAK = re.compile(f"({PARAGRAPH_BREAK.pattern})")
+# Only meaningful inside a paragraph, where no blank line can occur.
+LINE_WRAP = re.compile(r"\s*\n\s*")
 
 # Composite weighting; the syntactic score gets the remainder. The weights and
 # scoring anchors are heuristics, not validated against a graded corpus.
@@ -255,6 +258,14 @@ def calibrate_composite(weighted: float) -> float:
     return min(weighted + CALIBRATION_SHIFT * phase, 6.0)
 
 
+def unwrap_lines(text: str) -> str:
+    """Join hard-wrapped lines (as copied from a PDF); blank lines stay as breaks."""
+    parts = CAPTURED_BREAK.split(text.replace("\r\n", "\n"))
+    parts[::2] = [LINE_WRAP.sub(" ", paragraph) for paragraph in parts[::2]]
+    return "".join(parts)
+
+
+@lru_cache(maxsize=4096)  # keyword matching asks about the same tokens repeatedly
 def american_spelling(word: str) -> str:
     """American form of a lowercase British spelling; other words are unchanged."""
     for pattern, replacement in SPELLING_RULES:
@@ -373,7 +384,7 @@ class LexicalProfiler:
 
         total = content = covered = at_target = 0
         targets: dict[str, TargetWord] = {}
-        for token in self._nlp(text, disable=["parser"]):
+        for token in self._nlp(unwrap_lines(text), disable=["parser"]):
             if not _is_word(token):
                 continue
             total += 1
@@ -404,7 +415,7 @@ class LexicalProfiler:
         # Parse paragraphs separately so unpunctuated headings stay own sentences.
         sentences = [
             words
-            for doc in self._nlp.pipe(PARAGRAPH_BREAK.split(text))
+            for doc in self._nlp.pipe(PARAGRAPH_BREAK.split(unwrap_lines(text)))
             for sent in doc.sents
             if (words := [token for token in sent if _is_word(token)])
         ]

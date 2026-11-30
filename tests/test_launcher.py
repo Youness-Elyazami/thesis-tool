@@ -10,7 +10,7 @@ import threading
 import time
 import tomllib
 from contextlib import suppress
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 
 import httpx
@@ -755,7 +755,7 @@ def installer():
 
 
 def test_linux_entry_starts_stat_without_a_terminal(installer, tmp_path):
-    python = Path("/opt/my stat/.venv/bin/python")
+    python = PurePosixPath("/opt/my stat/.venv/bin/python")  # as Linux writes it
     path = installer.install("linux", tmp_path, {}, python)
 
     assert installer.install("linux", tmp_path, {}, python) == path

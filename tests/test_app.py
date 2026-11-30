@@ -32,9 +32,10 @@ OPINION = {
     "suitable_for": "Upper-intermediate readers.",
     "suggested_keywords": ["plausible"],
 }
+# Easier than SOURCE and already glossed, so STAT changes nothing in it.
 REWRITE = {
-    "adapted_text": "The meticulous researchers chose to abandon the plausible plan, "
-    "because the weather was truly awful and their dog was sick."
+    "adapted_text": "The meticulous researchers chose to abandon the plausible, or "
+    "likely, plan, because the weather was truly awful and their dog was sick."
 }
 FORM = {
     "source_text": SOURCE,
@@ -384,7 +385,8 @@ def test_export_is_utf8_csv_with_header_when_empty(client):
 
 
 def test_export_keeps_unicode_and_neutralises_formulas(client, fake):
-    text = "=SUM(A1) is a café formula, the dog said “naïve”.\nSecond line."
+    # A blank line: single newlines are joined as hard wraps.
+    text = "=SUM(A1) is a café formula, the dog said “naïve”.\n\nSecond line."
 
     client.post("/adapt", data=FORM | {"source_text": text, "condition_group": "control"})
 
