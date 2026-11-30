@@ -1,6 +1,6 @@
 {# An icon from the sprite in base.html. #}
 {% macro icon(name) -%}
-<svg class="icon i-{{ name }}" aria-hidden="true"><use href="#i-{{ name }}"/></svg>
+<svg class="icon i-{{ name }}" shape-rendering="crispEdges" aria-hidden="true"><use href="#i-{{ name }}"/></svg>
 {%- endmacro %}
 
 {# The 11-step CEFR scale; `marks` maps a level to the label shown under it. #}

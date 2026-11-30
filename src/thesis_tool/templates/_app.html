@@ -11,6 +11,7 @@
       const use = document.createElementNS(space, "use");
       svg.setAttribute("class", `icon i-${name}`);
       svg.setAttribute("aria-hidden", "true");
+      svg.setAttribute("shape-rendering", "crispEdges");
       use.setAttribute("href", `#i-${name}`);
       svg.append(use);
       return svg;
@@ -26,7 +27,7 @@
     }
 
     function toast(message, kind = "success") {
-      const close = el("button", { type: "button", className: "quiet", ariaLabel: "Dismiss" }, icon("close"));
+      const close = el("button", { type: "button", ariaLabel: "Dismiss" }, icon("close"));
       const note = el("div", { className: `toast ${kind}` },
         icon(kind === "error" ? "alert" : "check"), el("span", {}, message), close);
       if (kind === "error") note.setAttribute("role", "alert");
@@ -268,6 +269,7 @@
         byId("busy-message").textContent = form.elements.condition_group?.value === "control"
           ? "Preparing the unchanged text" : form.dataset.busy;
         byId("busy").hidden = false;
+        byId("status-ready").textContent = "Working…";
         const started = Date.now();
         busyTimer = setInterval(() => {
           byId("busy-seconds").textContent = Math.round((Date.now() - started) / 1000);
@@ -280,6 +282,7 @@
       clearInterval(busyTimer);
       byId("busy").hidden = true;
       byId("busy-seconds").textContent = "0";
+      byId("status-ready").textContent = "Ready ✦";
       const button = main.querySelector("button[data-busy]");
       if (!button) return;
       const label = button.querySelector(".label");
@@ -357,6 +360,15 @@
       badge.textContent = text;
     }
 
+    // The status bar names the chosen model, or the default one away from step 2.
+    function renderStatus() {
+      const name = byId("model")?.value || state.default;
+      const model = state.models.find((entry) => entry.name === name);
+      byId("status-model").textContent = !state.ollama_available ? "Ollama not running"
+        : state.download?.state === "downloading" ? `Downloading ${state.download.model}`
+        : `${name} ${installed(model) ? "installed" : "not installed"}`;
+    }
+
     function render() {
       const select = byId("model");
       const cards = select ? [...main.querySelectorAll(".model-card input")] : [];
@@ -365,6 +377,7 @@
       const download = state.download;
       const downloading = download?.state === "downloading";
       if (dock) renderDock(download);
+      renderStatus();
       if (!select) return;
       cards.forEach(renderCard);
       const adaptButton = adaptButtonFor(select);
@@ -391,6 +404,7 @@
         if (!response.ok) throw new Error(response.status);
         next = await response.json();
       } catch {
+        byId("status-model").textContent = "Model status unknown";
         timer = setTimeout(refresh, 5000);
         return;
       }
@@ -514,7 +528,8 @@
       showEdit();
       startedAt = duration = null;
       clicks = 0;
-      if (byId("model") || dock) { render(); refresh(); }
+      render();
+      refresh();
       readouts();
     }
     arrive();

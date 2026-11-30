@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
   <title>STAT</title>
-  <rect width="64" height="64" rx="16" fill="#d96523"/>
-  <rect x="12" y="38" width="10" height="14" rx="3" fill="#f6f1e7" opacity=".6"/>
-  <rect x="27" y="27" width="10" height="25" rx="3" fill="#f6f1e7" opacity=".8"/>
-  <rect x="42" y="13" width="10" height="39" rx="3" fill="#fcf9f2"/>
+  <path fill="#242e24" d="M0 0h16v16H0z"/>
+  <path fill="#ee8b3a" d="M1 1h14v14H1z"/>
+  <path fill="#242e24" d="M3 10h3v4H3zM7 7h3v7H7zM11 3h3v11h-3z"/>
+  <path fill="#faf7f0" d="M4 11h1v2H4zM8 8h1v5H8zM12 4h1v9h-1z"/>
 </svg>

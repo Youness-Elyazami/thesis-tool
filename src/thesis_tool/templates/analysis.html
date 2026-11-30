@@ -31,10 +31,13 @@
   <label for="discipline">Discipline (model estimate, correct it if wrong)</label>
   <input type="text" id="discipline" data-draft="discipline" value="{{ analysis.discipline or '' }}" maxlength="80" placeholder="For example: Applied Linguistics" aria-describedby="discipline-note">
   <small id="discipline-note" class="muted">Shown with the result. Not saved to the study log.</small>
-  <h3>CEFR breakdown</h3>
+</section>
+
+<section>
+  <h2>CEFR word list</h2>
   <p class="muted">Click a word to protect it in the adaptation. Click it again to release it.</p>
   <div class="table">
-    <table>
+    <table class="bands">
       <tr><th scope="col">CEFR band</th><th scope="col">Content words (%)</th><th scope="col">Words from this text</th></tr>
       {% for band, pct in d.lexical.cefr_distribution_pct.items() %}
       <tr{% if band in ("B2", "C1", "C2") %} class="advanced"{% endif %}>
@@ -54,7 +57,7 @@
 </div>
 
 <section class="setup">
-  <h2>Step 2. Set up the adaptation</h2>
+  <h2>Step 2: Set up adaptation</h2>
   <form method="post" action="/adapt" data-busy="Ollama is adapting your text, block by block">
     <textarea name="source_text" data-source hidden>{{ analysis.source_text }}</textarea>
     <div class="setup-body">
@@ -73,9 +76,9 @@
       </fieldset>
 
       <fieldset data-off="untargeted_adaptation">
-        <legend>Keywords</legend>
+        <legend>{{ "Suggested keywords" if analysis.suggested_keywords else "Keywords" }}</legend>
         {% if analysis.suggested_keywords %}
-        <p class="muted">Suggested (click to protect):</p>
+        <p class="muted">Click a suggestion to protect it.</p>
         <div class="chips">
           {% for keyword in analysis.suggested_keywords %}
           <button type="button" class="chip" data-keyword="{{ keyword }}" aria-pressed="false">{{ icon("plus") }}{{ icon("check") }}{{ keyword }}</button>

@@ -8,7 +8,8 @@
 {% endfor %}
 <textarea data-source hidden>{{ result.source_text }}</textarea>
 
-<div id="controls" data-event-id="{{ event_id }}">
+<div id="controls" class="panel" data-event-id="{{ event_id }}">
+  <h2 class="researcher">Step 3: Timed reading</h2>
   <p class="researcher">Starting hides everything except the adapted text. Start before the
     participant looks at the screen.</p>
   <div class="actions">
@@ -53,6 +54,8 @@
   </div>
 </section>
 
+<section class="versus">
+<h2 class="researcher"><span>Source <span class="lower">vs.</span> adapted</span></h2>
 <div class="columns">
   <section class="researcher">
     <h2>Source ({{ result.source_level }})</h2>
@@ -73,6 +76,7 @@
     </div>
   </section>
 </div>
+</section>
 
 <section class="researcher">
   <h2>Verification</h2>

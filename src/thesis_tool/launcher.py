@@ -57,14 +57,29 @@ BROWSERS = (
 SPLASH = """<!doctype html><meta charset="utf-8">
 <style>
   :root { color-scheme: light; }
-  body { font: 16px/1.6 system-ui, sans-serif; display: grid; place-content: center;
-    min-height: 100vh; margin: 0; text-align: center; padding: 0 24px;
-    background: #f6f1e7; color: #2b1d14; }
-  progress { width: min(24rem, 80vw); accent-color: #d96523; }
+  body { font: 15px/1.6 Tahoma, "DejaVu Sans", Verdana, sans-serif; display: grid;
+    place-content: center; min-height: 100vh; margin: 0; padding: 0 24px; color: #242e24;
+    background: #e6efe6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' shape-rendering='crispEdges'%3E%3Cpath fill='%23d2dfd2' d='M0 0h24v1H0zM0 1h1v23H0z'/%3E%3C/svg%3E"); }
+  main { width: min(28rem, 85vw); text-align: center; background: #faf7f0;
+    border: 2px solid #242e24; box-shadow: 4px 4px 0 #242e24; }
+  h1 { margin: 0; padding: 7px 12px; background: #ee8b3a; border-bottom: 2px solid #242e24;
+    font: 700 1rem/1.4 "Cascadia Mono", "DejaVu Sans Mono", Consolas, monospace; }
+  p { margin: 20px 20px 12px; }
+  progress { appearance: none; width: calc(100% - 40px); height: 18px; margin-bottom: 24px;
+    border: 2px solid #242e24; background: #fffdf8; }
+  progress::-webkit-progress-bar { background: #fffdf8; }
+  progress::-webkit-progress-value, progress:indeterminate {
+    background: #ee8b3a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' shape-rendering='crispEdges'%3E%3Cpath fill='%23fffdf8' d='M6 0h2v8H6z'/%3E%3C/svg%3E"); }
+  progress:indeterminate { animation: march .6s steps(4) infinite; }
+  progress:indeterminate::-webkit-progress-bar { background: transparent; }
+  @keyframes march { to { background-position: 8px 0; } }
+  @media (prefers-reduced-motion: reduce) { progress:indeterminate { animation: none; } }
 </style>
-<h1>STAT</h1>
+<main>
+<h1>STAT — Smart Test Adaptation Tool</h1>
 <p id="message" role="status">Starting STAT…</p>
 <progress id="bar" max="100"></progress>
+</main>
 <script>
   function show(message, percent) {
     document.getElementById("message").textContent = message;

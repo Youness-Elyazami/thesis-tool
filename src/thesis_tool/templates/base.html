@@ -13,55 +13,62 @@
   <link rel="stylesheet" href="/static/stat.css?v={{ css_version }}">
 </head>
 <body>
-  <svg hidden>
-    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5L19.5 7"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5M3.5 4v4.5H8M12 8v4.5l3 2"/></symbol>
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></symbol>
-    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M7 6.5a8 8 0 1 0 10 0"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24"><path d="M9 9h11v11H9zM5 15H4V4h11v1"/></symbol>
-    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
-    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16M14 6l6 6-6 6"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="M20 12H4M10 6l-6 6 6 6"/></symbol>
-    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3zM12 10v4M12 17.2v.1"/></symbol>
+  <svg hidden shape-rendering="crispEdges">
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M7 3h2v4h4v2H9v4H7V9H3V7h4z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path d="M13 3h2v2h-2zM11 5h2v2h-2zM9 7h2v2H9zM7 9h2v2H7zM5 11h2v2H5zM3 9h2v2H3zM1 7h2v2H1z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 16 16"><path d="M3 3h2v2h2v2h2V5h2V3h2v2h-2v2H9v2h2v2h2v2h-2v-2H9V9H7v2H5v2H3v-2h2V9h2V7H5V5H3z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 16 16"><path d="M5 1h6v2H5zM3 3h2v2H3zM11 3h2v2h-2zM1 5h2v6H1zM13 5h2v6h-2zM3 11h2v2H3zM11 11h2v2h-2zM5 13h6v2H5zM7 4h2v4h3v2H7z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 16 16"><path d="M7 1h2v7h2V6h2v2h-2v2H9v2H7v-2H5V8H3V6h2v2h2zM2 13h12v2H2z"/></symbol>
+    <symbol id="i-power" viewBox="0 0 16 16"><path d="M7 1h2v7H7zM4 3h2v2H4zM10 3h2v2h-2zM2 5h2v6H2zM12 5h2v6h-2zM4 11h2v2H4zM10 11h2v2h-2zM6 13h4v2H6z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><path d="M5 5h10v10H5zm2 2v6h6V7zM1 1h10v3H9V3H3v6h1v2H1z"/></symbol>
+    <symbol id="i-play" viewBox="0 0 16 16"><path d="M4 2h2v1h2v2h2v2h2v2h-2v2H8v2H6v1H4z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 16 16"><path d="M2 7h8V4h1v1h1v1h1v1h1v2h-1v1h-1v1h-1v1h-1V9H2z"/></symbol>
+    <symbol id="i-back" viewBox="0 0 16 16"><path d="M12 2h-2v1H8v2H6v2H4v2h2v2h2v2h2v1h2z"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M7 1h2v2h1v2h1v2h1v2h1v2h1v2h1v2H1v-2h1v-2h1V9h1V7h1V5h1V3h1zM7 5h2v5H7zM7 11h2v2H7z"/></symbol>
   </svg>
+  <div class="window">
   <header class="researcher">
-    <div class="bar">
+    <div class="titlebar">
       <a class="brand" href="/">
-        <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="logo-bg" width="64" height="64" rx="8"/><rect class="logo-bar" x="12" y="38" width="10" height="14" rx="1"/><rect class="logo-bar" x="27" y="27" width="10" height="25" rx="1"/><rect class="logo-bar" x="42" y="13" width="10" height="39" rx="1"/></svg>
-        <span><b>STAT</b><small>Smart Test Adaptation Tool</small></span>
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 10h4v5H1zM6 6h4v9H6zM11 1h4v14h-4z"/></svg>
+        STAT — Smart Test Adaptation Tool
       </a>
-      <button type="button" id="theme" class="theme-toggle quiet" aria-label="Dark theme" aria-pressed="false" title="Switch theme">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <mask id="moon-mask"><rect width="24" height="24" fill="#fff"/><circle class="moon-cut" cx="28" cy="0" r="4.6" fill="#000"/></mask>
-          <circle class="sun-core" cx="12" cy="12" r="5" mask="url(#moon-mask)"/>
-          <path class="sun-rays" d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M19.4 4.6l-1.8 1.8M6.4 17.6l-1.8 1.8"/>
-        </svg>
-      </button>
+      <span aria-hidden="true">✦</span>
+      <span class="checker" aria-hidden="true"></span>
+      <span aria-hidden="true">✦</span>
+      <span class="winbtns" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span>
+    </div>
+    <div class="toolbar">
+      <nav class="steps researcher" aria-label="Steps">
+        <button type="button" id="back" title="Back (Alt+Left)" disabled>{{ icon("back") }}Back</button>
+        <button type="button" id="forward" title="Forward (Alt+Right)" disabled>Forward{{ icon("play") }}</button>
+      </nav>
       <a class="button" id="new-text" href="/">{{ icon("plus") }}New text</a>
       {% if is_host %}
       <button type="button" id="open-history" aria-haspopup="dialog">{{ icon("history") }}History</button>
-      <a class="button quiet" href="/admin/export.csv">{{ icon("download") }}Export CSV</a>
+      <a class="button" href="/admin/export.csv">{{ icon("download") }}Export CSV</a>
       {% endif %}
-      {% if can_quit %}<button type="button" id="quit" class="quiet">{{ icon("power") }}Quit STAT</button>{% endif %}
+      {% if can_quit %}<button type="button" id="quit">{{ icon("power") }}Quit STAT</button>{% endif %}
+      <button type="button" id="theme" class="theme-toggle" aria-label="Dark theme" aria-pressed="false" title="Switch theme">
+        <svg class="icon sun" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M7 0h2v3H7zM7 13h2v3H7zM0 7h3v2H0zM13 7h3v2h-3zM2 2h2v2H2zM12 2h2v2h-2zM2 12h2v2H2zM12 12h2v2h-2zM6 4h4v1h1v1h1v4h-1v1h-1v1H6v-1H5v-1H4V6h1V5h1z"/></svg>
+        <svg class="icon moon" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M6 1h4v2H8v2H7v5h1v1h1v1h4v-1h2v2h-1v1h-1v1h-2v1H6v-1H4v-1H3v-1H2v-2H1V6h1V4h1V3h1V2h2z"/></svg>
+      </button>
     </div>
   </header>
   <main data-step="{% block step %}1{% endblock %}">
     {% block content %}{% endblock %}
   </main>
   <template id="paste-template">{% with text = "" %}{% include "_paste.html" %}{% endwith %}</template>
-  <nav class="edges researcher" aria-label="Steps">
-    <button type="button" id="back" class="edge" aria-label="Back" title="Back (Alt+Left)" disabled>◀</button>
-    <button type="button" id="forward" class="edge" aria-label="Forward" title="Forward (Alt+Right)" disabled>▶</button>
-  </nav>
   <footer class="statusbar researcher">
     <output id="status-step"></output>
     <output id="status-words" class="readout"></output>
+    <output id="status-model">Checking model</output>
+    <span id="status-ready">Ready ✦</span>
     <span class="grow"></span>
     {% if lan_url %}<span>Classroom address: {{ lan_url }}</span>{% endif %}
     <span class="keys">Alt+← back, Alt+→ forward</span>
   </footer>
+  </div>
   <div id="busy" class="busy researcher" role="status" hidden>
     <div class="card">
       <h2>Working</h2>
@@ -74,7 +81,7 @@
     {% if is_host %}
     <aside id="download" class="dock researcher" aria-label="Model download" hidden>
       <span class="dock-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path class="arrow" d="M12 4v10M8 10.5l4 4 4-4"/><path class="tick" d="M6 11l4 4 8-8.5"/><path d="M5 19.5h14"/></svg>
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges"><path class="arrow" d="M7 3h2v4h2v1h-1v1H9v1H7V9H6V8H5V7h2z"/><path class="tick" d="M3 6h2v2H3zM5 8h2v2H5zM7 6h2v2H7zM9 4h2v2H9zM11 2h2v2h-2z"/><path d="M3 12h10v2H3z"/></svg>
       </span>
       <strong id="download-model"></strong>
       <output id="download-percent"></output>
@@ -87,7 +94,7 @@
   </div>
   {% if is_host %}
   <dialog id="history" class="drawer researcher" aria-labelledby="history-title">
-    <div class="drawer-bar">
+    <div class="drawer-bar drawer-title">
       <h2 id="history-title">History</h2>
       <button type="button" id="close-history">{{ icon("close") }}Close</button>
     </div>
