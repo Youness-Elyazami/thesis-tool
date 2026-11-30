@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ruler %}
+{% from "_macros.html" import icon, ruler, winbtns %}
 {% block step %}2{% endblock %}
 {% block content %}
 {% set d = analysis.diagnosis %}
@@ -8,56 +8,60 @@
 {% for warning in analysis.warnings %}
 <section class="alert" role="status">{{ icon("alert") }}<div>{{ warning }}</div></section>
 {% endfor %}
-<section>
-  <h2>Diagnosis</h2>
-  <div class="verdict lcd">
+<section class="card">
+  <div class="bar"><h2>Diagnosis</h2>{{ winbtns() }}</div>
+  <div class="verdict">
     <div class="level" data-level="{{ d.overall_level }}">{{ d.overall_level }}</div>
     {{ ruler({d.overall_level: "this text"}) }}
   </div>
-  <dl class="stats">
+  <dl class="stats block">
     <div><dt>Composite score (of 6)</dt><dd>{{ d.composite_score }}</dd>
       <span class="meter" style="--share: {{ (d.composite_score or 0) / 6 * 100 }}%" aria-hidden="true"></span></div>
-    <div><dt>Words per sentence</dt><dd>{{ d.syntactic.mean_sentence_length }}</dd></div>
-    <div><dt>Subordinate clauses per sentence</dt><dd>{{ d.syntactic.clauses_per_sentence }}</dd></div>
-    <div><dt>Words</dt><dd>{{ analysis.word_count }}</dd></div>
-    <div><dt>Sentences</dt><dd>{{ d.syntactic.sentence_count }}</dd></div>
+    <div><dt>Words/sentence</dt><dd>{{ d.syntactic.mean_sentence_length }}</dd></div>
+    <div><dt>Subordinate clauses/sentence</dt><dd>{{ d.syntactic.clauses_per_sentence }}</dd></div>
+    <div><dt>Words / Sentences</dt><dd>{{ analysis.word_count }} / {{ d.syntactic.sentence_count }}</dd></div>
   </dl>
-  <h3>Why this level</h3>
-  <p>{{ d.reasoning }}</p>
-  {% if analysis.model_available %}
-  <p><strong>Model comment (estimate):</strong> {{ analysis.why_this_level }}</p>
-  <p><strong>Suitable for (model estimate):</strong> {{ analysis.suitable_for }}</p>
-  {% endif %}
-  <label for="discipline">Discipline (model estimate, correct it if wrong)</label>
-  <input type="text" id="discipline" data-draft="discipline" value="{{ analysis.discipline or '' }}" maxlength="80" placeholder="For example: Applied Linguistics" aria-describedby="discipline-note">
-  <small id="discipline-note" class="muted">Shown with the result. Not saved to the study log.</small>
-</section>
-
-<section>
-  <h2>CEFR word list</h2>
-  <p class="muted">Click a word to protect it in the adaptation. Click it again to release it.</p>
-  <div class="table">
-    <table class="bands">
-      <tr><th scope="col">CEFR band</th><th scope="col">Content words (%)</th><th scope="col">Words from this text</th></tr>
-      {% for band, pct in d.lexical.cefr_distribution_pct.items() %}
-      <tr{% if band in ("B2", "C1", "C2") %} class="advanced"{% endif %}>
-        <th scope="row">{{ band }}</th>
-        <td class="share">{{ pct }}<span class="meter" style="--share: {{ pct }}%" aria-hidden="true"></span></td>
-        <td><div class="words">{% for word in d.lexical.cefr_examples[band] %}<span class="word">{{ word }}</span>{% else %}<span class="muted">none</span>{% endfor %}</div></td>
-      </tr>
-      {% endfor %}
-    </table>
+  <div class="block">
+    <h3>Why this level</h3>
+    <p>{{ d.reasoning }}</p>
+    {% if analysis.model_available %}
+    <p><strong>Model comment (estimate):</strong> {{ analysis.why_this_level }}</p>
+    <p><strong>Suitable for (model estimate):</strong> {{ analysis.suitable_for }}</p>
+    {% endif %}
   </div>
+  <div class="block">
+    <div class="inline-field">
+      <label for="discipline">Discipline</label>
+      <input type="text" id="discipline" data-draft="discipline" value="{{ analysis.discipline or '' }}" maxlength="80" placeholder="For example: Applied Linguistics" aria-describedby="discipline-note">
+    </div>
+    <small id="discipline-note" class="muted">Model estimate, correct it if wrong. Shown with the result, not saved to the study log.</small>
+  </div>
+  <details class="block">
+    <summary>Show full A1–C2 word breakdown</summary>
+    <p class="muted">Click a word to protect it in the adaptation. Click it again to release it.</p>
+    <div class="table">
+      <table class="bands">
+        <tr><th scope="col">CEFR band</th><th scope="col">Content words (%)</th><th scope="col">Words from this text</th></tr>
+        {% for band, pct in d.lexical.cefr_distribution_pct.items() %}
+        <tr{% if band in ("B2", "C1", "C2") %} class="advanced"{% endif %}>
+          <th scope="row">{{ band }}</th>
+          <td class="share">{{ pct }}<span class="meter" style="--share: {{ pct }}%" aria-hidden="true"></span></td>
+          <td><div class="words">{% for word in d.lexical.cefr_examples[band] %}<span class="word">{{ word }}</span>{% else %}<span class="muted">none</span>{% endfor %}</div></td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+  </details>
 </section>
 
-<section>
-  <h2>Source text</h2>
+<section class="card source">
+  <div class="bar"><h2>Source text</h2>{{ winbtns() }}</div>
   <div class="text">{{ analysis.source_text }}</div>
 </section>
 </div>
 
-<section class="setup">
-  <h2>Step 2: Set up adaptation</h2>
+<section class="card setup">
+  <div class="bar"><h2>Step 2: Set up adaptation</h2>{{ winbtns() }}</div>
   <form method="post" action="/adapt" data-busy="Ollama is adapting your text, block by block">
     <textarea name="source_text" data-source hidden>{{ analysis.source_text }}</textarea>
     <div class="setup-body">

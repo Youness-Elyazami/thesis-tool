@@ -725,7 +725,7 @@ def test_pages_offer_both_themes_and_remember_the_choice(client):
     assert '<html lang="en" data-theme="light">' in page
     assert 'id="theme"' in page and 'localStorage.getItem("stat-theme")' in page
     css = client.get("/static/stat.css").text
-    for colour in ("#e6efe6", "#ee8b3a", "#131b18", "#e8833a", "#68c98a"):
+    for colour in ("#d8fff7", "#ee9232", "#120f45", "#28c1cb", "#c3cf3f"):
         assert colour in css
     assert ':root[data-theme="dark"]' in css and "prefers-reduced-motion" in css
     assert "gradient" not in css

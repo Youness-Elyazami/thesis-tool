@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, ruler %}
+{% from "_macros.html" import icon, ruler, winbtns %}
 {% block step %}3{% endblock %}
 {% block content %}
 {% set condition_label = condition_text[result.condition][0] %}
@@ -8,8 +8,8 @@
 {% endfor %}
 <textarea data-source hidden>{{ result.source_text }}</textarea>
 
-<div id="controls" class="panel" data-event-id="{{ event_id }}">
-  <h2 class="researcher">Step 3: Timed reading</h2>
+<div id="controls" class="card" data-event-id="{{ event_id }}">
+  <div class="bar researcher"><h2>Step 3: Timed reading</h2>{{ winbtns() }}</div>
   <p class="researcher">Starting hides everything except the adapted text. Start before the
     participant looks at the screen.</p>
   <div class="actions">
@@ -26,10 +26,10 @@
   </div>
 </div>
 
-<section class="researcher">
-  <h2>What changed</h2>
+<section class="card researcher">
+  <div class="bar"><h2>What changed</h2>{{ winbtns() }}</div>
   <p>{{ result.comparison.change_summary }}</p>
-  <div class="lcd">
+  <div class="compared">
   {% if result.source_level == result.adapted_level %}
   {{ ruler({result.source_level: "before and after"}) }}
   {% else %}
@@ -54,32 +54,32 @@
   </div>
 </section>
 
-<section class="versus">
-<h2 class="researcher"><span>Source <span class="lower">vs.</span> adapted</span></h2>
-<div class="columns">
-  <section class="researcher">
-    <h2>Source ({{ result.source_level }})</h2>
-    <div class="text">{{ result.source_text }}</div>
-  </section>
-  <section id="reading-pane">
-    <h2 class="researcher">Adapted ({{ result.adapted_level }})</h2>
-    <div class="text" id="adapted-text">{{ result.adapted_text }}</div>
-    <div class="editor researcher">
-      <textarea id="edit-box" rows="12" aria-label="Edit adapted text" hidden>{{ result.adapted_text }}</textarea>
-      <output id="edit-count" for="edit-box" class="readout" data-original="{{ result.original_word_count }}" data-parity="{{ parity_pct }}" hidden></output>
-      <p id="edit-note" class="help" hidden>Edits are for copying only. The study log keeps the
-        generated text, so restore it before timed reading.</p>
-      <div class="actions">
-        <button type="button" id="edit">Edit adapted text</button>
-        <button type="button" id="revert" hidden>Restore logged text</button>
+<section class="card versus">
+  <div class="bar researcher"><h2>Source vs. adapted</h2>{{ winbtns() }}</div>
+  <div class="columns">
+    <div class="researcher">
+      <h3>Source ({{ result.source_level }})</h3>
+      <div class="text">{{ result.source_text }}</div>
+    </div>
+    <div id="reading-pane">
+      <h3 class="researcher">Adapted ({{ result.adapted_level }})</h3>
+      <div class="text" id="adapted-text">{{ result.adapted_text }}</div>
+      <div class="editor researcher">
+        <textarea id="edit-box" rows="12" aria-label="Edit adapted text" hidden>{{ result.adapted_text }}</textarea>
+        <output id="edit-count" for="edit-box" class="readout" data-original="{{ result.original_word_count }}" data-parity="{{ parity_pct }}" hidden></output>
+        <p id="edit-note" class="help" hidden>Edits are for copying only. The study log keeps the
+          generated text, so restore it before timed reading.</p>
+        <div class="actions">
+          <button type="button" id="edit">Edit adapted text</button>
+          <button type="button" id="revert" hidden>Restore logged text</button>
+        </div>
       </div>
     </div>
-  </section>
-</div>
+  </div>
 </section>
 
-<section class="researcher">
-  <h2>Verification</h2>
+<section class="card researcher">
+  <div class="bar"><h2>Verification</h2>{{ winbtns() }}</div>
   <div class="table">
     <table>
       <tr><th scope="row">Participant / condition</th><td>{{ participant_id }} / <span title="CSV value: {{ result.condition }}">{{ condition_label }}</span></td></tr>
@@ -94,6 +94,7 @@
     </table>
   </div>
   {% if result.keywords %}
+  <div class="block">
   <h3>Protected keywords</h3>
   <div class="table">
     <table>
@@ -108,6 +109,7 @@
       </tr>
       {% endfor %}
     </table>
+  </div>
   </div>
   {% endif %}
 </section>

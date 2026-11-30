@@ -53,6 +53,54 @@
       setTimeout(() => root.classList.remove("theme-transition"), 500);
     });
 
+    // Windows XP play: a wireframe follows a dragged border or title bar and springs
+    // back, so the layout never moves. Never during a timed reading.
+    const FRAMES = ".window, .card, .alert, .dock, .toast, .drawer";
+    const CONTROLS = "a, button, input, textarea, select, label, summary, progress, [role=button]";
+    addEventListener("pointerdown", (event) => {
+      if (event.button !== 0 || document.body.classList.contains("reading") ||
+          event.target.closest(CONTROLS)) return;
+      const frame = event.target.closest(FRAMES);
+      if (!frame) return;
+      const box = frame.getBoundingClientRect(), { clientX: x, clientY: y } = event;
+      const inset = Math.min(x - box.left, box.right - x, y - box.top, box.bottom - y);
+      if (inset < 0 || (inset > 8 && !event.target.closest(".bar"))) return;
+      event.preventDefault(); // no text selection while the frame is held
+      const ghost = el("div", { className: "ghost", hidden: true });
+      Object.assign(ghost.style, {
+        left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px`,
+      });
+      (frame.closest("dialog") ?? document.body).append(ghost); // above a modal's backdrop
+      const held = new AbortController();
+      const { signal } = held;
+      const slight = (distance) => Math.max(-48, Math.min(48, distance * .3));
+      addEventListener("pointermove", (move) => {
+        ghost.hidden = false;
+        ghost.classList.remove("snap");
+        ghost.style.translate = `${slight(move.clientX - x)}px ${slight(move.clientY - y)}px`;
+      }, { signal });
+      const release = () => {
+        held.abort();
+        ghost.classList.add("snap");
+        ghost.style.translate = "0px 0px";
+        setTimeout(() => ghost.remove(), 350);
+      };
+      for (const type of ["pointerup", "pointercancel", "blur"]) {
+        addEventListener(type, release, { signal });
+      }
+    });
+
+    let noteTimer;
+    document.addEventListener("click", (event) => {
+      const key = event.target.closest("[data-note]");
+      if (!key) return;
+      key.classList.add("wiggle");
+      key.addEventListener("animationend", () => key.classList.remove("wiggle"), { once: true });
+      byId("status-note").textContent = key.dataset.note;
+      clearTimeout(noteTimer);
+      noteTimer = setTimeout(() => { byId("status-note").textContent = ""; }, 2500);
+    });
+
     // Steps: the draft and the step 2 and 3 screens are kept for this window's session.
     const main = document.querySelector("main");
     const STEPS = ["", "Paste", "Configure", "Result"];
@@ -318,7 +366,7 @@
       }
       clearTimeout(timer); // no more model status polling
       clearTimeout(dismissal);
-      document.body.replaceChildren(el("main", {}, el("section", { className: "stopped" },
+      document.body.replaceChildren(el("main", {}, el("section", { className: "card stopped" },
         el("h1", {}, "STAT has stopped"), el("p", {}, "You can close this tab."))));
     });
 
@@ -640,6 +688,9 @@
       });
       byId("close-history").addEventListener("click", close);
       drawer.addEventListener("cancel", (event) => { event.preventDefault(); close(); });
-      drawer.addEventListener("click", (event) => { if (event.target === drawer) close(); });
+      // Only the backdrop closes it: a drag from the panel's own border does not.
+      drawer.addEventListener("click", (event) => {
+        if (event.target === drawer && event.clientX < drawer.getBoundingClientRect().left) close();
+      });
     }
   </script>

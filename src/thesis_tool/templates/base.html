@@ -1,4 +1,4 @@
-{% from "_macros.html" import icon %}
+{% from "_macros.html" import icon, winbtns %}
 <!doctype html>
 <html lang="en" data-theme="light">
 <head>
@@ -28,15 +28,12 @@
   </svg>
   <div class="window">
   <header class="researcher">
-    <div class="titlebar">
+    <div class="bar titlebar">
       <a class="brand" href="/">
         <svg viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path d="M1 10h4v5H1zM6 6h4v9H6zM11 1h4v14h-4z"/></svg>
         STAT — Smart Test Adaptation Tool
       </a>
-      <span aria-hidden="true">✦</span>
-      <span class="checker" aria-hidden="true"></span>
-      <span aria-hidden="true">✦</span>
-      <span class="winbtns" aria-hidden="true"><span>_</span><span>□</span><span>×</span></span>
+      {{ winbtns() }}
     </div>
     <div class="toolbar">
       <nav class="steps researcher" aria-label="Steps">
@@ -64,6 +61,7 @@
     <output id="status-words" class="readout"></output>
     <output id="status-model">Checking model</output>
     <span id="status-ready">Ready ✦</span>
+    <output id="status-note"></output>
     <span class="grow"></span>
     {% if lan_url %}<span>Classroom address: {{ lan_url }}</span>{% endif %}
     <span class="keys">Alt+← back, Alt+→ forward</span>
@@ -71,7 +69,7 @@
   </div>
   <div id="busy" class="busy researcher" role="status" hidden>
     <div class="card">
-      <h2>Working</h2>
+      <div class="bar"><h2>Working</h2></div>
       <div class="marquee" aria-hidden="true"></div>
       <strong id="busy-message"></strong>
       <div class="muted" aria-hidden="true"><span id="busy-seconds">0</span> s elapsed</div>
@@ -94,7 +92,7 @@
   </div>
   {% if is_host %}
   <dialog id="history" class="drawer researcher" aria-labelledby="history-title">
-    <div class="drawer-bar drawer-title">
+    <div class="bar drawer-bar drawer-title">
       <h2 id="history-title">History</h2>
       <button type="button" id="close-history">{{ icon("close") }}Close</button>
     </div>
