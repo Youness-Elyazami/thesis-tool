@@ -553,6 +553,11 @@ def _level_step(level: str) -> int:
     return GRANULAR_LEVELS.index(level)
 
 
+def level_band(level: str) -> int:
+    """Whole CEFR band of a granular level (A1 = 0 ... C2 = 5): "B1+" is in B1's band."""
+    return _level_step(level) // 2
+
+
 def resolve_target_level(
     detected_level: str, selected_level: str | None, i_plus_1: bool
 ) -> str:

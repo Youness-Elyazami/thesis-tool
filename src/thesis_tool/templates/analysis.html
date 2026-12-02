@@ -52,6 +52,33 @@
       </table>
     </div>
   </details>
+  <details class="block" id="depth-drawer" data-detected="{{ d.overall_level }}">
+    <summary>Show vocabulary depth &amp; idioms (WSD / MWE)</summary>
+    {% if analysis.drawer_items %}
+    <p class="muted">Words used in a secondary sense and idioms or phrasal verbs. <strong>Auto</strong> leaves an item to the model, <strong>Keep untouched</strong> protects it as written, and <strong>Explain in commas</strong> adds a 3–6 word explanation only if the item is at least two CEFR bands above the target (or an opaque sense or idiom) and its sentence does not already explain it. Correct a wrong meaning before adapting.</p>
+    <p id="gloss-counter" class="readout" role="status" aria-live="polite">0 / {{ max_comma_glosses }} comma glosses used</p>
+    <div class="table">
+      <table class="depth">
+        <tr><th scope="col">Item</th><th scope="col">Type &amp; POS</th><th scope="col">Active meaning</th><th scope="col">Treatment</th></tr>
+        {% for item in analysis.drawer_items %}
+        <tr data-item="{{ item.keyword }}" data-band="{{ (levels.index(item.level) // 2) if item.level else '' }}" data-opaque="{{ 1 if item.opaque else 0 }}" data-transparent="{{ 1 if item.transparent else 0 }}">
+          <th scope="row">{{ item.keyword }}{% if item.level %} <span class="badge">{{ item.level }}</span>{% endif %}</th>
+          <td>{{ item.kind }} · {{ item.pos }}</td>
+          <td><input type="text" class="meaning" value="{{ item.meaning }}" data-original="{{ item.meaning }}" maxlength="200" aria-label="Active meaning of {{ item.keyword }}"></td>
+          <td class="treatment">
+            <label class="check"><input type="radio" form="none" name="treat-{{ loop.index }}" value="auto" checked> Auto</label>
+            <label class="check"><input type="radio" form="none" name="treat-{{ loop.index }}" value="keep"> Keep untouched</label>
+            <label class="check"><input type="radio" form="none" name="treat-{{ loop.index }}" value="comma"> Explain in commas</label>
+            <small class="why muted"></small>
+          </td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">No secondary-sense words or idioms were detected in this text.</p>
+    {% endif %}
+  </details>
 </section>
 
 <section class="card source">
@@ -64,6 +91,7 @@
   <div class="bar step"><h2>Step 2: Set up adaptation</h2>{{ winbtns() }}</div>
   <form method="post" action="/adapt" data-busy="Ollama is adapting your text, block by block">
     <textarea name="source_text" data-source hidden>{{ analysis.source_text }}</textarea>
+    <input type="hidden" name="item_treatments" id="item_treatments" value="[]">
     <div class="setup-body">
       <fieldset>
         <legend>Session</legend>
@@ -79,29 +107,13 @@
         <p id="condition-help" class="help" aria-live="polite"></p>
       </fieldset>
 
-      <fieldset data-off="untargeted_adaptation">
+      <fieldset>
         <legend>{{ "Suggested keywords" if analysis.suggested_keywords else "Keywords" }}</legend>
         {% if analysis.suggested_keywords %}
         <p class="muted">Click a suggestion to protect it.</p>
         <div class="chips">
           {% for keyword in analysis.suggested_keywords %}
           <button type="button" class="chip" data-keyword="{{ keyword }}" aria-pressed="false">{{ icon("plus") }}{{ icon("check") }}{{ keyword }}</button>
-          {% endfor %}
-        </div>
-        {% endif %}
-        {% if analysis.depth_keywords %}
-        <p class="muted">Vocabulary-depth targets: used in a less common sense or part of speech here.</p>
-        <div class="chips">
-          {% for item in analysis.depth_keywords %}
-          <button type="button" class="chip" data-keyword="{{ item.keyword }}" aria-pressed="false" title="{{ item.label }}">{{ icon("plus") }}{{ icon("check") }}{{ item.keyword }} <span class="badge">depth / {{ "secondary sense" if item.secondary else "other POS" }}</span> <small>{{ item.label }}</small></button>
-          {% endfor %}
-        </div>
-        {% endif %}
-        {% if analysis.mwe_keywords %}
-        <p class="muted">Idioms and phrasal verbs: protect one to keep it whole; otherwise it is paraphrased.</p>
-        <div class="chips">
-          {% for item in analysis.mwe_keywords %}
-          <button type="button" class="chip" data-keyword="{{ item.phrase }}" aria-pressed="false" title="{{ item.label }}">{{ icon("plus") }}{{ icon("check") }}{{ item.phrase }} <span class="badge">idiom / MWE</span> <small>{{ item.label }}</small></button>
           {% endfor %}
         </div>
         {% endif %}
@@ -116,10 +128,9 @@
           <option value="">Same as detected ({{ d.overall_level }})</option>
           {% for level in levels %}<option value="{{ level }}">{{ level }}</option>{% endfor %}
         </select>
-        <fieldset data-off="untargeted_adaptation">
-          <label class="check"><input type="checkbox" name="i_plus_1" data-draft="i_plus_1" value="true">
-            <span><span class="badge plus">i+1</span> Aim one half-step above the target level</span></label>
-        </fieldset>
+        <label class="check"><input type="checkbox" id="i_plus_1" data-lock disabled>
+          <span><span class="badge plus">i+1</span> Aim one half-step above the target level</span></label>
+        <p id="i-plus-1-note" class="help">Set by the condition group, not by hand.</p>
       </fieldset>
 
       <fieldset data-off="control">

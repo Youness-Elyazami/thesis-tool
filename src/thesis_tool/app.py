@@ -17,6 +17,10 @@ from fastapi.templating import Jinja2Templates
 from thesis_tool import ollama_models
 from thesis_tool.adapter import (
     CONDITIONS,
+    CONTROL,
+    EXPERIMENTAL,
+    EXPERIMENTAL_I_PLUS_1,
+    MAX_COMMA_GLOSSES,
     DEFAULT_DISCIPLINE,
     MODEL,
     MODELS,
@@ -27,6 +31,7 @@ from thesis_tool.adapter import (
     ChatClient,
     OllamaUnavailable,
     parse_keywords,
+    parse_treatments,
 )
 from thesis_tool.profiler import GRANULAR_LEVELS, LexicalProfiler, get_profiler
 from thesis_tool.storage import StudyStore
@@ -43,22 +48,26 @@ LOCAL_CLIENTS = {"127.0.0.1", "::1"}
 
 # Screen wording only: forms, database and CSV keep the values in CONDITIONS.
 CONDITION_TEXT = {
-    "control": (
-        "Original Text (No Changes)",
-        "The participant reads the source text exactly as pasted, with no model or "
-        "level settings. Keywords are recorded as target words only.",
+    CONTROL: (
+        "No change (control)",
+        "The participant reads the source text exactly as pasted: no model call, level "
+        "or i+1 setting, and no comma glosses. Keywords are recorded as target words "
+        "only.",
     ),
-    "untargeted_adaptation": (
-        "General Level Rewrite (No Glosses)",
-        "The model rewrites the text towards the target level, without protected "
-        "keywords, definitions or i+1.",
+    EXPERIMENTAL: (
+        "Experimental without i+1",
+        "The model rewrites the text to the target level and keeps the protected "
+        "keywords. i+1 is off. Nothing is explained unless you pick a comma gloss "
+        "that passes the necessity gate.",
     ),
-    "i_plus_1_targeted": (
-        "Targeted i+1 + Keyword Definitions",
-        "The model rewrites the text, keeps your keywords and asks for a short "
-        "definition of those above the target level; if it leaves one out, STAT may "
-        "add a stored definition and says so. Tick i+1 to aim a half-step higher.",
+    EXPERIMENTAL_I_PLUS_1: (
+        "Experimental i+1",
+        "As the other experimental condition, but the target is always aimed one "
+        "half-step above the chosen level (i+1).",
     ),
+    # Rows logged before the three-group design keep their label in History.
+    "untargeted_adaptation": ("General Level Rewrite (No Glosses), earlier version", ""),
+    "i_plus_1_targeted": ("Targeted i+1 + Keyword Definitions, earlier version", ""),
 }
 
 
@@ -146,6 +155,7 @@ templates.env.globals |= {
     "condition_text": CONDITION_TEXT,
     "default_discipline": DEFAULT_DISCIPLINE,
     "parity_pct": PARITY_PCT,
+    "max_comma_glosses": MAX_COMMA_GLOSSES,
     "model_text": MODEL_TEXT,
     "window_quips": WINDOW_QUIPS,
     # A new stylesheet gets a new address, so the browser's cached copy is replaced.
@@ -184,9 +194,12 @@ def _adaptation_record(result: AdaptationResult, participant_id: str) -> dict:
         ),
         "slm_model_name": result.model,
         "generation_latency_ms": result.latency_ms,
-        "glossed_keywords": json.dumps(
-            [k.lemma for k in present if k.glossed], ensure_ascii=False
+        "glossed_keywords": (
+            glossed := json.dumps(
+                [k.lemma for k in present if k.glossed], ensure_ascii=False
+            )
         ),
+        "comma_glossed_items": glossed,
         "missing_keywords": json.dumps(result.missing_keywords, ensure_ascii=False),
         **result.validation_metrics,
         **result.model_dump(
@@ -274,8 +287,8 @@ def create_app(
         request: Request,
         source_text: Annotated[str, Form()] = "",
         target_level: Annotated[str, Form()] = "",
-        i_plus_1: Annotated[bool, Form()] = False,
         protected_keywords: Annotated[str, Form()] = "",
+        item_treatments: Annotated[str, Form()] = "",
         participant_id: Annotated[str, Form()] = "",
         condition_group: Annotated[str, Form()] = "",
         model: Annotated[str, Form()] = MODEL,
@@ -290,10 +303,12 @@ def create_app(
             result = request.app.state.adapter.adapt(
                 source_text,
                 target_level or None,
-                i_plus_1,
+                # The condition fixes i+1; the checkbox in the form cannot override it.
+                condition_group == EXPERIMENTAL_I_PLUS_1,
                 parse_keywords(protected_keywords),
                 condition_group,
                 model,
+                parse_treatments(item_treatments),
             )
         except ValueError as error:
             return error_page(request, str(error), 422, source_text)

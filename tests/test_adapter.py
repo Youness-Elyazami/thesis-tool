@@ -13,6 +13,7 @@ from thesis_tool.adapter import (
     MAX_SOURCE_WORDS,
     NEGATION,
     Adapter,
+    ItemTreatment,
     InvalidModelOutput,
     ModelOpinion,
     OllamaUnavailable,
@@ -22,7 +23,6 @@ from thesis_tool.adapter import (
     within_parity,
     word_count,
 )
-from thesis_tool.learner_glosses import LEARNER_GLOSSES
 from thesis_tool.profiler import american_spelling, get_profiler
 from thesis_tool.storage import HEADER, StudyStore
 
@@ -57,10 +57,13 @@ def words(count: int, *include: str) -> str:
 
 
 def run(profiler, replies, *, text=SOURCE, level="B1", i_plus_1=False,
-        keywords=(), condition="i_plus_1_targeted"):
+        keywords=(), condition=None, treatments=()):
+    condition = condition or (
+        "experimental_i_plus_1" if i_plus_1 else "experimental_without_i_plus_1"
+    )
     client = FakeOllama(*replies)
     result = Adapter(profiler, client).adapt(
-        text, level, i_plus_1, list(keywords), condition
+        text, level, i_plus_1, list(keywords), condition, treatments=list(treatments)
     )
     return result, client
 
@@ -188,29 +191,44 @@ def test_overlong_text_is_rejected(profiler):
 
 
 @pytest.mark.parametrize(
-    ("keyword", "target", "glossed"),
-    [
-        ("abandon", "A2+", True),
-        ("abandon", "B1", False),  # equal level
-        ("abandon", "B1+", False),
-        ("plausible", "B2+", True),
-        ("plausible", "C1", False),
-        ("meticulous", "C1+", True),
-        ("meticulous", "C2", False),
-        ("dog", "A1", False),
-    ],
+    ("keyword", "target"),
+    [("abandon", "A2+"), ("plausible", "B2+"), ("meticulous", "C1+"), ("dog", "A1")],
 )
-def test_keyword_is_glossed_only_above_target_level(profiler, keyword, target, glossed):
+def test_keywords_are_never_glossed_by_default(profiler, keyword, target):
     result, client = run(
         profiler, [reply(REWRITE)] * 2, level=target, keywords=[keyword]
     )
 
-    report = result.keywords[0]
-    assert report.glossed is glossed
-    glossed_line = prompt_line(client, "GLOSS")
-    plain_line = prompt_line(client, "NO GLOSS")
-    assert (keyword in glossed_line) is glossed
-    assert (keyword in plain_line) is not glossed
+    assert result.keywords[0].glossed is False
+    assert prompt_line(client, "GLOSS") == ""
+    assert keyword in prompt_line(client, "NO GLOSS")
+
+
+def comma(item, meaning=""):
+    return ItemTreatment(item=item, treatment="comma", meaning=meaning)
+
+
+@pytest.mark.parametrize(
+    ("keyword", "target", "allowed"),
+    [
+        ("plausible", "A2+", True),  # C1 against A2: three bands
+        ("plausible", "B1", True),  # two bands
+        ("plausible", "B2", False),  # one band
+        ("abandon", "A2+", False),  # B1 against A2: one band
+        ("meticulous", "B1+", True),  # C2 against B1: three bands
+    ],
+)
+def test_comma_gloss_needs_two_bands_above_the_target(
+    profiler, keyword, target, allowed
+):
+    result, client = run(
+        profiler, [reply(REWRITE)] * 2, level=target, keywords=[keyword],
+        treatments=[comma(keyword)],
+    )  # fmt: skip
+
+    assert result.keywords[0].glossed is allowed
+    assert (keyword in prompt_line(client, "GLOSS")) is allowed
+    assert any("left untouched" in w for w in result.warnings) is not allowed
 
 
 def prompt_line(client, label: str) -> str:
@@ -504,24 +522,24 @@ def test_control_condition_records_no_level_change(profiler, level, i_plus_1):
     assert result.selected_level == level  # the researcher's input stays on record
 
 
-def test_untargeted_condition_strips_all_lexical_targeting(profiler):
+def test_experimental_without_i_plus_1_keeps_keywords_and_ignores_the_checkbox(
+    profiler,
+):
     result, client = run(
-        profiler, [reply(words(20))], level="A2", i_plus_1=True,
-        condition="untargeted_adaptation", keywords=["plausible", "dog"],
-    )
+        profiler, [reply(words(20))] * 2, level="A2", i_plus_1=True,
+        condition="experimental_without_i_plus_1", keywords=["plausible", "dog"],
+    )  # fmt: skip
 
-    assert result.keywords == []
-    assert result.missing_keywords == []
+    assert [k.keyword for k in result.keywords] == ["plausible", "dog"]
     assert result.i_plus_1 is False
     assert result.target_level == "A2"
-    assert len(client.calls) == 1  # stripped keywords cannot trigger a retry
-    assert "plausible" not in client.prompt().split("<source>")[0]
-    assert "GLOSS" not in client.prompt()
-    assert any("untargeted" in w for w in result.warnings)
+    assert "NO GLOSS: plausible, dog" in client.prompt()
+    assert prompt_line(client, "GLOSS") == ""
+    assert any("i+1 is not part of" in w for w in result.warnings)
 
 
 def test_untargeted_condition_without_targeting_has_no_warning(profiler):
-    result, _ = run(profiler, [reply(REWRITE)], condition="untargeted_adaptation",
+    result, _ = run(profiler, [reply(REWRITE)], condition="experimental_without_i_plus_1",
                     level="C2")
 
     assert result.warnings == []
@@ -545,14 +563,18 @@ def test_source_cannot_close_the_prompt_delimiter(profiler):
 
 
 def test_gloss_instruction_gives_a_structural_pattern(profiler):
-    _, client = run(profiler, [reply(REWRITE)] * 2, level="B1", keywords=["plausible"])
+    _, client = run(
+        profiler, [reply(REWRITE)] * 2, level="B1", treatments=[comma("plausible")]
+    )
 
     assert "between commas" in client.prompt()
-    assert "TARGET_WORD, a brief 3-6 word definition," in client.prompt()
+    assert "TARGET_WORD, a brief 3-6 word explanation," in client.prompt()
 
 
 def test_gloss_pattern_has_nothing_to_leak_into_the_passage(profiler):
-    _, client = run(profiler, [reply(REWRITE)] * 2, level="B1", keywords=["plausible"])
+    _, client = run(
+        profiler, [reply(REWRITE)] * 2, level="B1", treatments=[comma("plausible")]
+    )
 
     prompt = client.prompt()
     assert "enzyme" not in prompt
@@ -597,7 +619,7 @@ def reworded_ending(count: int) -> str:
     return " ".join([*kept, "green", "blue", "red", "pink"][: len(kept) + count]) + "."
 
 
-@pytest.mark.parametrize("condition", ["untargeted_adaptation", "i_plus_1_targeted"])
+@pytest.mark.parametrize("condition", ["experimental_without_i_plus_1", "experimental_i_plus_1"])
 @pytest.mark.parametrize(
     "near_copy",
     [
@@ -655,7 +677,7 @@ def test_paragraph_too_long_for_the_context_window_is_rejected(profiler):
 
     with pytest.raises(ValueError, match=str(MAX_BLOCK_WORDS)):
         Adapter(profiler, client).adapt(
-            words(MAX_BLOCK_WORDS + 1), "B1", False, [], "untargeted_adaptation"
+            words(MAX_BLOCK_WORDS + 1), "B1", False, [], "experimental_without_i_plus_1"
         )
 
     assert client.calls == []
@@ -664,7 +686,7 @@ def test_paragraph_too_long_for_the_context_window_is_rejected(profiler):
 @pytest.mark.parametrize(
     ("text", "condition"),
     [
-        (words(MAX_BLOCK_WORDS), "untargeted_adaptation"),
+        (words(MAX_BLOCK_WORDS), "experimental_without_i_plus_1"),
         (words(MAX_BLOCK_WORDS + 1), "control"),  # no model call, no limit
     ],
 )
@@ -680,7 +702,7 @@ def test_selected_model_is_called_and_recorded(profiler):
     client = FakeOllama(reply(REWRITE), reply(REWRITE))
 
     result = Adapter(profiler, client).adapt(
-        SOURCE, "B1", False, [], "i_plus_1_targeted", "qwen3.5:9b"
+        SOURCE, "B1", False, [], "experimental_i_plus_1", "qwen3.5:9b"
     )
 
     assert client.calls[0]["model"] == "qwen3.5:9b"
@@ -692,7 +714,7 @@ def test_failure_names_the_selected_model(profiler):
 
     with pytest.raises(OllamaUnavailable, match="qwen3.5:9b"):
         Adapter(profiler, client).adapt(
-            SOURCE, "B1", False, [], "i_plus_1_targeted", "qwen3.5:9b"
+            SOURCE, "B1", False, [], "experimental_i_plus_1", "qwen3.5:9b"
         )
 
 
@@ -700,7 +722,7 @@ def test_fast_cpu_model_is_selectable(profiler):
     client = FakeOllama(reply(REWRITE), reply(REWRITE))
 
     result = Adapter(profiler, client).adapt(
-        SOURCE, "B1", False, [], "i_plus_1_targeted", "qwen2.5:3b"
+        SOURCE, "B1", False, [], "experimental_i_plus_1", "qwen2.5:3b"
     )
 
     assert client.calls[0]["model"] == result.model == "qwen2.5:3b"
@@ -865,7 +887,7 @@ def test_comparison_table_covers_every_measure(profiler):
 
 
 def test_change_summary_reports_syntax_and_vocabulary_shifts(profiler):
-    result, _ = run(profiler, [reply(SIMPLE)] * 2, condition="untargeted_adaptation")
+    result, _ = run(profiler, [reply(SIMPLE)] * 2, condition="experimental_without_i_plus_1")
 
     summary = result.comparison.change_summary
     assert "Syntax: average sentence length fell from 20.0 to" in summary
@@ -902,7 +924,7 @@ def test_inline_gloss_after_a_keyword_is_detected(profiler, adapted, gloss):
 )
 def test_ordinary_punctuation_is_not_taken_for_a_gloss(profiler, adapted):
     comparison = Adapter(profiler, FakeOllama()).compare(
-        SOURCE, adapted, ["plausible"], ["plausible"], "i_plus_1_targeted"
+        SOURCE, adapted, ["plausible"], ["plausible"], "experimental_i_plus_1"
     )
 
     assert comparison.glosses == {}
@@ -1046,18 +1068,18 @@ def test_keyword_is_sent_only_to_the_block_that_contains_it(profiler):
 
 
 def test_repeated_keyword_is_glossed_only_in_its_first_block(profiler):
-    text = f"{words(240, 'plausible')}\n\n{words(240, 'plausible', 'cat')}"
+    text = f"{words(240, 'meticulous')}\n\n{words(240, 'meticulous', 'cat')}"
     replies = [
-        reply(words(240, "plausible", "cow")),
-        reply(words(240, "plausible", "pig")),
+        reply(words(240, "meticulous, very careful with details,", "cow")),
+        reply(words(240, "meticulous", "pig")),
     ]
 
-    result, client = run(profiler, replies, text=text, keywords=["plausible"],
-                         level="B2+")
+    result, client = run(profiler, replies, text=text, level="B2+",
+                         treatments=[comma("meticulous")])
 
-    assert "\nGLOSS: plausible" in client.prompt(0)
-    assert "\nGLOSS: plausible" not in client.prompt(1)
-    assert "NO GLOSS: plausible" in client.prompt(1)
+    assert "\nGLOSS: meticulous" in client.prompt(0)
+    assert "\nGLOSS: meticulous" not in client.prompt(1)
+    assert "NO GLOSS: meticulous" in client.prompt(1)
     assert result.keywords[0].glossed is True
 
 
@@ -1160,7 +1182,7 @@ def test_client_without_think_support_is_still_usable(profiler):
     client = OldOllama(reply(REWRITE), reply(REWRITE))
 
     result = Adapter(profiler, client).adapt(
-        SOURCE, "B1", False, [], "untargeted_adaptation"
+        SOURCE, "B1", False, [], "experimental_without_i_plus_1"
     )
 
     assert result.adapted_text == REWRITE
@@ -1550,9 +1572,11 @@ def test_classification_prompt_asks_for_the_topic_without_linguistics(profiler):
 
 
 def test_glosses_are_requested_in_simple_words(profiler):
-    _, client = run(profiler, [reply(REWRITE)] * 2, level="B1", keywords=["plausible"])
+    _, client = run(
+        profiler, [reply(REWRITE)] * 2, level="B1", treatments=[comma("plausible")]
+    )
 
-    assert "meaning of 3-6 simple A1-A2 words" in client.prompt()
+    assert "explanation of 3-6 simple A1-A2 words" in client.prompt()
 
 
 # --- CEFR reduction ---
@@ -1630,147 +1654,171 @@ def test_attempt_keeping_negation_beats_a_closer_length(profiler):
     assert result.adapted_text == longer
 
 
-# --- deterministic gloss fallback ---
+# --- necessity-gated comma glosses ---
 
-ADDED = "plausible, meaning easy to believe,"
-# The keyword follows its noun here, so a definition can be set off cleanly. Both
-# replies have 18 words: a four-word definition reaches SOURCE's limit of 22.
-UNGLOSSED = (
-    "The researchers chose to abandon the plan, which seemed plausible, because "
-    "it rained and their dog was sick."
+# 23 words against 20, three of them the explanation: within ±12% of a 21-word source.
+GLOSSED_REWRITE = (
+    "The meticulous researchers chose to abandon the plausible, easy to believe, "
+    "plan, because the weather was truly awful and their dog was sick."
 )
-STILL_HARD = (
-    "The meticulous researchers chose to abandon the plan that seemed plausible "
-    "because the awful weather made dogs sick."
+EXPLAINED = (
+    "The plan was plausible, meaning easy to believe, to all of us and we talked "
+    "about it at home."
 )
-# Room for a definition after UNGLOSSED, which then still copies most of this.
-LONGER = f"{UNGLOSSED} Then they all went home."
-# Room for a definition after any short reply about the plan.
-PLAN = "The plan was plausible to all of us, and we talked about it at home."
 
 
-def test_missing_gloss_is_added_without_another_call(profiler):
-    result, client = run(profiler, [reply(UNGLOSSED)], keywords=["plausible"])
-
-    assert len(client.calls) == 1
-    assert result.adapted_text == UNGLOSSED.replace("plausible,", ADDED)
-    assert result.comparison.glosses == {"plausible": "meaning easy to believe"}
-    assert any("STAT added" in w and "plausible" in w for w in result.warnings)
-    # The delivered text is what gets counted: 22 words against 20.
-    assert result.adapted_word_count == 22
-    assert result.within_parity is True
-    assert not any("12%" in w for w in result.warnings)
-
-
-@pytest.mark.parametrize(
-    "adapted",
-    [
-        UNGLOSSED.replace("it rained", "it rained hard"),  # 19 words, then 23
-        UNGLOSSED + " So they all went home early.",  # already over the limit
-    ],
-)
-def test_no_gloss_is_added_past_the_word_limit(profiler, adapted):
-    result, _ = run(profiler, [reply(adapted)] * 2, keywords=["plausible"])
-
-    assert result.adapted_text == adapted
-    assert not any("STAT added" in w for w in result.warnings)
-
-
-def test_the_word_limit_counts_earlier_added_glosses(profiler):
+def test_a_comma_gloss_from_the_model_is_detected_and_left_alone(profiler):
     result, _ = run(
-        profiler, [reply(UNGLOSSED)] * 2, level="A2",
-        keywords=["plausible", "abandon"],
+        profiler, [reply(GLOSSED_REWRITE)] * 2, level="B1",
+        treatments=[comma("plausible")],
+    )  # fmt: skip
+
+    assert result.adapted_text == GLOSSED_REWRITE
+    assert result.comparison.glosses == {"plausible": "easy to believe"}
+    assert result.keywords[0].glossed is True
+
+
+def test_stat_never_inserts_a_stored_definition(profiler):
+    result, client = run(
+        profiler, [reply(REWRITE)] * 2, level="B1", treatments=[comma("plausible")]
     )
 
-    assert result.adapted_text == UNGLOSSED.replace("plausible,", ADDED)
-
-
-def test_gloss_is_added_to_the_final_attempt_even_if_checks_fail(profiler):
-    result, client = run(profiler, [reply(STILL_HARD)] * 2, keywords=["plausible"])
-
-    assert len(client.calls) == 2
-    assert ADDED in result.adapted_text
-
-
-@pytest.mark.parametrize(
-    "model_gloss", [", or likely,", " (likely)", " — a likely one —"]
-)
-def test_a_gloss_from_the_model_is_left_alone(profiler, model_gloss):
-    adapted = REWRITE.replace("plausible", f"plausible{model_gloss}")
-
-    result, _ = run(profiler, [reply(adapted)] * 2, keywords=["plausible"])
-
-    assert result.adapted_text == adapted
-    assert not any("STAT added" in w for w in result.warnings)
-
-
-@pytest.mark.parametrize(
-    ("level", "condition"),
-    [("C2", "i_plus_1_targeted"), ("B1", "untargeted_adaptation")],
-)
-def test_no_gloss_is_added_when_none_was_requested(profiler, level, condition):
-    result, _ = run(
-        profiler, [reply(REWRITE)] * 2, level=level, condition=condition,
-        keywords=["plausible"],
-    )
-
-    assert result.adapted_text == REWRITE
-
-
-def test_unknown_word_gets_no_invented_definition(profiler):
-    text = "We saw a blorptastic idea in the park today."
-
-    result, _ = run(profiler, [reply(text)] * 2, text=text, keywords=["blorptastic"])
-
-    assert result.adapted_text == text
+    assert result.adapted_text == REWRITE  # the model skipped it twice: no paste
+    assert result.comparison.glosses == {}
     assert "Requested but not detected" in result.comparison.change_summary
+    assert "right after: plausible" in client.prompt(1)
 
 
-@pytest.mark.parametrize(
-    ("adapted", "expected"),
-    [
-        (
-            "That plan seemed plausible.",
-            "That plan seemed plausible, meaning easy to believe.",
-        ),
-        (
-            "That plan seemed plausible\n\nWe agreed.",
-            "That plan seemed plausible, meaning easy to believe\n\nWe agreed.",
-        ),
-        (
-            "A plausible-sounding plan is plausible to us.",
-            "A plausible-sounding plan is plausible, meaning easy to believe, to us.",
-        ),
-    ],
-)
-def test_added_gloss_keeps_punctuation_clean(profiler, adapted, expected):
+def test_comma_gloss_prompt_asks_for_a_natural_short_appositive(profiler):
+    meaning = "likely to be true"
+    _, client = run(
+        profiler, [reply(GLOSSED_REWRITE)] * 2, level="B1",
+        treatments=[comma("plausible", meaning)],
+    )  # fmt: skip
+
+    prompt = client.prompt()
+    assert "3-6" in prompt_line(client, "GLOSS") + prompt
+    assert "natural, concise explanation" in prompt
+    assert f"plausible = {meaning}" in prompt
+    assert "never copy dictionary wording" in prompt
+
+
+def test_researcher_meaning_replaces_the_lesk_sense_in_the_prompt(profiler):
+    result, client = run(
+        profiler, [reply(REWRITE)] * 2, level="B1",
+        treatments=[ItemTreatment(item="plausible", treatment="keep", meaning="a fair guess")],
+    )  # fmt: skip
+
+    assert result.keywords[0].meaning == "a fair guess"
+    assert "plausible (a fair guess)" in client.prompt()
+    assert result.keywords[0].glossed is False
+
+
+def test_an_unchanged_meaning_is_not_recorded_as_a_correction(profiler):
+    token = profiler.tokens(SOURCE)
+    sense = next(
+        s for t, s in profiler.contextual_senses(token) if t.lower_ == "plan"
+    )
+
     result, _ = run(
-        profiler, [reply(adapted)] * 2, text=PLAN, keywords=["plausible"]
-    )
+        profiler, [reply(REWRITE)] * 2, level="B1",
+        treatments=[ItemTreatment(item="plan", treatment="keep", meaning=sense.definition)],
+    )  # fmt: skip
 
-    assert result.adapted_text == expected
+    assert result.keywords[0].meaning is None
 
 
-def test_added_gloss_follows_the_inflected_british_form(profiler):
+def test_a_sentence_that_explains_the_item_blocks_its_gloss(profiler):
     result, _ = run(
-        profiler, [reply("She sympathised with us.")] * 2,
-        text="We sympathise with them and with all of their friends.", level="A2",
-        keywords=["sympathise"],
-    )
+        profiler, [reply(EXPLAINED)] * 2, text=EXPLAINED, level="A2",
+        treatments=[comma("plausible")],
+    )  # fmt: skip
 
-    assert result.adapted_text == (
-        "She sympathised, meaning to feel sad for someone, with us."
-    )
+    assert result.keywords[0].glossed is False
+    assert any("already explains it" in w for w in result.warnings)
 
 
-def test_added_gloss_never_splits_another_keyword(profiler):
+def test_auto_leaves_an_item_unprotected_and_keep_protects_it(profiler):
+    _, client = run(
+        profiler, [reply(REWRITE)] * 2,
+        treatments=[
+            ItemTreatment(item="plausible", treatment="auto"),
+            ItemTreatment(item="abandon", treatment="keep"),
+        ],
+    )  # fmt: skip
+
+    assert "NO GLOSS: abandon" in client.prompt()
+    assert "plausible" not in prompt_line(client, "NO GLOSS")
+
+
+def test_at_most_three_comma_glosses_are_allowed(profiler):
+    items = ["plausible", "meticulous", "abandon", "dog"]
+    adapter = Adapter(profiler, FakeOllama())
+
+    with pytest.raises(ValueError, match="At most 3"):
+        adapter.adapt(
+            SOURCE, "A2", False, [], "experimental_i_plus_1", treatments=[comma(i) for i in items]
+        )
     result, _ = run(
-        profiler, [reply(UNGLOSSED)] * 2, text=LONGER,
-        keywords=["plausible", "seemed plausible, because"],
+        profiler, [reply(REWRITE)] * 2, level="A2",
+        treatments=[comma(i) for i in items[:3]],
+    )  # fmt: skip
+    assert sum(k.glossed for k in result.keywords) <= 3
+
+
+def test_the_control_condition_refuses_comma_glosses_and_ignores_the_rest(profiler):
+    adapter = Adapter(profiler, FakeOllama())
+
+    with pytest.raises(ValueError, match="control"):
+        adapter.adapt(SOURCE, "B1", False, [], "control", treatments=[comma("plausible")])
+    result = adapter.adapt(
+        SOURCE, "B1", True, [], "control",
+        treatments=[ItemTreatment(item="plausible", treatment="keep")],
+    )  # fmt: skip
+    assert result.adapted_text == SOURCE
+    assert result.keywords == []
+    assert result.i_plus_1 is False
+
+
+def test_the_condition_fixes_i_plus_1(profiler):
+    plain, _ = run(
+        profiler, [reply(REWRITE)] * 2, i_plus_1=True, condition="experimental_without_i_plus_1"
+    )
+    plus, _ = run(
+        profiler, [reply(REWRITE)] * 2, i_plus_1=False, condition="experimental_i_plus_1"
     )
 
-    assert result.adapted_text == UNGLOSSED
-    assert result.missing_keywords == []
+    assert plain.i_plus_1 is False and plain.target_level == "B1"
+    assert any("i+1 is not part of" in w for w in plain.warnings)
+    assert plus.i_plus_1 is True and plus.target_level == "B1+"
+
+
+def test_the_drawer_lists_senses_and_idioms_with_gate_facts(profiler):
+    text = "He sat near the bank. We must give up on the plan."
+    analysis = Adapter(profiler, FakeOllama(OPINION)).analyze(text)
+
+    items = {item.keyword: item for item in analysis.drawer_items}
+    assert items["give up"].kind == "Idiom / MWE"
+    assert items["give up"].opaque is True
+    assert all(item.meaning for item in items.values())
+    assert all(item.transparent is False for item in items.values())
+
+
+def test_the_drawer_marks_an_item_its_own_sentence_explains(profiler):
+    text = "We must give up, meaning stop trying, on the plan."
+    analysis = Adapter(profiler, FakeOllama(OPINION)).analyze(text)
+
+    assert {i.keyword: i.transparent for i in analysis.drawer_items}["give up"] is True
+
+
+def test_drawer_choices_must_be_valid_json():
+    from thesis_tool.adapter import parse_treatments
+
+    assert parse_treatments("") == []
+    assert parse_treatments('[{"item": "bank", "treatment": "keep"}]')[0].meaning == ""
+    for bad in ("{", '[{"item": "bank", "treatment": "explode"}]'):
+        with pytest.raises(ValueError):
+            parse_treatments(bad)
 
 
 def test_feedback_for_an_unwanted_paragraph_break_is_singular(profiler):
@@ -1779,49 +1827,6 @@ def test_feedback_for_an_unwanted_paragraph_break_is_singular(profiler):
     _, client = run(profiler, [reply(split), reply(REWRITE)])
 
     assert "keep 1 paragraph, with no blank line" in client.prompt(1)
-
-
-@pytest.mark.parametrize(
-    "adapted",
-    [
-        "We all had one plausible plan.",
-        "We all had a plausible and simple plan.",
-        "We all had a simple and plausible plan.",
-        "We all had a plausible, simple plan.",
-        "We had a plausible plan, meaning a likely one.",
-    ],
-)
-def test_no_gloss_splits_an_adjective_from_its_noun(profiler, adapted):
-    result, _ = run(
-        profiler, [reply(adapted)] * 2, text=PLAN, keywords=["plausible"]
-    )
-
-    assert "meaning easy to believe" not in result.adapted_text
-    assert not any("STAT added" in w for w in result.warnings)
-
-
-def test_a_copy_stays_flagged_after_a_gloss_is_added(profiler):
-    result, _ = run(
-        profiler, [reply(UNGLOSSED)] * 2, text=LONGER, keywords=["plausible"]
-    )
-
-    assert "plausible, meaning easy to believe," in result.adapted_text
-    assert any("verbatim" in w for w in result.warnings)
-
-
-@pytest.mark.parametrize(("lemma", "definition"), sorted(LEARNER_GLOSSES.items()))
-def test_learner_definitions_are_brief_simple_and_not_negated(
-    profiler, lemma, definition
-):
-    bands = profiler.diagnose(definition).lexical.cefr_distribution
-
-    assert 3 <= word_count(f"meaning {definition}") <= 6
-    assert sum(bands[band] for band in ("B1", "B2", "C1", "C2")) == 0
-    assert not NEGATION.search(definition)
-    assert american_spelling(lemma) == lemma
-    # A comma would cut the appositive in two; a final preposition would dangle.
-    assert definition.replace(" ", "").isalpha()
-    assert definition.split()[-1] not in {"of", "for", "to", "with"}
 
 
 # --- non-target lexical ceiling ---
@@ -1874,13 +1879,13 @@ def test_words_inside_an_inline_definition_are_checked(profiler):
     assert result.above_target == {"crucial": "B2"}
 
 
-def test_untargeted_rewrite_exempts_no_keyword(profiler):
-    result, _ = run(
-        profiler, [reply(OVER)] * 2, level="A2+", keywords=["abandon"],
-        condition="untargeted_adaptation",
-    )
+def test_a_protected_keyword_is_exempt_from_the_audit_but_others_are_not(profiler):
+    result, _ = run(profiler, [reply(OVER)] * 2, level="A2+", keywords=["abandon"])
 
-    assert result.above_target == {"abandon": "B1"}
+    assert "abandon" not in result.above_target
+    assert run(profiler, [reply(OVER)] * 2, level="A2+")[0].above_target == {
+        "abandon": "B1"
+    }
 
 
 def test_control_text_is_not_audited(profiler):
@@ -1940,23 +1945,13 @@ def test_prompt_caps_every_non_target_word_at_the_target(profiler, keywords, res
 
 
 def test_a1_prompt_never_invites_a2_words(profiler):
-    _, client = run(profiler, [reply(REWRITE)] * 2, level="A1", keywords=["plausible"])
-
-    assert "meaning of 3-6 simple A1 words" in client.prompt()
-    assert "with simple A1 words" in client.prompt()
-    assert "A1-A2" not in client.prompt()
-
-
-def test_stored_definition_above_the_target_is_not_inserted(profiler):
-    adapted = "That plan seemed feasible."  # "possible", in its definition, is A2
-
-    result, _ = run(
-        profiler, [reply(adapted)] * 2, level="A1", keywords=["feasible"],
-        text="The plan was feasible to all of us, and we talked about it at home.",
+    _, client = run(
+        profiler, [reply(REWRITE)] * 2, level="A1", treatments=[comma("plausible")]
     )
 
-    assert result.adapted_text == adapted
-    assert not any("STAT added" in w for w in result.warnings)
+    assert "explanation of 3-6 simple A1 words" in client.prompt()
+    assert "with simple A1 words" in client.prompt()
+    assert "A1-A2" not in client.prompt()
 
 
 # --- sense-locked adaptation ---
@@ -2008,16 +2003,6 @@ def test_keywords_are_not_repeated_among_background_words(profiler):
     assert "Preserve exact meaning" not in client.prompt() or "bank (" not in prompt_line(
         client, "Preserve exact meaning"
     )
-
-
-def test_gloss_is_derived_from_the_disambiguated_synset(profiler):
-    from thesis_tool.learner_glosses import derive_gloss
-
-    token = next(t for t in profiler.tokens(BANK_SOURCE) if t.lemma_ == "bank")
-    gloss = derive_gloss(profiler.sense_of(token).definition, "bank")
-
-    assert gloss and 3 <= len(gloss.split()) <= 6
-    assert "financial" in gloss and "sloping" not in gloss
 
 
 def test_sense_drift_triggers_retry_naming_both_meanings(profiler):
@@ -2118,13 +2103,6 @@ def test_analysis_offers_idioms_and_phrasal_verbs_as_keyword_chips(profiler):
     assert chips["give up"].label.startswith("VERB:")
 
 
-def test_multiword_glosses_may_repeat_the_particle_but_not_the_verb():
-    from thesis_tool.learner_glosses import derive_gloss
-
-    assert derive_gloss("stop an action before it is done", "give up")
-    assert derive_gloss("give someone a thing to hold", "give up") is None
-
-
 def test_mwe_columns_reach_the_csv_export(profiler, tmp_path):
     from thesis_tool.app import _adaptation_record
 
@@ -2165,6 +2143,6 @@ def test_comparison_table_reports_mwe_count_and_density(profiler, monkeypatch):
 
     use_corpora(monkeypatch)
     offline = Adapter(profiler, FakeOllama()).compare(
-        IDIOM_SOURCE, IDIOM_REWRITE, [], [], "i_plus_1_targeted"
+        IDIOM_SOURCE, IDIOM_REWRITE, [], [], "experimental_i_plus_1"
     )
     assert {r.metric: r.after for r in offline.rows}["Multi-word expressions"] == "n/a"

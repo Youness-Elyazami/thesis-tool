@@ -243,6 +243,10 @@
       }
       byId("condition-help").textContent = condition.selectedOptions[0]?.dataset.help
         ?? "Choose a condition to see which settings it uses.";
+      // i+1 follows the condition and is never set by hand: on only for Experimental i+1.
+      const plus = byId("i_plus_1");
+      if (plus) plus.checked = condition.value === "experimental_i_plus_1";
+      showDrawer(condition.value);
       const locked = byId("protected_keywords").matches(":disabled");
       const chosen = new Set(keywordList().map((k) => k.toLowerCase()));
       for (const node of main.querySelectorAll("[data-keyword], .word")) {
@@ -252,6 +256,56 @@
         node.setAttribute("aria-disabled", locked);
         node.tabIndex = locked ? -1 : 0;
       }
+    }
+
+    // The Diagnosis drawer: which items may be explained in commas under the chosen
+    // condition and target level. Mirrors the server's necessity gate.
+    const LEVELS = {{ levels|tojson }}, MAX_COMMA = {{ max_comma_glosses }}, GAP_BANDS = 2;
+    const drawerRows = () => [...main.querySelectorAll("#depth-drawer tr[data-item]")];
+    const treatmentOf = (row) => row.querySelector("input[type=radio]:checked").value;
+
+    function showDrawer(condition) {
+      const drawer = byId("depth-drawer");
+      if (!drawer) return;
+      const control = condition === "control";
+      let step = LEVELS.indexOf(byId("target_level").value || drawer.dataset.detected);
+      if (condition === "experimental_i_plus_1") step = Math.min(step + 1, LEVELS.length - 1);
+      const rows = drawerRows();
+      let used = rows.filter((row) => treatmentOf(row) === "comma").length;
+      for (const row of rows) {
+        const gap = row.dataset.band === "" ? 0 : Number(row.dataset.band) - (step >> 1);
+        const checked = treatmentOf(row);
+        const why = control ? "The control condition shows the text unchanged."
+          : !(row.dataset.opaque === "1" || gap >= GAP_BANDS)
+            ? `Not ${GAP_BANDS} CEFR bands above ${LEVELS[step]}, and not an opaque sense or idiom.`
+          : row.dataset.transparent === "1" ? "Its sentence already explains it."
+          : checked !== "comma" && used >= MAX_COMMA ? `Limit of ${MAX_COMMA} comma glosses reached.`
+          : "";
+        const comma = row.querySelector("input[value=comma]");
+        const keep = row.querySelector("input[value=keep]");
+        keep.disabled = control;
+        comma.disabled = Boolean(why);
+        if ((comma.checked && why) || (control && keep.checked)) {
+          if (comma.checked) used--;
+          row.querySelector("input[value=auto]").checked = true;
+        }
+        for (const radio of row.querySelectorAll("input[type=radio]")) {
+          radio.toggleAttribute("checked", radio.checked); // survives Back and Forward
+        }
+        row.querySelector(".why").textContent = why && !control ? `Comma gloss off: ${why}` : why;
+        comma.title = why;
+      }
+      const counter = byId("gloss-counter");
+      counter.textContent = `${used} / ${MAX_COMMA} comma glosses used`;
+      counter.classList.toggle("full", used >= MAX_COMMA);
+    }
+
+    function drawerChoices() {
+      return drawerRows().map((row) => ({
+        item: row.dataset.item,
+        treatment: treatmentOf(row),
+        meaning: row.querySelector(".meaning").value.trim(),
+      })).filter((choice) => choice.treatment !== "auto");
     }
 
     function toggleKeyword(node) {
@@ -346,6 +400,9 @@
     main.addEventListener("submit", (event) => {
       const form = event.target.closest("form[data-busy]");
       if (!form) return;
+      if (form.elements.item_treatments) {
+        form.elements.item_treatments.value = JSON.stringify(drawerChoices());
+      }
       const button = form.querySelector("button[type=submit]");
       const label = button.querySelector(".label");
       setTimeout(() => {
@@ -609,6 +666,7 @@
       const field = event.target;
       remember(field);
       if (field.id === "protected_keywords") showSetup();
+      if (field.matches("#depth-drawer .meaning")) field.setAttribute("value", field.value);
       if (field.id === "edit-box") {
         byId("adapted-text").textContent = field.value;
         showEdit();
@@ -627,6 +685,7 @@
       remember(field);
       if (field.id === "model") chooseModel();
       if (field.id === "condition_group") { showSetup(); render(); }
+      if (field.id === "target_level" || field.matches("#depth-drawer input[type=radio]")) showSetup();
     });
 
     byId("back").addEventListener("click", () => go(-1));

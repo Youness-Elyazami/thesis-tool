@@ -33,8 +33,8 @@ OPINION = {
     "suitable_for": "Upper-intermediate readers.",
     "suggested_keywords": ["plausible"],
 }
-# Easier than SOURCE, within B1 apart from the keyword, and already glossed, so STAT
-# changes nothing in it.
+# Easier than SOURCE and within B1 apart from the keyword; it holds a 2-word gloss
+# that no one asked for, which is simply left in the model's text.
 REWRITE = {
     "adapted_text": "The careful researchers chose to abandon the plausible, or "
     "likely, plan, because the weather was truly awful and their dog was sick."
@@ -44,7 +44,7 @@ FORM = {
     "target_level": "B1",
     "protected_keywords": "plausible, dog",
     "participant_id": "P001",
-    "condition_group": "i_plus_1_targeted",
+    "condition_group": "experimental_i_plus_1",
 }
 MANDATORY = {
     "participant_id", "condition_group", "session_timestamp_utc", "source_text_id",
@@ -126,11 +126,12 @@ def test_analyze_shows_diagnosis_and_configuration_form(client, fake):
         assert expected in page
     assert 'data-keyword="plausible"' in page
     assert 'action="/adapt"' in page
-    for name in ("source_text", "target_level", "i_plus_1", "protected_keywords",
-                 "participant_id", "condition_group", "model"):
+    for name in ("source_text", "target_level", "protected_keywords",
+                 "participant_id", "condition_group", "model", "item_treatments"):
         assert f'name="{name}"' in page
-    for option in ("A1", "A1+", "B2+", "C2", "control", "untargeted_adaptation",
-                   "i_plus_1_targeted"):
+    assert 'name="i_plus_1"' not in page  # the condition decides i+1, not the form
+    for option in ("A1", "A1+", "B2+", "C2", "control", "experimental_without_i_plus_1",
+                   "experimental_i_plus_1"):
         assert f'value="{option}"' in page
 
 
@@ -194,18 +195,19 @@ def test_adapt_logs_every_mandatory_field(client, fake):
     assert MANDATORY <= row.keys()
     assert row["event_type"] == "adaptation"
     assert row["participant_id"] == "P001"
-    assert row["condition_group"] == "i_plus_1_targeted"
+    assert row["condition_group"] == "experimental_i_plus_1"
     assert row["adapted_text"] == REWRITE["adapted_text"]
     assert json.loads(row["target_vocabulary_lemmas"]) == ["plausible", "dog"]
-    assert json.loads(row["glossed_keywords"]) == ["plausible"]
+    assert json.loads(row["glossed_keywords"]) == []  # zero-gloss default
+    assert json.loads(row["comma_glossed_items"]) == []
     assert json.loads(row["missing_keywords"]) == []
     assert row["slm_model_name"] == "qwen3.5:4b"
     assert int(row["generation_latency_ms"]) >= 0
     assert re.fullmatch(r"[0-9a-f]{16}", row["source_text_id"])
     stamp = datetime.fromisoformat(row["session_timestamp_utc"])
     assert stamp.utcoffset() == timedelta(0)
-    assert row["target_level"] == "B1"
-    assert row["i_plus_1"] == "0"
+    assert row["target_level"] == "B1+"  # Experimental i+1 aims a half-step up
+    assert row["i_plus_1"] == "1"
     assert row["within_parity"] == "1"
     assert row["original_word_count"] == "20"
     assert row["reading_duration_ms"] == ""
@@ -255,15 +257,13 @@ def test_control_condition_logs_unchanged_text_without_model(client, fake):
     assert json.loads(row["target_vocabulary_lemmas"]) == ["plausible", "dog"]
 
 
-def test_untargeted_condition_logs_no_targeting(client, fake):
-    # With no protected keyword, "plausible" is above B1, so the model is asked twice.
-    fake.replies.append(REWRITE)
-    adapt(client, fake, condition_group="untargeted_adaptation", i_plus_1="on")
+def test_experimental_without_i_plus_1_ignores_a_posted_i_plus_1(client, fake):
+    adapt(client, fake, condition_group="experimental_without_i_plus_1", i_plus_1="on")
 
     (row,) = export(client)
     assert row["i_plus_1"] == "0"
     assert row["target_level"] == "B1"
-    assert json.loads(row["target_vocabulary_lemmas"]) == []
+    assert json.loads(row["target_vocabulary_lemmas"]) == ["plausible", "dog"]
     assert json.loads(row["glossed_keywords"]) == []
 
 
@@ -633,7 +633,7 @@ def test_history_lists_adaptations_newest_first(client, fake):
     assert [r["id"] for r in records] == [3, 1]
     newest = records[0]
     assert newest["participant_id"] == "P002"
-    assert newest["condition_group"] == "i_plus_1_targeted"
+    assert newest["condition_group"] == "experimental_i_plus_1"
     assert newest["excerpt"] == SOURCE[:120]
     assert {"session_timestamp_utc", "source_level", "adapted_level",
             "original_word_count", "adapted_word_count"} <= newest.keys()
@@ -1050,9 +1050,9 @@ def test_result_puts_the_comparison_above_the_reading_panes(client, fake):
 
 
 LABELS = {
-    "control": "Original Text (No Changes)",
-    "untargeted_adaptation": "General Level Rewrite (No Glosses)",
-    "i_plus_1_targeted": "Targeted i+1 + Keyword Definitions",
+    "control": "No change (control)",
+    "experimental_without_i_plus_1": "Experimental without i+1",
+    "experimental_i_plus_1": "Experimental i+1",
 }
 
 
@@ -1071,7 +1071,7 @@ def test_conditions_read_as_plain_english_but_submit_the_stored_values(client, f
 
 @pytest.mark.parametrize("condition", LABELS)
 def test_result_names_the_condition_in_plain_english(client, fake, condition):
-    fake.replies.append(REWRITE)  # for the retry of an untargeted rewrite
+    fake.replies.append(REWRITE)
     page = adapt(client, fake, condition_group=condition).text
 
     verification = page[page.index("<h2>Verification</h2>"):]
@@ -1097,12 +1097,83 @@ def test_setup_groups_list_the_conditions_that_disable_them(client, fake):
                 return set(" ".join(open_groups).split())
         raise AssertionError(field)
 
-    # Control rows still record the target words.
-    assert off("protected_keywords") == {"untargeted_adaptation"}
-    assert off("i_plus_1") == {"control", "untargeted_adaptation"}
+    # Control rows still record the target words; only the level and model are off.
+    assert off("protected_keywords") == set()
     assert off("target_level") == {"control"}
     assert off("model") == {"control"}
     assert off("participant_id") == off("condition_group") == set()
+
+
+def test_the_i_plus_1_checkbox_is_a_locked_indicator_of_the_condition(client, fake):
+    fake.replies.append(OPINION)
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    box = re.search(r'<input[^>]*id="i_plus_1"[^>]*>', page).group()
+    assert "disabled" in box and "data-lock" in box and "name=" not in box
+    assert 'const plus = byId("i_plus_1")' in page
+    assert 'plus.checked = condition.value === "experimental_i_plus_1"' in page
+
+
+DRAWER_TEXT = "He sat near the bank. We must give up on the plan."
+
+
+def drawer_page(client, fake) -> str:
+    fake.replies.append(OPINION | {"suggested_keywords": []})
+    return client.post("/analyze", data={"text": DRAWER_TEXT}).text
+
+
+def test_depth_and_idiom_controls_live_in_the_diagnosis_drawer_not_step_2(client, fake):
+    page = drawer_page(client, fake)
+
+    diagnosis, step2 = page.split("Step 2: Set up adaptation")
+    assert "Show full A1–C2 word breakdown" in diagnosis
+    assert diagnosis.index("Show full A1–C2") < diagnosis.index(
+        "Show vocabulary depth &amp; idioms (WSD / MWE)"
+    )
+    assert 'id="depth-drawer"' in diagnosis and "<details" in diagnosis
+    assert 'id="depth-drawer" data-detected' in diagnosis and " open" not in (
+        re.search(r'<details[^>]*id="depth-drawer"[^>]*>', diagnosis).group()
+    )
+    assert "Vocabulary-depth targets" not in page
+    assert "Idioms and phrasal verbs" not in step2
+
+
+def test_the_drawer_table_has_four_columns_and_three_treatments(client, fake):
+    page = drawer_page(client, fake)
+
+    drawer = page[page.index('id="depth-drawer"'):]
+    header = re.search(r"<tr>(.*?)</tr>", drawer, re.S).group(1)
+    assert re.findall(r">([^<]+)</th>", header) == [
+        "Item", "Type &amp; POS", "Active meaning", "Treatment"
+    ]
+    row = re.search(r'<tr data-item="give up".*?</tr>', drawer, re.S).group()
+    assert "Idiom / MWE · VERB" in row
+    meaning = re.search(r'<input type="text" class="meaning" value="([^"]+)"', row)
+    assert meaning and len(meaning.group(1)) > 3  # prefilled with the WordNet gloss
+    assert re.findall(r'<input type="radio"[^>]*value="(\w+)"', row) == [
+        "auto", "keep", "comma"
+    ]
+    assert re.search(r'value="auto" checked', row)
+    assert "Explain in commas" in row and "Keep untouched" in row
+    assert 'id="gloss-counter"' in drawer and "0 / 3 comma glosses used" in drawer
+
+
+def test_the_drawer_row_carries_the_facts_the_gate_needs(client, fake):
+    page = drawer_page(client, fake)
+
+    row = re.search(r'<tr data-item="give up"[^>]*>', page).group()
+    assert 'data-opaque="1"' in row and 'data-transparent="0"' in row
+    assert "MAX_COMMA = 3," in page
+    assert "Limit of ${MAX_COMMA} comma glosses reached." in page
+    assert "Comma gloss off: " in page
+
+
+def test_the_drawer_choices_are_sent_as_one_json_field(client, fake):
+    page = drawer_page(client, fake)
+
+    assert 'name="item_treatments"' in page
+    assert "form.elements.item_treatments.value = JSON.stringify(drawerChoices())" in page
 
 
 def test_discipline_can_be_corrected_without_adding_a_form_field(client, fake):
@@ -1158,5 +1229,107 @@ def test_history_panel_can_be_filtered(client):
 
     assert 'id="history-search"' in page
     assert re.findall(r'name="history_condition" value="([^"]*)"', page) == [
-        "", "control", "untargeted_adaptation", "i_plus_1_targeted",
+        "", "control", "experimental_without_i_plus_1", "experimental_i_plus_1",
     ]
+
+
+# --- necessity-gated comma glosses, end to end ---
+
+
+def treatments(*items) -> str:
+    return json.dumps(
+        [{"item": i, "treatment": t, "meaning": m} for i, t, m in items]
+    )
+
+
+def test_a_drawer_item_kept_untouched_is_protected_and_shown_as_untouched(client, fake):
+    page = adapt(
+        client, fake,
+        item_treatments=treatments(("abandon", "keep", "to give something up")),
+    ).text  # fmt: skip
+
+    (row,) = export(client)
+    assert "abandon" in json.loads(row["target_vocabulary_lemmas"])
+    assert json.loads(row["comma_glossed_items"]) == []
+    assert ">untouched<" in page and "researcher-confirmed" in page
+    assert "to give something up" in page
+
+
+def test_a_gated_comma_gloss_is_logged_as_comma_glossed(client, fake):
+    glossed = {
+        "adapted_text": "The careful researchers chose to abandon the plausible, "
+        "easy to believe, plan, because the weather was truly awful and their dog "
+        "was sick."
+    }
+    fake.replies += [glossed, glossed]
+
+    page = client.post(
+        "/adapt",
+        data=FORM | {
+            "target_level": "A2+",
+            "protected_keywords": "",
+            "item_treatments": treatments(("plausible", "comma", "")),
+        },
+    ).text
+
+    (row,) = export(client)
+    assert json.loads(row["comma_glossed_items"]) == ["plausible"]
+    assert json.loads(row["glossed_keywords"]) == ["plausible"]
+    assert ">comma gloss<" in page and "1 / 3 requested" in page
+
+
+def test_an_ineligible_comma_request_is_downgraded_with_a_warning(client, fake):
+    page = adapt(
+        client, fake, target_level="C1", item_treatments=treatments(("dog", "comma", ""))
+    ).text
+
+    (row,) = export(client)
+    assert json.loads(row["comma_glossed_items"]) == []
+    assert "not explained in commas" in page
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        (
+            {"item_treatments": treatments(
+                ("plausible", "comma", ""), ("abandon", "comma", ""),
+                ("dog", "comma", ""), ("weather", "comma", ""),
+            )},
+            "At most 3",
+        ),
+        (
+            {"condition_group": "control",
+             "item_treatments": treatments(("plausible", "comma", ""))},
+            "control",
+        ),
+        ({"item_treatments": "{not json"}, "not valid"),
+        ({"item_treatments": treatments(("plausible", "bold", ""))}, "not valid"),
+    ],
+)
+def test_bad_drawer_choices_are_rejected_before_anything_is_logged(
+    client, fake, overrides, message
+):
+    response = client.post("/adapt", data=FORM | overrides)
+
+    assert response.status_code == 422
+    assert message in response.text
+    assert fake.calls == [] and export(client) == []
+
+
+def test_control_logs_the_unchanged_text_with_full_profiling(client, fake):
+    response = client.post("/adapt", data=FORM | {"condition_group": "control"})
+
+    assert response.status_code == 200 and fake.calls == []
+    (row,) = export(client)
+    assert row["adapted_text"] == SOURCE
+    assert row["i_plus_1"] == "0" and row["slm_model_name"] == "none"
+    assert row["comma_glossed_items"] == "[]"
+    for column in ("source_lexical_score", "adapted_polysemy_score", "adapted_mwe_density"):
+        assert row[column] != ""
+
+
+def test_earlier_condition_values_keep_a_readable_label(client, fake):
+    page = client.get("/").text
+
+    assert "General Level Rewrite (No Glosses), earlier version" in page

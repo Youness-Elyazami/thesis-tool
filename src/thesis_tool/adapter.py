@@ -5,14 +5,20 @@ import json
 import re
 import time
 from collections.abc import Callable
-from typing import Annotated, NamedTuple, Protocol
+from typing import Annotated, Literal, NamedTuple, Protocol
 
 import httpx
 import ollama
-from pydantic import BaseModel, BeforeValidator, StringConstraints, ValidationError
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    StringConstraints,
+    TypeAdapter,
+    ValidationError,
+)
 from spacy.tokens import Token
 
-from thesis_tool.learner_glosses import LEARNER_GLOSSES, derive_gloss, short_definition
+from thesis_tool.learner_glosses import short_definition
 from thesis_tool.profiler import (
     CAPTURED_BREAK,
     CONTENT_POS,
@@ -24,6 +30,7 @@ from thesis_tool.profiler import (
     Sense,
     TextDiagnosis,
     american_spelling,
+    level_band,
     resolve_target_level,
     unwrap_lines,
 )
@@ -34,7 +41,12 @@ MODEL = MODELS[0]
 # One context size for both calls, so Ollama does not reload the model between them.
 OPTIONS = {"temperature": 0.15, "seed": 42, "num_ctx": 2048}
 KEEP_ALIVE = "15m"
-CONDITIONS = ("control", "untargeted_adaptation", "i_plus_1_targeted")
+CONTROL, EXPERIMENTAL, EXPERIMENTAL_I_PLUS_1 = (
+    "control", "experimental_without_i_plus_1", "experimental_i_plus_1",
+)  # fmt: skip
+CONDITIONS = (CONTROL, EXPERIMENTAL, EXPERIMENTAL_I_PLUS_1)
+MAX_COMMA_GLOSSES = 3  # per passage: appositives must not break the word-count parity
+GLOSS_GAP_BANDS = 2  # CEFR bands above the target before a gloss is allowed
 MAX_SOURCE_WORDS = 1500
 # A longer block (paragraphs are never cut) and its rewrite would overflow num_ctx,
 # which Ollama truncates silently.
@@ -119,11 +131,13 @@ NOT_GLOSS_OPENERS = frozenset(
     "who yet you".split()
 )
 MAX_GLOSS_WORDS = 10
-# After a keyword: where a gloss can be inserted, and where it needs no closing comma.
-GLOSS_SLOT = re.compile(r"[\s,.;:!?]|$")
-CLAUSE_END = re.compile(r"[ \t]*(?:[,.;:!?\n]|$)")
-# Words in these roles lean on a following word, which a gloss would cut them from.
-MODIFIER_DEPS = {"advmod", "amod", "compound", "nmod", "poss"}
+# A host sentence containing one of these already explains its own words.
+DEFINING_CONTEXT = re.compile(
+    r"(?i)\b(?:that is|for (?:example|instance)|such as|in other words"
+    r"|namely|which means|means|meaning|(?:is|are) called|known as|refers? to"
+    r"|defined as|unlike|whereas|in contrast|by contrast|rather than|instead of"
+    r"|as opposed to)\b|i\.e\.|e\.g\.|[()—–:]"
+)
 MAX_LISTED_WORDS = 8  # words named per list in the change summary
 # Words above the target named in one retry; a longer list could overflow num_ctx.
 MAX_FEEDBACK_WORDS = 40
@@ -228,6 +242,26 @@ class DepthKeyword(BaseModel):
     secondary: bool  # False: only the POS is unusual
 
 
+class DrawerItem(BaseModel):
+    """A detected secondary-sense word or idiom for the Diagnosis drawer."""
+
+    keyword: str
+    kind: str  # "Secondary sense", "Other POS" or "Idiom / MWE"
+    pos: str
+    meaning: str  # the resolved WordNet gloss; the researcher may correct it
+    level: str | None  # hardest CEFR level among its content words
+    opaque: bool  # a secondary sense or an idiom: not guessable from its parts
+    transparent: bool  # its host sentence already explains it
+
+
+class ItemTreatment(BaseModel):
+    """The researcher's choice for one drawer item."""
+
+    item: str
+    treatment: Literal["auto", "keep", "comma"] = "auto"
+    meaning: str = ""
+
+
 class Analysis(BaseModel):
     source_text: str
     diagnosis: TextDiagnosis
@@ -239,6 +273,7 @@ class Analysis(BaseModel):
     suggested_keywords: list[str]
     depth_keywords: list[DepthKeyword] = []
     mwe_keywords: list[Mwe] = []  # idioms and phrasal verbs, in order of use
+    drawer_items: list[DrawerItem] = []
     warnings: list[str]
 
 
@@ -249,7 +284,6 @@ class BlockRewrite(NamedTuple):
     failures: dict[str, str]  # failed check -> retry feedback
     gap: int  # words more or fewer than the source
     ceiling: float  # highest 4-gram overlap accepted for this block
-    added: dict[str, str]  # keyword -> definition that STAT inserted
     above: dict[str, str]  # non-target lemma above the target -> its level
 
     @property
@@ -261,6 +295,7 @@ class BlockRewrite(NamedTuple):
             -len(self.missing),
             -len(self.above),
             "sense" not in failed,
+            "gloss" not in failed,
             "negation" not in failed,
             "cefr" not in failed,
             "undershoot" not in failed,
@@ -275,9 +310,10 @@ class KeywordReport(BaseModel):
     lemma: str
     cefr_level: str | None  # None for names, function words and absent keywords
     in_source: bool
-    glossed: bool
+    glossed: bool  # an appositive was requested: the comma-gloss gate was passed
     survived: bool | None  # None when the keyword was not in the source
     sense: Sense | None = None  # WordNet sense in the source; None without WordNet
+    meaning: str | None = None  # the researcher's corrected meaning, if it differs
 
 
 class ComparisonRow(BaseModel):
@@ -317,6 +353,14 @@ class AdaptationResult(BaseModel):
     comparison: Comparison
     # Logged for comparison with TAALES, TAACO and TAASSC; keys are CSV columns.
     validation_metrics: dict[str, float | None]
+
+
+def parse_treatments(raw: str) -> list[ItemTreatment]:
+    """Drawer choices from the form's JSON; an empty field means none."""
+    try:
+        return TypeAdapter(list[ItemTreatment]).validate_json(raw.strip() or "[]")
+    except ValidationError as error:
+        raise ValueError("The vocabulary-depth choices were not valid.") from error
 
 
 def parse_keywords(raw: str) -> list[str]:
@@ -371,13 +415,6 @@ def _steps_down(level: str | None, target: str) -> int:
 def _copy_ceiling(level: str | None, target: str) -> float:
     # Two half-band steps are one full CEFR band.
     return LOWERING_COPY_OVERLAP if _steps_down(level, target) >= 2 else COPY_OVERLAP
-
-
-def _precedes_its_head(token: Token) -> bool:
-    """Whether the word, or the list it belongs to, modifies a later word."""
-    while token.dep_ == "conj":
-        token = token.head
-    return token.dep_ in MODIFIER_DEPS and token.head.i > token.i
 
 
 def _validation_metrics(
@@ -767,59 +804,41 @@ class Adapter:
                     return gloss
         return None
 
-    def _add_glosses(
-        self, adapted: str, reports: list[KeywordReport], max_words: int, target: str
-    ) -> tuple[str, dict[str, str]]:
-        """Insert a stored definition after each keyword the model left unglossed.
+    # --- necessity gate for comma glosses ---
 
-        A definition is skipped if it would take the text past `max_words` or uses
-        a word above the `target` level.
+    def _explained_nearby(
+        self, keyword: str, window: list[Token], tokens: list[Token]
+    ) -> bool:
+        """Whether the host sentence holds a definitional, contrastive or appositive cue."""
+        return bool(
+            DEFINING_CONTEXT.search(window[0].sent.text)
+            or self._find_gloss(keyword, tokens, window[0].doc.text, "")
+        )
+
+    def _gloss_blocker(
+        self,
+        keyword: str,
+        window: list[Token],
+        tokens: list[Token],
+        sense: Sense | None,
+        level: str | None,
+        target: str,
+    ) -> str | None:
+        """Why a comma gloss is not allowed for this item, else None.
+
+        It must sit at least GLOSS_GAP_BANDS CEFR bands above the target (or be an
+        opaque secondary sense or idiom) and not be explained by its own sentence.
         """
-        added: dict[str, str] = {}
-        for report in reports:
-            key = " ".join(map(american_spelling, report.lemma.split()))
-            sense = report.sense
-            # Curated entries assume the dominant sense; otherwise use the sense in use.
-            definition = (
-                None if sense and sense.secondary else LEARNER_GLOSSES.get(key)
-            ) or (derive_gloss(sense.definition, report.lemma) if sense else None)
-            if not (report.glossed and definition):
-                continue
-            gloss = f"meaning {definition}"
-            if word_count(adapted) + word_count(gloss) > max_words:
-                continue
-            tokens = self._profiler.tokens(adapted)
-            # Any appositive counts here, so that definitions are never stacked.
-            if self._find_gloss(report.keyword, tokens, adapted, ""):
-                continue
-            # No insertion may split any protected keyword.
-            spans = [
-                (found[0].idx, found[-1].idx + len(found[-1]))
-                for other in reports
-                for found in self._profiler.occurrences(other.keyword, tokens)
-            ]
-            for window in self._profiler.occurrences(report.keyword, tokens):
-                end = window[-1].idx + len(window[-1])
-                closed = CLAUSE_END.match(adapted, end)
-                # Nor an adjective and its noun, or "plausible-sounding".
-                if (
-                    not GLOSS_SLOT.match(adapted, end)
-                    or any(first < end < last for first, last in spans)
-                    or (not closed and _precedes_its_head(window[-1]))
-                ):
-                    continue
-                comma = "" if closed else ","
-                glossed = f"{adapted[:end]}, {gloss}{comma}{adapted[end:]}"
-                keywords = [r.keyword for r in reports]
-                before, after = (
-                    self._profiler.words_above(text, target, keywords).keys()
-                    for text in (adapted, glossed)
-                )
-                if not after - before:
-                    adapted = glossed
-                    added[report.keyword] = gloss
-                break
-        return adapted, added
+        opaque = bool(sense and (sense.multiword or sense.secondary or sense.cross_pos))
+        gap = level_band(level) - level_band(target) if level else 0
+        if not (opaque or gap >= GLOSS_GAP_BANDS):
+            return (
+                f"it is neither {GLOSS_GAP_BANDS} CEFR bands above {target} nor an "
+                "opaque secondary sense or idiom"
+            )
+        if self._explained_nearby(keyword, window, tokens):
+            return "its sentence already explains it"
+        return None
 
     # --- before / after comparison ---
 
@@ -919,15 +938,31 @@ class Adapter:
             if sense.depth_target:
                 depth.setdefault((token.lemma_.lower(), token.pos_), (token, sense))
         taken = set(suggested)
-        depth_keywords = [
-            DepthKeyword(
-                keyword=token.lower_, label=sense.label, secondary=sense.secondary
-            )
+        ranked = [
+            (token, sense)
             for token, sense in sorted(
                 depth.values(), key=lambda pair: not pair[1].secondary
             )
             if self._target_key(token.lower_, [[token]]) not in taken
         ][:MAX_DEPTH_SUGGESTIONS]
+        depth_keywords = [
+            DepthKeyword(
+                keyword=token.lower_, label=sense.label, secondary=sense.secondary
+            )
+            for token, sense in ranked
+        ]
+        drawer = [
+            DrawerItem(
+                keyword=token.lower_,
+                kind="Secondary sense" if sense.secondary else "Other POS",
+                pos=sense.pos,
+                meaning=sense.definition,
+                level=self._keyword_level([[token]]),
+                opaque=sense.secondary or sense.cross_pos,
+                transparent=self._explained_nearby(token.lower_, [token], tokens),
+            )
+            for token, sense in ranked
+        ]
         mwe_keywords = list(
             {
                 mwe.phrase: mwe
@@ -935,6 +970,19 @@ class Adapter:
                 if tuple(map(american_spelling, mwe.phrase.split())) not in taken
             }.values()
         )[:MAX_MWE_SUGGESTIONS]
+        drawer += [
+            DrawerItem(
+                keyword=mwe.phrase,
+                kind="Idiom / MWE",
+                pos=mwe.pos,
+                meaning=mwe.definition,
+                level=self._keyword_level(found),
+                opaque=True,
+                transparent=self._explained_nearby(mwe.phrase, found[0], tokens),
+            )
+            for mwe in mwe_keywords
+            if (found := self._profiler.occurrences(mwe.phrase, tokens))
+        ]
         return Analysis(
             source_text=text,
             diagnosis=diagnosis,
@@ -942,6 +990,7 @@ class Adapter:
             model_available=opinion is not None,
             suggested_keywords=list(suggested.values())[:MAX_SUGGESTIONS],
             depth_keywords=depth_keywords,
+            drawer_items=drawer,
             mwe_keywords=mwe_keywords,
             warnings=warnings,
             **(opinion.model_dump(exclude={"suggested_keywords"}) if opinion else {}),
@@ -986,26 +1035,44 @@ class Adapter:
         keywords: list[str],
         condition: str,
         model: str = MODEL,
+        treatments: list[ItemTreatment] = (),
     ) -> AdaptationResult:
         if condition not in CONDITIONS:
             raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
         if model not in MODELS:
             raise ValueError(f"model must be one of {MODELS}, got {model!r}")
+        choices = {t.item.casefold(): t for t in treatments}
+        asked = sum(t.treatment == "comma" for t in choices.values())
+        if asked > MAX_COMMA_GLOSSES:
+            raise ValueError(
+                f"At most {MAX_COMMA_GLOSSES} items per passage can be explained in "
+                f"commas, got {asked}."
+            )
+        if asked and condition == CONTROL:
+            raise ValueError("The control condition allows no comma glosses.")
         text = _clean_source(text)
-        is_control = condition == "control"
+        is_control = condition == CONTROL
         warnings = []
         if is_control:
             warnings.append(
                 "control condition: the source text is shown unchanged, with no "
                 "model call, gloss or level change."
             )
-        elif condition == "untargeted_adaptation":
-            if keywords or i_plus_1:
-                warnings.append(
-                    "untargeted_adaptation has no lexical targeting: the protected "
-                    "keywords and i+1 setting were ignored."
-                )
-            keywords, i_plus_1 = [], False
+            choices = {}
+        else:
+            # The condition, not the checkbox, decides whether i+1 applies.
+            if i_plus_1 and condition == EXPERIMENTAL:
+                warnings.append("i+1 is not part of this condition and was ignored.")
+            i_plus_1 = condition == EXPERIMENTAL_I_PLUS_1
+            known = {k.casefold() for k in keywords}
+            keywords = [
+                *keywords,
+                *(
+                    t.item
+                    for key, t in choices.items()
+                    if t.treatment != "auto" and key not in known
+                ),
+            ]
         before = self._profiler.diagnose(text)
         source_level = before.overall_level
         target = resolve_target_level(source_level, selected_level, i_plus_1)
@@ -1040,11 +1107,34 @@ class Adapter:
                 if found
                 else keyword.lower()
             )
-            glossed = (
-                not is_control
-                and level is not None
-                and GRANULAR_LEVELS.index(level) > GRANULAR_LEVELS.index(target)
-            )
+            holders = [index for index, windows in enumerate(matches) if windows]
+            # Each block carries the sense the keyword has in that block.
+            senses = {
+                index: next(
+                    iter(self._profiler.keyword_senses(keyword, block_tokens[index])),
+                    None,
+                )
+                for index in holders
+            }
+            first = senses[holders[0]] if holders else None
+            choice = choices.get(keyword.casefold())
+            glossed = False
+            if choice and choice.treatment == "comma":
+                reason = (
+                    self._gloss_blocker(
+                        keyword, found[0], block_tokens[holders[0]], first, level, target
+                    )
+                    if found
+                    else "it does not occur in the source text"
+                )
+                glossed = reason is None
+                if reason:
+                    warnings.append(
+                        f"'{keyword}' was left untouched, not explained in commas: "
+                        f"{reason}."
+                    )
+            said = " ".join(choice.meaning.split()) if choice else ""
+            resolved = first.definition if first else ""
             report = KeywordReport(
                 keyword=keyword,
                 lemma=lemma,
@@ -1052,22 +1142,19 @@ class Adapter:
                 in_source=bool(found),
                 glossed=glossed,
                 survived=None,
+                meaning=said if said.casefold() != resolved.casefold() else None,
             )
             reports.append(report)
-            holders = [index for index, windows in enumerate(matches) if windows]
             for index in holders:
                 # Glossed once, where the word first appears; protected everywhere.
-                # Each block carries the sense the keyword has in that block.
-                sense = next(
-                    iter(self._profiler.keyword_senses(keyword, block_tokens[index])),
-                    None,
-                )
                 if index == holders[0]:
-                    report.sense = sense
+                    report.sense = senses[index]
                     routed[index].append(report)
                 else:
                     routed[index].append(
-                        report.model_copy(update={"glossed": False, "sense": sense})
+                        report.model_copy(
+                            update={"glossed": False, "sense": senses[index]}
+                        )
                     )
             if not found:
                 warnings.append(
@@ -1080,7 +1167,7 @@ class Adapter:
         protected = [r.keyword for r in reports if r.in_source]
         if is_control:
             rewrites = [
-                BlockRewrite(block, 0, [], {}, 0, 0.0, {}, {}) for block in blocks
+                BlockRewrite(block, 0, [], {}, 0, 0.0, {}) for block in blocks
             ]
             latency_ms, model = 0, "none"
         else:
@@ -1172,13 +1259,6 @@ class Adapter:
                 "Paragraph breaks differ from the source"
                 f"{_in_blocks(reflowed, len(blocks))}."
             )
-        if added := {k: v for r in rewrites for k, v in r.added.items()}:
-            listed = "; ".join(f"{word} (“{gloss}”)" for word, gloss in added.items())
-            warnings.append(
-                "STAT added a stored definition (curated, or derived from the "
-                f"disambiguated WordNet sense) that the model left out: {listed}. "
-                "It is not model output, so check that it fits the sentence."
-            )
         after = self._profiler.diagnose(adapted)
         depth = (
             self._profiler.polysemy_profile(text),
@@ -1234,7 +1314,12 @@ class Adapter:
         drifted = []
         for report in reports:
             intended = report.sense
-            if intended is None or intended.synsets < 2 or report.keyword in missing:
+            if (
+                intended is None
+                or report.meaning
+                or intended.synsets < 2
+                or report.keyword in missing
+            ):
                 continue
             found = self._profiler.keyword_senses(report.keyword, tokens)
             if found and all(sense.synset != intended.synset for sense in found):
@@ -1289,6 +1374,17 @@ class Adapter:
             )
         if drift := self._sense_drift(reports, tokens, missing):
             failures["sense"] = drift
+        if unglossed := [
+            r.keyword
+            for r in reports
+            if r.glossed
+            and r.keyword not in missing
+            and not self._find_gloss(r.keyword, tokens, adapted, source)
+        ]:
+            failures["gloss"] = (
+                "write a 3-6 word explanation between commas right after: "
+                f"{', '.join(unglossed)}"
+            )
         above = self._profiler.words_above(adapted, target, protected, source)
         if above:
             listed = list(above)[:MAX_FEEDBACK_WORDS]
@@ -1340,7 +1436,7 @@ class Adapter:
                 else "keep 1 paragraph, with no blank line"
             )
         gap = abs(count - original)
-        return BlockRewrite(adapted, 0, missing, failures, gap, ceiling, {}, above)
+        return BlockRewrite(adapted, 0, missing, failures, gap, ceiling, above)
 
     def _rewrite(
         self,
@@ -1350,7 +1446,7 @@ class Adapter:
         protected: list[str],
         model: str,
     ) -> BlockRewrite:
-        """The best-scoring rewrite of one block, with any missing glosses added.
+        """The best-scoring rewrite of one block.
 
         Retries once, naming each failed check, if the reply is unusable or fails one.
         """
@@ -1386,16 +1482,6 @@ class Adapter:
             problems = "; ".join(candidates[-1].failures.values())
             feedback = f"\nCorrect your previous rewrite: {problems}."
         best = max(candidates, key=lambda candidate: candidate.score)
-        glossed, added = self._add_glosses(
-            best.text, reports, _word_range(original)[1], target
-        )
-        if added:
-            checked = self._verify(text, before, glossed, target, reports, protected)
-            # Judged on the model's own words: an insertion must not hide a copy.
-            checked.failures.pop("copy", None)
-            if "copy" in best.failures:
-                checked.failures["copy"] = best.failures["copy"]
-            best = checked._replace(added=added)
         return best._replace(attempts=attempt)
 
     def _rewrite_prompt(
@@ -1426,6 +1512,9 @@ class Adapter:
             '"didn\'t stop" into "failed to" or "didn\'t like" into "disliked".',
             "Paraphrase: restructure the sentences in your own words; never copy "
             "sentences from the source verbatim.",
+            "Add no definitions, synonyms or explanations in brackets or between "
+            "commas unless a later instruction asks for one: the reader must infer "
+            "each word from the simplified context.",
             "PROPOSITION & REFERENT PRESERVATION: keep every concrete agent, "
             "profession, food and specific object (such as scientists, coffee, hash "
             'browns); never replace one with a vague word like "people", "someone" '
@@ -1461,7 +1550,11 @@ class Adapter:
                 "Every keyword listed below must appear in the rewrite; inflection "
                 "is allowed, replacement is not."
             )
-        if senses := [f"{r.keyword} ({r.sense.label})" for r in reports if r.sense]:
+        if senses := [
+            f"{r.keyword} ({r.meaning or r.sense.label})"
+            for r in reports
+            if r.meaning or r.sense
+        ]:
             lines += [
                 f"KEYWORD SENSES: {'; '.join(senses)}",
                 "Each keyword must keep exactly this meaning and part of speech; never "
@@ -1494,13 +1587,24 @@ class Adapter:
                 "below the target level; never translate it word for word.",
             ]
         if gloss:
+            meanings = "; ".join(
+                f"{r.keyword} = {r.meaning or r.sense.definition}"
+                for r in reports
+                if r.glossed and (r.meaning or r.sense)
+            )
             lines += [
                 f"GLOSS: {gloss}",
                 # A structural pattern, not an example sentence that could leak.
-                "For each GLOSS keyword, the first time it appears, write the keyword "
-                f"followed immediately by a meaning of 3-6 simple {simple} words between "
-                "commas (at most 2 times per keyword). Pattern, with TARGET_WORD "
-                "standing for the keyword: TARGET_WORD, a brief 3-6 word definition,",
+                "For each GLOSS item, directly after its first occurrence, write a "
+                f"natural, concise explanation of 3-6 simple {simple} words between "
+                "commas, fitted to its sentence. Pattern, with TARGET_WORD standing "
+                "for the item: TARGET_WORD, a brief 3-6 word explanation,",
+                *(
+                    [f"Confirmed meanings (put them in your own words, never copy "
+                     f"dictionary wording): {meanings}"]
+                    if meanings
+                    else []
+                ),
             ]
         if plain:
             lines += [

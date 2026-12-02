@@ -376,3 +376,14 @@ dialog.drawer::backdrop { background: var(--backdrop); }
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; transition-delay: 0s !important; }
   :root.theme-transition * { transition-duration: 1ms !important; }
 }
+
+/* Diagnosis drawer: one row per detected secondary-sense word or idiom. */
+.depth { width: 100%; }
+.depth td { vertical-align: top; }
+.depth .meaning { min-width: 16rem; min-height: 34px; padding: 4px 8px; }
+.depth .treatment { min-width: 13rem; }
+.depth .treatment label.check { margin-bottom: 4px; }
+.depth .treatment label.check:has(input:disabled) { opacity: .55; cursor: not-allowed; }
+.depth .why { display: block; margin-top: 4px; }
+.depth .why:empty { display: none; }
+#gloss-counter.full { font-weight: 700; }

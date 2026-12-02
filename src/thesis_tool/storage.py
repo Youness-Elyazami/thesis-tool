@@ -31,6 +31,7 @@ COLUMNS = {
     "word_diff_pct": "REAL",
     "within_parity": "INTEGER",
     "glossed_keywords": "TEXT",  # JSON list: glosses requested from the model
+    "comma_glossed_items": "TEXT",  # JSON list: items that passed the necessity gate
     "missing_keywords": "TEXT",  # JSON list
     "attempts": "INTEGER",
     # Validation sub-metrics; empty in rows logged before they were added.

@@ -943,3 +943,45 @@ def test_a_damaged_wordnet_leaves_mwes_unavailable(profiler, monkeypatch):
     use_corpora(monkeypatch, wordnet=Damaged())
 
     assert profiler.mwe_profile("He gave up.").mwe_count is None
+
+
+# --- inputs of the Diagnosis drawer and the comma-gloss necessity gate ---
+
+
+@pytest.mark.parametrize(
+    ("level", "band"),
+    [("A1", 0), ("A1+", 0), ("A2", 1), ("A2+", 1), ("B1", 2), ("B1+", 2),
+     ("B2", 3), ("B2+", 3), ("C1", 4), ("C1+", 4), ("C2", 5)],
+)
+def test_a_half_step_level_shares_the_band_of_its_whole_level(level, band):
+    from thesis_tool.profiler import level_band
+
+    assert level_band(level) == band
+
+
+@pytest.mark.parametrize(
+    ("word", "target", "gap_at_least_two"),
+    [("C1", "A2+", True), ("C2", "B1", True), ("C1", "B1", True),
+     ("B2", "B1", False), ("C1", "B2+", False), ("B1", "A2", False)],
+)
+def test_the_gloss_gate_counts_whole_bands_above_the_target(word, target, gap_at_least_two):
+    from thesis_tool.profiler import level_band
+
+    assert (level_band(word) - level_band(target) >= 2) is gap_at_least_two
+
+
+def test_a_resolved_sense_offers_the_wordnet_gloss_the_drawer_prefills(profiler):
+    tokens = profiler.tokens("He walked along the bank of the river and sat down.")
+    sense = next(s for t, s in profiler.contextual_senses(tokens) if t.lemma_ == "bank")
+
+    assert sense.definition and sense.label.startswith("NOUN: ")
+
+
+def test_an_idiom_comes_with_a_gloss_and_pos_for_the_drawer(profiler):
+    (give_up,) = [
+        m for m in profiler.mwe_profile("We must give up on the plan.").expressions
+        if m.phrase == "give up"
+    ]
+
+    assert give_up.pos == "VERB" and give_up.definition
+    assert give_up.label.startswith("VERB: ")
