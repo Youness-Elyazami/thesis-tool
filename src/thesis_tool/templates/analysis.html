@@ -55,13 +55,13 @@
   <details class="block" id="depth-drawer" data-detected="{{ d.overall_level }}">
     <summary>Show vocabulary depth &amp; idioms (WSD / MWE)</summary>
     {% if analysis.drawer_items %}
-    <p class="muted">Words whose sense in this text belongs to another semantic domain than their commonest one, and non-literal idioms or phrasal verbs. <strong>Auto</strong> leaves an item to the model, <strong>Keep untouched</strong> protects it as written, and <strong>Explain in commas</strong> adds a 3–6 word explanation only if the text right after the item does not already explain it and the item is at least two CEFR bands above the target, or is a secondary sense or idiom and the target is below the passage level. The meaning is automatic (dictionary overlap) and can be wrong: press ✎ to correct it before adapting.</p>
+    <p class="muted">Words whose sense in this text belongs to another semantic domain than their commonest one, and non-literal idioms or phrasal verbs. <strong>Auto</strong> leaves an item to the model, <strong>Keep untouched</strong> protects it as written, and <strong>Explain in commas</strong> adds a 3–6 word explanation only if the text right after the item does not already explain it and the item is at least two CEFR bands above the target, or is a secondary sense or idiom and the target is below the passage level. Single words below B1 (A1/A2) are excluded from comma explanations; idioms are exempt. The meaning is automatic (dictionary overlap) and can be wrong: press ✎ to correct it before adapting.</p>
     <p id="gloss-counter" class="readout" role="status" aria-live="polite">0 / {{ max_comma_glosses }} comma glosses used</p>
     <div class="table">
       <table class="depth">
         <tr><th scope="col">Item</th><th scope="col">Type &amp; POS</th><th scope="col">Active meaning</th><th scope="col">Treatment</th></tr>
         {% for item in analysis.drawer_items %}
-        <tr data-item="{{ item.keyword }}" data-band="{{ (levels.index(item.level) // 2) if item.level else '' }}" data-opaque="{{ 1 if item.opaque else 0 }}" data-transparent="{{ 1 if item.transparent else 0 }}">
+        <tr data-item="{{ item.keyword }}" data-band="{{ (levels.index(item.level) // 2) if item.level else '' }}" data-opaque="{{ 1 if item.opaque else 0 }}" data-mwe="{{ 1 if item.kind == 'Idiom / MWE' else 0 }}" data-transparent="{{ 1 if item.transparent else 0 }}">
           <th scope="row">{{ item.keyword }}{% if item.level %} <span class="badge">{{ item.level }}</span>{% endif %}</th>
           <td>{{ item.kind }} · {{ item.pos }}</td>
           <td>
@@ -152,8 +152,8 @@
         {% endfor %}
         <label class="model-card">
           <input type="radio" name="model_card" form="none" value="">
-          <span class="name">Custom model<small><input type="text" id="custom-model" name="custom_model" data-draft="custom_model" placeholder="Exact name on the server, e.g. llama3.2:3b" aria-label="Custom model name" maxlength="128" autocomplete="off" spellcheck="false"></small></span>
-          <span class="badge">Checking</span>
+          <span class="name">Custom model<small>Exact name on the server<input type="text" id="custom-model" name="custom_model" data-draft="custom_model" placeholder="e.g., mistral:7b" aria-label="Custom model name" maxlength="128" autocomplete="off" spellcheck="false"></small></span>
+          <span class="badge" id="custom-badge" hidden>Checking</span>
         </label>
         <div class="model-foot">
           <span id="model-note" class="muted" role="status" hidden></span>

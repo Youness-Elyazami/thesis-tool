@@ -863,13 +863,14 @@ class Adapter:
 
         Nothing may explain it right after it, and it must sit at least GLOSS_GAP_BANDS
         CEFR bands above the target, or be a domain-shifted sense or non-compositional
-        idiom while the text is simplified below its detected level.
+        idiom while the text is simplified below its detected level. Single words
+        below B1 are never explained; idioms are exempt from that floor.
         """
-        opaque = bool(
-            sense and (sense.shifted or (sense.multiword and not sense.compositional))
-        )
+        idiom = bool(sense and sense.multiword and not sense.compositional)
+        opaque = bool(sense and sense.shifted) or idiom
         band = level_band(level) if level else None
-        if band is not None and band < GLOSS_MIN_BAND:
+        # Single words below B1 stay locked out; an idiom is not its words' level.
+        if band is not None and band < GLOSS_MIN_BAND and not idiom:
             return f"it is {level}, below B1, so it is never explained in commas"
         gap = band - level_band(target) if band is not None else 0
         if not (gap >= GLOSS_GAP_BANDS or (opaque and _steps_down(detected, target))):

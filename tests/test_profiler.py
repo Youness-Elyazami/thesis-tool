@@ -1,5 +1,6 @@
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from cefrpy import CEFRLevel
@@ -1062,3 +1063,46 @@ def test_a_typed_literal_compound_is_marked_compositional(profiler):
 
     assert profiler.keyword_senses("stone wall", tokens)[0].compositional is True
     assert profiler.keyword_senses("heavy metal", tokens)[0].compositional is False
+
+
+@pytest.mark.skipif(
+    profiler_module._corpus("wordnet") is None, reason="WordNet is not installed"
+)
+def test_clause_scoped_wsd_keeps_the_winding_verb_sense(profiler):
+    text = (
+        "The road runs where narrow channels wind sharply toward the Black Sea, "
+        "a fierce coastal wind blows in winter."
+    )
+    verb, noun = [t for t in profiler.tokens(text) if t.lower_ == "wind"]
+
+    sense = profiler.sense_of(verb)
+
+    assert "curves" in sense.definition and "scent" not in sense.definition
+    assert "air moving" in profiler.sense_of(noun).definition
+
+
+def test_local_context_stops_at_the_comma(profiler):
+    text = "Channels wind sharply toward the sea, a fierce coastal storm blows."
+    token = next(t for t in profiler.tokens(text) if t.lower_ == "wind")
+
+    context = profiler_module._local_context(token, set())
+
+    assert "channel" in context and "storm" not in context and "coastal" not in context
+
+
+def test_semcor_prior_beats_a_weak_overlap_for_a_rare_sense(profiler, monkeypatch):
+    class Counted(FakeSynset):
+        def __init__(self, count, **kw):
+            super().__init__(["thing"], **kw)
+            self.tagged = count
+
+        def lemmas(self):
+            return [SimpleNamespace(name=lambda: "thing", count=lambda: self.tagged)]
+
+    rare = Counted(0, definition="a quirky idiom")
+    core = Counted(40, definition="an everyday object")
+    use_corpora(monkeypatch, wordnet=FakeWordNet({("thing", "n"): [rare, core]}))
+
+    chosen = profiler._best_sense(set(), "thing", [rare, core])
+
+    assert chosen is core

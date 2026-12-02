@@ -1436,3 +1436,20 @@ def test_other_pos_words_never_reach_the_drawer(client, fake):
 
     assert 'data-item="monitored"' not in page and 'data-item="shipping"' not in page
     assert "Other POS" not in page
+
+
+def test_the_unselected_custom_model_card_hides_its_badge_and_shows_a_clean_placeholder(client, fake):
+    page = drawer_page(client, fake)
+    css = client.get("/static/stat.css").text
+
+    assert 'placeholder="e.g., mistral:7b"' in page and "Exact name on the server" in page
+    assert '<span class="badge" id="custom-badge" hidden>' in page
+    assert "badge.hidden = !card.value && !(card.checked && model.name);" in page
+    assert ".badge[hidden] { display: none; }" in css
+
+
+def test_the_drawer_note_says_single_words_below_b1_are_excluded(client, fake):
+    page = drawer_page(client, fake)
+
+    assert "Single words below B1 (A1/A2) are excluded from comma explanations" in page
+    assert 'data-mwe="1"' in page and 'row.dataset.mwe !== "1"' in page

@@ -277,7 +277,7 @@
         const gap = row.dataset.band === "" ? 0 : Number(row.dataset.band) - (step >> 1);
         const checked = treatmentOf(row);
         const why = control ? "The control condition shows the text unchanged."
-          : row.dataset.band !== "" && Number(row.dataset.band) < MIN_BAND
+          : row.dataset.band !== "" && Number(row.dataset.band) < MIN_BAND && row.dataset.mwe !== "1"
             ? "Below B1: A1 and A2 words are never explained in commas."
           : !(gap >= GAP_BANDS || (row.dataset.opaque === "1" && step < detected))
             ? `Not ${GAP_BANDS} CEFR bands above ${LEVELS[step]}, and not a secondary sense or idiom simplified below ${drawer.dataset.detected}.`
@@ -532,6 +532,8 @@
         : installed(model) ? (card.checked ? ["ready", "Ready"] : ["installed", "Installed"])
         : ["missing", dock && state.downloadable ? "Click to download" : "Not installed"];
       const badge = card.closest(".model-card").querySelector(".badge");
+      // The custom card shows a status only once it is chosen and names a model.
+      badge.hidden = !card.value && !(card.checked && model.name);
       badge.dataset.state = kind;
       badge.textContent = text;
     }

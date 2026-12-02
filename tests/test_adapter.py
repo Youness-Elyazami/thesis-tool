@@ -2303,18 +2303,30 @@ def test_the_drawer_lists_only_secondary_senses_and_idioms(profiler):
     assert "give up" in keywords
 
 
-def test_an_idiom_rated_below_b1_never_unlocks_a_comma_gloss(profiler):
+def test_an_idiom_below_b1_unlocks_a_comma_gloss_only_when_simplified_down(profiler):
     level = profiler.diagnose(INTRO_CLAUSE).overall_level
-    above = ItemTreatment(item="heavy metal", treatment="comma")
+    item = ItemTreatment(item="heavy metal", treatment="comma")
 
     same, _ = run(profiler, [reply(REWRITE)] * 2, text=INTRO_CLAUSE, level=level,
-                  treatments=[above])  # fmt: skip
+                  treatments=[item])  # fmt: skip
     lower, _ = run(profiler, [reply(REWRITE)] * 2, text=INTRO_CLAUSE, level="A1",
-                   treatments=[above])  # fmt: skip
+                   treatments=[item])  # fmt: skip
 
-    for result in (same, lower):
-        assert result.keywords[0].glossed is False
-        assert any("below B1" in w for w in result.warnings)
+    assert same.keywords[0].glossed is False
+    assert any("not explained in commas" in w for w in same.warnings)
+    assert lower.keywords[0].cefr_level in {"A1", "A2"}
+    assert lower.keywords[0].glossed is True
+
+
+def test_single_words_below_b1_stay_locked_but_idioms_are_exempt(profiler):
+    adapter = Adapter(profiler, FakeOllama())
+    window = profiler.tokens(SOURCE)[:1]
+    shifted = SimpleNamespace(shifted=True, multiword=False, compositional=False)
+    idiom = SimpleNamespace(shifted=False, multiword=True, compositional=False)
+
+    assert "below B1" in adapter._gloss_blocker(window, shifted, "A1", "A1", "C1")
+    assert adapter._gloss_blocker(window, idiom, "A2", "A1", "C1") is None
+    assert adapter._gloss_blocker(window, idiom, "A2", "C1", "C1")  # not simplified down
 
 
 def test_an_adjacent_explanation_blocks_the_gloss_even_far_below_the_level(profiler):

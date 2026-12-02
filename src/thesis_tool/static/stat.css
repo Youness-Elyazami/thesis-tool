@@ -228,6 +228,7 @@ details[open] summary { margin-bottom: 18px; }
 .model-card small input { width: 100%; margin-top: 4px; }
 .model-card small { display: block; color: var(--ink-2); font-weight: 400; font-size: .78rem; }
 .badge { display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px; font-size: .76rem; font-weight: 700; border: 1px solid var(--edge); background: var(--field); color: var(--ink); }
+.badge[hidden] { display: none; }
 .badge[data-state]::before { content: ""; width: 8px; height: 8px; background: var(--ink-2); }
 .badge[data-state=ready]::before, .badge[data-state=installed]::before { background: var(--ink); }
 .badge[data-state=missing]::before { background: transparent; border: 2px solid var(--accent); }

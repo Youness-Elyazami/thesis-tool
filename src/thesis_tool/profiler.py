@@ -44,6 +44,16 @@ WORDNET_POS = {"NOUN": "n", "VERB": "v", "ADJ": "a", "ADV": "r"}
 POLYSEMY_MIN_SYNSETS = 3
 SECONDARY_RANK = 2
 POSSESSIVES = {"'s", "’s", "'", "’"}
+WINDOW = 4  # words either side of a target that can steer its sense
+CLAUSE_BREAKS = {",", ";", ":", ".", "!", "?", "—", "–", "(", ")"}
+# Dependents that are arguments or modifiers of the target's own clause, not adjuncts.
+LOCAL_DEPS = {
+    "nsubj", "nsubjpass", "csubj", "dobj", "obj", "iobj", "pobj", "prep", "advmod", "amod",
+    "compound", "acomp", "attr", "npadvmod", "agent", "dative", "prt", "oprd", "xcomp",
+    "nmod",
+}  # fmt: skip
+CLAUSE_MATES = {"conj", "xcomp", "advcl"}  # comma-free verbs that share the clause
+PRIOR_WEIGHT = 0.5  # one overlapping word outweighs the SemCor prior of a rare sense
 # Multi-word lexemes: contiguous WordNet lemmas of 2-5 words, plus phrasal verbs.
 MWE_LENGTHS = range(2, 6)
 WORDNET_POS_NAMES = {"n": "NOUN", "v": "VERB", "a": "ADJ", "s": "ADJ", "r": "ADV"}
@@ -365,13 +375,45 @@ def _cues(sentence: Iterable[Token], skip: set[int]) -> set[str]:
     }
 
 
-def _lesk(context: set[str], word: str, senses: list):
-    """The sense Lesk picks, else the commonest (first) one."""
-    if len(senses) == 1:
-        return senses[0]
-    from nltk.wsd import lesk
+def _local_context(token: Token, skip: set[int]) -> set[str]:
+    """Cue words of the token's own clause: its head, arguments and modifiers (with a
+    preposition's object), the verb it hangs from and that verb's comma-free coordinated
+    or purpose verbs, and a window of WINDOW words bounded by commas and clause
+    punctuation, so a neighbouring clause cannot steer the sense."""
+    doc = token.doc
+    governor = token.head
+    while governor.dep_ in {"prep", "pobj"} and governor.head is not governor:
+        governor = governor.head
+    near = [token.head, governor, *token.children, *token.head.children]
+    for verb in (governor, token.head):
+        for other in verb.children:
+            if other.dep_ in CLAUSE_MATES:
+                near += [other, *other.children, *(g for c in other.children for g in c.children)]
+    near += [grand for child in near if child.dep_ == "prep" for grand in child.children]
+    near = [
+        other
+        for other in near
+        if (other.dep_ in LOCAL_DEPS or other.pos_ in {"VERB", "AUX"})
+        and not any(w.text in CLAUSE_BREAKS for w in doc[min(token.i, other.i) : max(token.i, other.i) + 1])
+    ]
+    for step in (-1, 1):
+        index = token.i + step
+        while 0 <= index < len(doc) and abs(index - token.i) <= WINDOW:
+            if doc[index].text in CLAUSE_BREAKS:
+                break
+            near.append(doc[index])
+            index += step
+    return _cues([w for w in near if w.lemma_ != token.lemma_], skip | {token.i})
 
-    return lesk(context, word, None, senses) or senses[0]
+
+def _count(synset, lemma: str) -> int:
+    """SemCor tag count of the word within one sense (0 where the corpus is absent)."""
+    try:
+        return sum(
+            entry.count() for entry in synset.lemmas() if entry.name().lower() == lemma
+        )
+    except Exception:  # offline fakes carry no frequencies
+        return 0
 
 
 def _surface_end(token: Token) -> int:
@@ -815,23 +857,50 @@ class LexicalProfiler:
                 )
             )
 
-    def sense_of(self, token: Token) -> Sense | None:
-        """WordNet sense of a content token: spaCy POS plus Lesk over its sentence.
+    @lru_cache(maxsize=8192)  # noqa: B019 - one profiler lives for the whole process
+    def _signature(self, synset) -> frozenset[str]:
+        """Lemmatised content words of a sense's definition, usage examples and
+        immediate hypernym definition. Call under WORDNET_LOCK."""
+        texts = [synset.definition()]
+        texts += getattr(synset, "examples", list)()
+        texts += [parent.definition() for parent in synset.hypernyms()[:1]]
+        return frozenset(
+            token.lemma_.lower()
+            for token in self._nlp(" ".join(texts))
+            if _is_content(token)
+        )
 
-        None without WordNet or for an unlisted word. Lesk keeps WordNet's commonest
-        sense when the context shares no word with any definition.
+    def _best_sense(self, context: set[str], lemma: str, senses: list):
+        """Sense with the most overlap between context and signature, plus a log-scaled
+        SemCor prior so a rare sense cannot win on weak overlap. Ties go to the
+        commonest (first) sense. Call under WORDNET_LOCK."""
+        if len(senses) == 1:
+            return senses[0]
+        name = lemma.replace(" ", "_")
+        scores = [
+            len(context & self._signature(sense))
+            + PRIOR_WEIGHT * math.log1p(_count(sense, name))
+            for sense in senses
+        ]
+        return senses[scores.index(max(scores))]
+
+    def sense_of(self, token: Token) -> Sense | None:
+        """WordNet sense of a content token: spaCy POS plus a clause-scoped Lesk.
+
+        None without WordNet or for an unlisted word. The context is the token's own
+        clause neighbourhood; WordNet's commonest sense wins when nothing overlaps.
         """
         letter = WORDNET_POS.get(token.pos_)
         if letter is None or (wordnet := _corpus("wordnet")) is None:
             return None
         lemma = token.lemma_.lower()
-        context = _cues(token.sent, {token.i})
+        context = _local_context(token, set())
         try:
             with WORDNET_LOCK:
                 senses = wordnet.synsets(lemma, pos=letter)
                 if not senses:
                     return None
-                chosen = _lesk(context, lemma, senses)
+                chosen = self._best_sense(context, lemma, senses)
                 # A homograph used in a POS where another POS has more senses.
                 cross_pos = any(
                     len(wordnet.synsets(lemma, pos=other)) > len(senses)
@@ -887,8 +956,9 @@ class LexicalProfiler:
                 senses = wordnet.synsets(phrase.replace(" ", "_"))
                 if not senses:
                     return None
-                context = _cues(window[0].sent, {token.i for token in window})
-                chosen = _lesk(context, phrase, senses)
+                skip = {token.i for token in window}
+                context = _local_context(window[-1], skip)
+                chosen = self._best_sense(context, phrase, senses)
                 return Sense(
                     pos=WORDNET_POS_NAMES[chosen.pos()],
                     synset=chosen.name(),
