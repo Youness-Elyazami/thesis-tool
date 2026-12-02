@@ -61,3 +61,37 @@ yearn: to want very much
 LEARNER_GLOSSES: dict[str, str] = dict(
     line.split(": ", 1) for line in _ENTRIES.strip().splitlines()
 )
+
+# Function words that cannot end a gloss cut from a longer WordNet definition.
+_DANGLING = frozenset("a an the of to in on at by for with from and or that which".split())
+GLOSS_MIN_WORDS, GLOSS_MAX_WORDS = 3, 6
+
+
+def short_definition(definition: str, limit: int = GLOSS_MAX_WORDS) -> str:
+    """First clause of a WordNet definition, at most `limit` words, no leading article."""
+    clause = definition.split(";")[0].replace(",", " ")
+    words = clause.split("(")[0].split()
+    if len(words) < GLOSS_MIN_WORDS:  # a bare head word: keep the parenthetical too
+        words = clause.replace("(", " ").replace(")", " ").split()
+    while words and words[0].lower() in {"a", "an", "the"}:
+        words.pop(0)
+    words = words[:limit]
+    while words and words[-1].lower() in _DANGLING:
+        words.pop()
+    return " ".join(words)
+
+
+def derive_gloss(definition: str, lemma: str = "") -> str | None:
+    """A 3-6 word learner gloss from a disambiguated WordNet definition, if it fits.
+
+    None if it would be too short, name the word itself or contain a negation.
+    """
+    gloss = short_definition(definition)
+    words = gloss.lower().split()
+    if (
+        len(words) < GLOSS_MIN_WORDS
+        or (lemma and lemma.lower() in words)
+        or {"not", "no", "never", "without", "non"} & set(words)
+    ):
+        return None
+    return gloss

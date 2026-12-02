@@ -847,6 +847,7 @@ def test_comparison_table_covers_every_measure(profiler):
     assert list(table) == [
         "Measured CEFR level", "Composite score (of 6)", "Words",
         "Words per sentence", "Subordinate clauses per sentence",
+        "Polysemous content words (%)", "Secondary-sense usages",
         "B2 words", "C1 words", "C2 words",
     ]
     assert table["Measured CEFR level"] == (result.source_level, result.adapted_level)
@@ -1489,7 +1490,11 @@ def test_result_carries_source_and_adapted_validation_metrics(profiler):
     result, _ = run(profiler, [reply(REWRITE)] * 2)
 
     before, after = profiler.diagnose(SOURCE), profiler.diagnose(REWRITE)
+    depth = profiler.polysemy_profile(SOURCE), profiler.polysemy_profile(REWRITE)
     assert result.validation_metrics == {
+        "source_polysemy_score": depth[0].polysemy_score,
+        "adapted_polysemy_score": depth[1].polysemy_score,
+        "secondary_sense_keyword_count": 0,
         "source_lexical_score": before.lexical_score,
         "adapted_lexical_score": after.lexical_score,
         "source_syntactic_score": before.syntactic_score,
@@ -1945,3 +1950,100 @@ def test_stored_definition_above_the_target_is_not_inserted(profiler):
 
     assert result.adapted_text == adapted
     assert not any("STAT added" in w for w in result.warnings)
+
+
+# --- sense-locked adaptation ---
+
+BANK_SOURCE = (
+    "The bank approved the loan and the money was deposited into the account "
+    "by the local farmers on a Monday morning."
+)
+RIVER_SOURCE = (
+    "They walked along the river bank and fished from the muddy bank all day long."
+)
+DRIFTED = "They went to the bank to ask for a loan and deposit money all day long."
+
+
+def test_protected_keyword_sense_is_passed_to_the_model_and_reported(profiler):
+    result, client = run(
+        profiler, [reply(BANK_SOURCE)] * 2, text=BANK_SOURCE, keywords=["bank"]
+    )
+
+    line = prompt_line(client, "KEYWORD SENSES")
+    assert "bank (NOUN:" in line and "financial institution" in line
+    assert result.keywords[0].sense.secondary
+
+
+def test_secondary_sense_background_words_are_sense_locked(profiler):
+    _, client = run(
+        profiler, [reply(BANK_SOURCE)] * 2, text=BANK_SOURCE, keywords=["farmers"]
+    )
+
+    line = prompt_line(client, "Preserve exact meaning of these contextual words")
+    assert "bank (NOUN:" in line
+    assert "never the word's primary dictionary meaning" in client.prompt()
+
+
+def test_cross_pos_homograph_is_listed_as_a_background_word(profiler):
+    text = "She was content with the small salary and her quiet life at home today."
+    _, client = run(profiler, [reply(text)] * 2, text=text, keywords=["salary"])
+
+    assert "content (ADJ:" in prompt_line(
+        client, "Preserve exact meaning of these contextual words"
+    )
+
+
+def test_keywords_are_not_repeated_among_background_words(profiler):
+    _, client = run(
+        profiler, [reply(BANK_SOURCE)] * 2, text=BANK_SOURCE, keywords=["bank"]
+    )
+
+    assert "Preserve exact meaning" not in client.prompt() or "bank (" not in prompt_line(
+        client, "Preserve exact meaning"
+    )
+
+
+def test_gloss_is_derived_from_the_disambiguated_synset(profiler):
+    from thesis_tool.learner_glosses import derive_gloss
+
+    token = next(t for t in profiler.tokens(BANK_SOURCE) if t.lemma_ == "bank")
+    gloss = derive_gloss(profiler.sense_of(token).definition, "bank")
+
+    assert gloss and 3 <= len(gloss.split()) <= 6
+    assert "financial" in gloss and "sloping" not in gloss
+
+
+def test_sense_drift_triggers_retry_naming_both_meanings(profiler):
+    result, client = run(
+        profiler, [reply(DRIFTED), reply(RIVER_SOURCE)], text=RIVER_SOURCE,
+        keywords=["bank"],
+    )
+
+    feedback = client.calls[1]["messages"][1]["content"]
+    assert "sense drift" in feedback
+    assert "sloping land" in feedback and "financial institution" in feedback
+    assert result.attempts == 2
+
+
+def test_persistent_sense_drift_is_warned(profiler):
+    result, _ = run(profiler, [reply(DRIFTED)] * 2, text=RIVER_SOURCE, keywords=["bank"])
+
+    assert any("changed sense" in w for w in result.warnings)
+
+
+def test_depth_metrics_are_logged_for_secondary_sense_keywords(profiler):
+    result, _ = run(
+        profiler, [reply(BANK_SOURCE)] * 2, text=BANK_SOURCE, keywords=["bank"]
+    )
+
+    metrics = result.validation_metrics
+    assert metrics["secondary_sense_keyword_count"] == 1
+    assert metrics["source_polysemy_score"] is not None
+    assert metrics["adapted_polysemy_score"] is not None
+
+
+def test_analysis_offers_secondary_sense_words_as_depth_targets(profiler):
+    analysis = Adapter(profiler, FakeOllama(OPINION)).analyze(BANK_SOURCE)
+
+    banks = [k for k in analysis.depth_keywords if k.keyword == "bank"]
+    assert banks and banks[0].secondary and banks[0].label.startswith("NOUN:")

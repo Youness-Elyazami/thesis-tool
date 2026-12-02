@@ -12,12 +12,14 @@ import ollama
 from pydantic import BaseModel, BeforeValidator, StringConstraints, ValidationError
 from spacy.tokens import Token
 
-from thesis_tool.learner_glosses import LEARNER_GLOSSES
+from thesis_tool.learner_glosses import LEARNER_GLOSSES, derive_gloss
 from thesis_tool.profiler import (
     CAPTURED_BREAK,
     CONTENT_POS,
     GRANULAR_LEVELS,
     LexicalProfiler,
+    PolysemyProfile,
+    Sense,
     TextDiagnosis,
     american_spelling,
     resolve_target_level,
@@ -41,6 +43,8 @@ COPY_OVERLAP = 0.70  # a rewrite above this 4-gram Jaccard overlap is a copy
 LOWERING_COPY_OVERLAP = 0.55  # the ceiling when lowering by a full CEFR band or more
 MIN_COPY_WORDS = 8  # shorter paragraphs, such as headings, may be kept as they are
 MAX_SUGGESTIONS = 8
+MAX_DEPTH_SUGGESTIONS = 6  # secondary-sense words offered as vocabulary-depth targets
+MAX_BACKGROUND_SENSES = 8  # contextual words whose sense is pinned in one prompt
 EXCERPT_WORDS = 600
 # Multi-paragraph texts over BLOCK_LIMIT words are rewritten block by block.
 BLOCK_TARGET = 235
@@ -212,6 +216,14 @@ class Rewrite(BaseModel):
     adapted_text: NonBlank
 
 
+class DepthKeyword(BaseModel):
+    """A polysemous word used in a secondary sense or an unusual POS in the passage."""
+
+    keyword: str
+    label: str  # "POS: short sense gloss"
+    secondary: bool  # False: only the POS is unusual
+
+
 class Analysis(BaseModel):
     source_text: str
     diagnosis: TextDiagnosis
@@ -221,6 +233,7 @@ class Analysis(BaseModel):
     why_this_level: str | None = None
     suitable_for: str | None = None
     suggested_keywords: list[str]
+    depth_keywords: list[DepthKeyword] = []
     warnings: list[str]
 
 
@@ -242,6 +255,7 @@ class BlockRewrite(NamedTuple):
             "copy" not in failed,
             -len(self.missing),
             -len(self.above),
+            "sense" not in failed,
             "negation" not in failed,
             "cefr" not in failed,
             "undershoot" not in failed,
@@ -258,6 +272,7 @@ class KeywordReport(BaseModel):
     in_source: bool
     glossed: bool
     survived: bool | None  # None when the keyword was not in the source
+    sense: Sense | None = None  # WordNet sense in the source; None without WordNet
 
 
 class ComparisonRow(BaseModel):
@@ -361,7 +376,10 @@ def _precedes_its_head(token: Token) -> bool:
 
 
 def _validation_metrics(
-    before: TextDiagnosis, after: TextDiagnosis
+    before: TextDiagnosis,
+    after: TextDiagnosis,
+    depth: tuple[PolysemyProfile, PolysemyProfile],
+    secondary_keywords: int,
 ) -> dict[str, float | None]:
     metrics = {}
     for prefix, measured in (("source", before), ("adapted", after)):
@@ -372,6 +390,9 @@ def _validation_metrics(
             f"{prefix}_subordinate_clauses": measured.syntactic.clauses_per_sentence,
         }
     return metrics | {
+        "source_polysemy_score": depth[0].polysemy_score,
+        "adapted_polysemy_score": depth[1].polysemy_score,
+        "secondary_sense_keyword_count": secondary_keywords,
         "adapted_connective_density": after.syntactic.connective_density,
         "ngsl_coverage_pct": after.lexical.ngsl_coverage_pct,
         "nawl_coverage_pct": after.lexical.nawl_coverage_pct,
@@ -530,7 +551,11 @@ def _listed(words: set[str]) -> str:
 
 
 def _table_rows(
-    before: TextDiagnosis, after: TextDiagnosis, original: int, count: int
+    before: TextDiagnosis,
+    after: TextDiagnosis,
+    original: int,
+    count: int,
+    depth: tuple[PolysemyProfile, PolysemyProfile],
 ) -> list[ComparisonRow]:
     delta = (count - original) / original * 100
     measures = [
@@ -547,6 +572,11 @@ def _table_rows(
             before.syntactic.clauses_per_sentence,
             after.syntactic.clauses_per_sentence,
         ),
+        (
+            "Polysemous content words (%)",
+            *(p.polysemy_score if p.polysemy_score is not None else "n/a" for p in depth),
+        ),
+        ("Secondary-sense usages", *(p.secondary_usages for p in depth)),
     ]
     rows = [
         ComparisonRow(metric=metric, before=str(old), after=str(new))
@@ -732,7 +762,12 @@ class Adapter:
         added: dict[str, str] = {}
         for report in reports:
             key = " ".join(map(american_spelling, report.lemma.split()))
-            if not (report.glossed and (definition := LEARNER_GLOSSES.get(key))):
+            sense = report.sense
+            # Curated entries assume the dominant sense; otherwise use the sense in use.
+            definition = (
+                None if sense and sense.secondary else LEARNER_GLOSSES.get(key)
+            ) or (derive_gloss(sense.definition, report.lemma) if sense else None)
+            if not (report.glossed and definition):
                 continue
             gloss = f"meaning {definition}"
             if word_count(adapted) + word_count(gloss) > max_words:
@@ -784,6 +819,10 @@ class Adapter:
         return self._comparison(
             self._profiler.diagnose(source),
             self._profiler.diagnose(adapted),
+            (
+                self._profiler.polysemy_profile(source),
+                self._profiler.polysemy_profile(adapted),
+            ),
             source,
             adapted,
             lemmas,
@@ -795,6 +834,7 @@ class Adapter:
         self,
         before: TextDiagnosis,
         after: TextDiagnosis,
+        depth: tuple[PolysemyProfile, PolysemyProfile],
         source: str,
         adapted: str,
         lemmas: list[str],
@@ -814,7 +854,9 @@ class Adapter:
                     glosses[lemma] = gloss
             summary = _change_summary(before, after, lemmas, requested, glosses)
         return Comparison(
-            rows=_table_rows(before, after, word_count(source), word_count(adapted)),
+            rows=_table_rows(
+                before, after, word_count(source), word_count(adapted), depth
+            ),
             glosses=glosses,
             change_summary=summary,
         )
@@ -854,12 +896,27 @@ class Adapter:
             keyword = word.surface_forms[0]
             found = self._profiler.occurrences(keyword, tokens)
             suggested.setdefault(self._target_key(keyword, found), keyword)
+        depth: dict[tuple[str, str], tuple[Token, Sense]] = {}
+        for token, sense in self._profiler.contextual_senses(tokens):
+            if sense.depth_target:
+                depth.setdefault((token.lemma_.lower(), token.pos_), (token, sense))
+        taken = set(suggested)
+        depth_keywords = [
+            DepthKeyword(
+                keyword=token.lower_, label=sense.label, secondary=sense.secondary
+            )
+            for token, sense in sorted(
+                depth.values(), key=lambda pair: not pair[1].secondary
+            )
+            if self._target_key(token.lower_, [[token]]) not in taken
+        ][:MAX_DEPTH_SUGGESTIONS]
         return Analysis(
             source_text=text,
             diagnosis=diagnosis,
             word_count=count,
             model_available=opinion is not None,
             suggested_keywords=list(suggested.values())[:MAX_SUGGESTIONS],
+            depth_keywords=depth_keywords,
             warnings=warnings,
             **(opinion.model_dump(exclude={"suggested_keywords"}) if opinion else {}),
         )
@@ -974,11 +1031,18 @@ class Adapter:
             holders = [index for index, windows in enumerate(matches) if windows]
             for index in holders:
                 # Glossed once, where the word first appears; protected everywhere.
-                routed[index].append(
-                    report
-                    if index == holders[0]
-                    else report.model_copy(update={"glossed": False})
+                # Each block carries the sense the keyword has in that block.
+                sense = next(
+                    iter(self._profiler.keyword_senses(keyword, block_tokens[index])),
+                    None,
                 )
+                if index == holders[0]:
+                    report.sense = sense
+                    routed[index].append(report)
+                else:
+                    routed[index].append(
+                        report.model_copy(update={"glossed": False, "sense": sense})
+                    )
             if not found:
                 warnings.append(
                     f"'{keyword}' does not occur in the source text, so it was not "
@@ -1019,7 +1083,7 @@ class Adapter:
         ]
         failed = {
             check: [n for n, r in enumerate(rewrites, 1) if check in r.failures]
-            for check in ("copy", "cefr", "undershoot", "negation")
+            for check in ("copy", "cefr", "undershoot", "negation", "sense")
         }
         copied = failed["copy"]
         reflowed = [
@@ -1051,6 +1115,12 @@ class Adapter:
                 f"{_in_blocks(failed['undershoot'], len(blocks))}: it measures below "
                 f"the {target} band or its sentences are too short; review before use."
             )
+        if failed["sense"]:
+            warnings.append(
+                "A protected keyword changed sense (WordNet Lesk check)"
+                f"{_in_blocks(failed['sense'], len(blocks))}; read it against the "
+                "source."
+            )
         if failed["negation"]:
             warnings.append(
                 "The number of negations differs from the source"
@@ -1079,10 +1149,15 @@ class Adapter:
         if added := {k: v for r in rewrites for k, v in r.added.items()}:
             listed = "; ".join(f"{word} (“{gloss}”)" for word, gloss in added.items())
             warnings.append(
-                f"STAT added a stored definition that the model left out: {listed}. "
+                "STAT added a stored definition (curated, or derived from the "
+                f"disambiguated WordNet sense) that the model left out: {listed}. "
                 "It is not model output, so check that it fits the sentence."
             )
         after = self._profiler.diagnose(adapted)
+        depth = (
+            self._profiler.polysemy_profile(text),
+            self._profiler.polysemy_profile(adapted),
+        )
         present = [r for r in reports if r.in_source]
         return AdaptationResult(
             source_text=text,
@@ -1108,14 +1183,58 @@ class Adapter:
             comparison=self._comparison(
                 before,
                 after,
+                depth,
                 text,
                 adapted,
                 [r.lemma for r in present],
                 [r.lemma for r in present if r.glossed],
                 condition,
             ),
-            validation_metrics=_validation_metrics(before, after),
+            validation_metrics=_validation_metrics(
+                before,
+                after,
+                depth,
+                sum(bool(r.sense and r.sense.secondary) for r in present),
+            ),
         )
+
+    def _sense_drift(
+        self, reports: list[KeywordReport], tokens: list[Token], missing: list[str]
+    ) -> str | None:
+        """Retry feedback for keywords whose WordNet sense differs from the source's."""
+        drifted = []
+        for report in reports:
+            intended = report.sense
+            if intended is None or intended.synsets < 2 or report.keyword in missing:
+                continue
+            found = self._profiler.keyword_senses(report.keyword, tokens)
+            if found and all(sense.synset != intended.synset for sense in found):
+                drifted.append(
+                    f"'{report.keyword}' now reads as {found[0].label} but must keep "
+                    f"the source meaning {intended.label}"
+                )
+        if not drifted:
+            return None
+        return (
+            f"sense drift: {'; '.join(drifted)}, so use each keyword in its "
+            "original sense"
+        )
+
+    def _background_senses(self, text: str, protected: list[str]) -> dict[str, Sense]:
+        """Non-keyword words used in a secondary sense or an unusual POS, by lemma."""
+        tokens = self._profiler.tokens(text)
+        skip = {
+            token.i
+            for keyword in protected
+            for window in self._profiler.occurrences(keyword, tokens)
+            for token in window
+        }
+        found: dict[str, Sense] = {}
+        for token, sense in self._profiler.contextual_senses(tokens, skip):
+            if sense.depth_target:
+                found.setdefault(token.lemma_.lower(), sense)
+        ranked = sorted(found.items(), key=lambda item: not item[1].secondary)
+        return dict(ranked[:MAX_BACKGROUND_SENSES])
 
     def _verify(
         self,
@@ -1139,6 +1258,8 @@ class Adapter:
             failures["keywords"] = (
                 f"it lost the keywords: {', '.join(missing)}, so include each one"
             )
+        if drift := self._sense_drift(reports, tokens, missing):
+            failures["sense"] = drift
         above = self._profiler.words_above(adapted, target, protected, source)
         if above:
             listed = list(above)[:MAX_FEEDBACK_WORDS]
@@ -1212,6 +1333,7 @@ class Adapter:
             reports,
             _steps_down(before.overall_level, target) > 0,
             before.proper_nouns,
+            self._background_senses(text, protected),
         )
         feedback = ""
         candidates: list[BlockRewrite] = []
@@ -1253,6 +1375,7 @@ class Adapter:
         reports: list[KeywordReport],
         lowering: bool,
         names: list[str],
+        background: dict[str, Sense],
     ) -> str:
         original = word_count(text)
         low, high = _word_range(original)
@@ -1307,6 +1430,21 @@ class Adapter:
                 "Every keyword listed below must appear in the rewrite; inflection "
                 "is allowed, replacement is not."
             )
+        if senses := [f"{r.keyword} ({r.sense.label})" for r in reports if r.sense]:
+            lines += [
+                f"KEYWORD SENSES: {'; '.join(senses)}",
+                "Each keyword must keep exactly this meaning and part of speech; never "
+                "shift it to another dictionary sense.",
+            ]
+        if background:
+            listed = "; ".join(
+                f"{word} ({sense.label})" for word, sense in background.items()
+            )
+            lines += [
+                f"Preserve exact meaning of these contextual words: {listed}",
+                "If you keep or paraphrase one of them, match that specific contextual "
+                "sense, never the word's primary dictionary meaning.",
+            ]
         if gloss:
             lines += [
                 f"GLOSS: {gloss}",

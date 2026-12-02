@@ -89,6 +89,14 @@
           {% endfor %}
         </div>
         {% endif %}
+        {% if analysis.depth_keywords %}
+        <p class="muted">Vocabulary-depth targets: used in a less common sense or part of speech here.</p>
+        <div class="chips">
+          {% for item in analysis.depth_keywords %}
+          <button type="button" class="chip" data-keyword="{{ item.keyword }}" aria-pressed="false" title="{{ item.label }}">{{ icon("plus") }}{{ icon("check") }}{{ item.keyword }} <span class="badge">depth / {{ "secondary sense" if item.secondary else "other POS" }}</span> <small>{{ item.label }}</small></button>
+          {% endfor %}
+        </div>
+        {% endif %}
         <label for="protected_keywords">Protected keywords (comma-separated)</label>
         <input type="text" id="protected_keywords" name="protected_keywords" data-draft="protected_keywords">
       </fieldset>

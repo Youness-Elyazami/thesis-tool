@@ -789,3 +789,57 @@ def test_possessive_brand_names_keep_their_surface_form(profiler):
     diagnosis = profiler.diagnose("McDonald's and Burger King's burgers taste good.")
 
     assert diagnosis.proper_nouns == ["McDonald's", "Burger King's"]
+
+
+# --- word sense disambiguation and polysemy depth ---
+
+ADJ_CONTENT = "She was content with the small salary."
+NOUN_CONTENT = "The content of the report was dull."
+FINANCE_BANK = "The bank approved the loan and the money was deposited."
+RIVER_BANK = "They walked along the river bank and fished from it."
+
+
+def sense(profiler, text: str, lemma: str):
+    token = next(t for t in profiler.tokens(text) if t.lemma_.lower() == lemma)
+    return profiler.sense_of(token)
+
+
+def test_content_is_resolved_by_pos_adjective_versus_noun(profiler):
+    adjective = sense(profiler, ADJ_CONTENT, "content")
+    noun = sense(profiler, NOUN_CONTENT, "content")
+
+    assert (adjective.pos, noun.pos) == ("ADJ", "NOUN")
+    assert "satisf" in adjective.definition
+    assert "included" in noun.definition
+    assert adjective.synset != noun.synset
+
+
+def test_bank_is_resolved_within_one_pos_by_sentence_context(profiler):
+    river = sense(profiler, RIVER_BANK, "bank")
+    money = sense(profiler, FINANCE_BANK, "bank")
+
+    assert river.pos == money.pos == "NOUN"
+    assert "sloping land" in river.definition and river.rank == 1
+    assert "financial institution" in money.definition and money.secondary
+    assert money.polysemous and river.label.startswith("NOUN: sloping land")
+
+
+def test_cross_pos_use_is_flagged(profiler):
+    assert sense(profiler, ADJ_CONTENT, "content").cross_pos
+    assert not sense(profiler, NOUN_CONTENT, "content").cross_pos
+
+
+def test_senses_are_unavailable_without_wordnet(profiler, monkeypatch):
+    use_corpora(monkeypatch)
+
+    assert sense(profiler, RIVER_BANK, "bank") is None
+    assert profiler.polysemy_profile(RIVER_BANK).polysemy_score is None
+
+
+def test_polysemy_profile_counts_polysemous_and_secondary_usages(profiler):
+    finance = profiler.polysemy_profile(FINANCE_BANK)
+    river = profiler.polysemy_profile(RIVER_BANK)
+
+    assert finance.polysemous_words >= 1 and finance.secondary_usages >= 1
+    assert 0 < (finance.polysemy_score or 0) <= 100
+    assert river.polysemous_words >= 1

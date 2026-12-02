@@ -14,6 +14,8 @@ from pydantic import BaseModel
 from spacy.tokens import Doc, Token
 from wordfreq import zipf_frequency
 
+from thesis_tool.learner_glosses import short_definition
+
 # "X+" sits halfway between X and the next level. Index i is score 1.0 + i / 2.
 GRANULAR_LEVELS = (
     "A1", "A1+", "A2", "A2+", "B1", "B1+", "B2", "B2+", "C1", "C1+", "C2",
@@ -35,6 +37,10 @@ EVERYDAY_WORDS = {"anytime": CEFRLevel.B1, "combo": CEFRLevel.B1}
 CORPORA = ("wordnet", "names")
 WORDNET_LOCK = threading.Lock()  # the reader shares file handles between threads
 WORDNET_POS = {"NOUN": "n", "VERB": "v", "ADJ": "a", "ADV": "r"}
+# Vocabulary depth: a word is polysemous from this many WordNet senses in its POS, and
+# a use is secondary when the resolved sense is not among the commonest (SemCor order).
+POLYSEMY_MIN_SYNSETS = 3
+SECONDARY_RANK = 2
 POSSESSIVES = {"'s", "’s", "'", "’"}
 # WordNet lexicographer files of nouns a learner can picture: people, foods, objects.
 CONCRETE_LEXNAMES = {
@@ -183,6 +189,41 @@ class ProfileResult(BaseModel):
     target_words: list[TargetWord]
 
 
+class Sense(BaseModel):
+    """A content word's WordNet sense, resolved from its sentence."""
+
+    pos: str  # spaCy POS: NOUN, VERB, ADJ or ADV
+    synset: str
+    definition: str
+    rank: int  # 1 = commonest sense of the lemma in this POS
+    synsets: int  # senses of the lemma in this POS
+    cross_pos: bool = False  # another POS of the lemma has more senses
+
+    @property
+    def polysemous(self) -> bool:
+        return self.synsets >= POLYSEMY_MIN_SYNSETS
+
+    @property
+    def depth_target(self) -> bool:
+        """A secondary sense of a polysemous word, or a homograph in a minor POS."""
+        return self.cross_pos or (self.polysemous and self.secondary)
+
+    @property
+    def secondary(self) -> bool:
+        return self.rank >= SECONDARY_RANK
+
+    @property
+    def label(self) -> str:
+        return f"{self.pos}: {short_definition(self.definition, 8)}"
+
+
+class PolysemyProfile(BaseModel):
+    content_words: int  # content-word tokens that were resolved
+    polysemous_words: int
+    secondary_usages: int  # polysemous tokens used in a non-primary sense
+    polysemy_score: float | None  # % of content-word tokens that are polysemous
+
+
 class LexicalMetrics(BaseModel):
     content_lemmas: int  # unique (lemma, POS) pairs
     cefr_distribution: dict[str, int]
@@ -231,6 +272,18 @@ def _is_content(token: Token) -> bool:
         or token.like_email
         or any(char.isdigit() for char in token.text)
     )
+
+
+def _is_cue(token: Token) -> bool:
+    """Whether a word can steer Lesk: a noun, verb or name, or a rare (domain) adjective.
+
+    Everyday modifiers such as "long" share words with many definitions and hijack it.
+    """
+    if token.is_stop or not token.is_alpha:
+        return False
+    if token.pos_ == "ADJ":
+        return zipf_frequency(token.lemma_.lower(), "en") < EVERYDAY_ZIPF
+    return token.pos_ in {"NOUN", "VERB", "PROPN"}
 
 
 def _surface_end(token: Token) -> int:
@@ -666,6 +719,85 @@ class LexicalProfiler:
                     and synset in wordnet.synsets(word, pos=letter)[:HINT_SENSES]
                 )
             )
+
+    def sense_of(self, token: Token) -> Sense | None:
+        """WordNet sense of a content token: spaCy POS plus Lesk over its sentence.
+
+        None without WordNet or for an unlisted word. Lesk keeps WordNet's commonest
+        sense when the context shares no word with any definition.
+        """
+        letter = WORDNET_POS.get(token.pos_)
+        if letter is None or (wordnet := _corpus("wordnet")) is None:
+            return None
+        lemma = token.lemma_.lower()
+        context = {
+            form
+            for other in token.sent
+            if other.i != token.i and _is_cue(other)
+            for form in (other.lower_, other.lemma_.lower())
+        }
+        try:
+            with WORDNET_LOCK:
+                senses = wordnet.synsets(lemma, pos=letter)
+                if not senses:
+                    return None
+                chosen = senses[0]
+                if len(senses) > 1:
+                    from nltk.wsd import lesk
+
+                    chosen = lesk(context, lemma, None, senses) or chosen
+                # A homograph used in a POS where another POS has more senses.
+                cross_pos = any(
+                    len(wordnet.synsets(lemma, pos=other)) > len(senses)
+                    for other in WORDNET_POS.values()
+                )
+                return Sense(
+                    pos=token.pos_,
+                    synset=chosen.name(),
+                    definition=chosen.definition(),
+                    rank=senses.index(chosen) + 1,
+                    synsets=len(senses),
+                    cross_pos=cross_pos,
+                )
+        except Exception:  # a damaged corpus must never stop STAT
+            return None
+
+    def keyword_senses(self, keyword: str, tokens: list[Token]) -> list[Sense]:
+        """Sense of each occurrence of a keyword (resolved on its last content word)."""
+        senses = []
+        for window in self.occurrences(keyword, tokens):
+            for token in reversed(window):
+                if token.pos_ in CONTENT_POS and (sense := self.sense_of(token)):
+                    senses.append(sense)
+                    break
+        return senses
+
+    def contextual_senses(
+        self, tokens: list[Token], skip: set[int] = frozenset()
+    ) -> list[tuple[Token, Sense]]:
+        """Resolved senses of ordinary content words, skipping token indices in `skip`."""
+        found = []
+        for token in tokens:
+            if (
+                token.i in skip
+                or not _is_content(token)
+                or (not token.is_lower and self.is_name(token))
+            ):
+                continue
+            if sense := self.sense_of(token):
+                found.append((token, sense))
+        return found
+
+    def polysemy_profile(self, text: str) -> PolysemyProfile:
+        """Vocabulary-depth profile; the score is None if no word could be resolved."""
+        senses = [s for _, s in self.contextual_senses(self.tokens(unwrap_lines(text)))]
+        many = [s for s in senses if s.polysemous]
+        return PolysemyProfile(
+            content_words=len(senses),
+            polysemous_words=len(many),
+            secondary_usages=sum(s.secondary for s in many),
+            polysemy_score=_percentage(len(many), len(senses)) if senses else None,
+        )
 
     def parse(self, text: str) -> Doc:
         """Tagged and lemmatised document, from the shared spaCy pipeline."""

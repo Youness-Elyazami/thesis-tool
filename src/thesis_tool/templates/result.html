@@ -101,11 +101,12 @@
   <h3>Protected keywords</h3>
   <div class="table">
     <table>
-      <tr><th scope="col">Keyword</th><th scope="col">CEFR</th><th scope="col">Gloss requested</th><th scope="col">Gloss detected</th><th scope="col">Survived</th></tr>
+      <tr><th scope="col">Keyword</th><th scope="col">CEFR</th><th scope="col">Sense</th><th scope="col">Gloss requested</th><th scope="col">Gloss detected</th><th scope="col">Survived</th></tr>
       {% for k in result.keywords %}
       <tr>
         <td>{{ k.keyword }}</td>
         <td>{{ k.cefr_level or "unrated" }}</td>
+        <td>{% if k.sense %}{{ k.sense.label }}{% if k.sense.secondary %} <span class="badge">secondary sense</span>{% endif %}{% else %}n/a{% endif %}</td>
         <td>{{ "yes" if k.glossed else "no" }}</td>
         <td>{{ result.comparison.glosses.get(k.lemma, "none") }}</td>
         <td>{% if not k.in_source %}<span class="survival absent">not in source</span>{% elif k.survived %}<span class="survival">{{ icon("check") }}yes</span>{% else %}<span class="survival lost">{{ icon("close") }}NO</span>{% endif %}</td>

@@ -45,6 +45,10 @@ COLUMNS = {
     "adapted_connective_density": "REAL",
     "ngsl_coverage_pct": "REAL",  # of the adapted text
     "nawl_coverage_pct": "REAL",  # of the adapted text
+    # Vocabulary depth (WordNet WSD): % of content words that are polysemous.
+    "source_polysemy_score": "REAL",
+    "adapted_polysemy_score": "REAL",
+    "secondary_sense_keyword_count": "INTEGER",  # protected keywords, source sense
 }
 HEADER = ["id", *COLUMNS]
 HISTORY_COLUMNS = (
