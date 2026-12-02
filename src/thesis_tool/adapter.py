@@ -559,12 +559,17 @@ def _listed(words: set[str]) -> str:
     return ", ".join(names[:MAX_LISTED_WORDS]) + more
 
 
+def _na(value: float | None) -> float | str:
+    return "n/a" if value is None else value
+
+
 def _table_rows(
     before: TextDiagnosis,
     after: TextDiagnosis,
     original: int,
     count: int,
     depth: tuple[PolysemyProfile, PolysemyProfile],
+    mwe: tuple[MweProfile, MweProfile],
 ) -> list[ComparisonRow]:
     delta = (count - original) / original * 100
     measures = [
@@ -586,6 +591,8 @@ def _table_rows(
             *(p.polysemy_score if p.polysemy_score is not None else "n/a" for p in depth),
         ),
         ("Secondary-sense usages", *(p.secondary_usages for p in depth)),
+        ("Multi-word expressions", *(_na(p.mwe_count) for p in mwe)),
+        ("MWE density (per 100 words)", *(_na(p.mwe_density) for p in mwe)),
     ]
     rows = [
         ComparisonRow(metric=metric, before=str(old), after=str(new))
@@ -832,6 +839,7 @@ class Adapter:
                 self._profiler.polysemy_profile(source),
                 self._profiler.polysemy_profile(adapted),
             ),
+            (self._profiler.mwe_profile(source), self._profiler.mwe_profile(adapted)),
             source,
             adapted,
             lemmas,
@@ -844,6 +852,7 @@ class Adapter:
         before: TextDiagnosis,
         after: TextDiagnosis,
         depth: tuple[PolysemyProfile, PolysemyProfile],
+        mwe: tuple[MweProfile, MweProfile],
         source: str,
         adapted: str,
         lemmas: list[str],
@@ -864,7 +873,7 @@ class Adapter:
             summary = _change_summary(before, after, lemmas, requested, glosses)
         return Comparison(
             rows=_table_rows(
-                before, after, word_count(source), word_count(adapted), depth
+                before, after, word_count(source), word_count(adapted), depth, mwe
             ),
             glosses=glosses,
             change_summary=summary,
@@ -1202,6 +1211,7 @@ class Adapter:
                 before,
                 after,
                 depth,
+                mwe,
                 text,
                 adapted,
                 [r.lemma for r in present],

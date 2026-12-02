@@ -851,6 +851,7 @@ def test_comparison_table_covers_every_measure(profiler):
         "Measured CEFR level", "Composite score (of 6)", "Words",
         "Words per sentence", "Subordinate clauses per sentence",
         "Polysemous content words (%)", "Secondary-sense usages",
+        "Multi-word expressions", "MWE density (per 100 words)",
         "B2 words", "C1 words", "C2 words",
     ]
     assert table["Measured CEFR level"] == (result.source_level, result.adapted_level)
@@ -2150,3 +2151,20 @@ def test_without_wordnet_there_are_no_idiom_instructions_or_mwe_metrics(
     metrics = result.validation_metrics
     assert metrics["source_mwe_count"] is metrics["adapted_mwe_density"] is None
     assert Adapter(profiler, FakeOllama(OPINION)).analyze(IDIOM_SOURCE).mwe_keywords == []
+
+
+def test_comparison_table_reports_mwe_count_and_density(profiler, monkeypatch):
+    result, _ = run(profiler, [reply(IDIOM_REWRITE)] * 2, text=IDIOM_SOURCE)
+
+    table = rows(result)
+    before, after = profiler.mwe_profile(IDIOM_SOURCE), profiler.mwe_profile(IDIOM_REWRITE)
+    assert table["Multi-word expressions"] == (str(before.mwe_count), str(after.mwe_count))
+    assert table["MWE density (per 100 words)"] == (
+        str(before.mwe_density), str(after.mwe_density)
+    )
+
+    use_corpora(monkeypatch)
+    offline = Adapter(profiler, FakeOllama()).compare(
+        IDIOM_SOURCE, IDIOM_REWRITE, [], [], "i_plus_1_targeted"
+    )
+    assert {r.metric: r.after for r in offline.rows}["Multi-word expressions"] == "n/a"
