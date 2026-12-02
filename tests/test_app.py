@@ -1333,3 +1333,50 @@ def test_earlier_condition_values_keep_a_readable_label(client, fake):
     page = client.get("/").text
 
     assert "General Level Rewrite (No Glosses), earlier version" in page
+
+
+def test_the_drawer_shows_a_wrapped_meaning_with_a_pencil_and_a_hidden_input(client, fake):
+    page = drawer_page(client, fake)
+
+    row = re.search(r'<tr data-item="give up".*?</tr>', page, re.S).group()
+    assert '<span class="meaning-text">' in row and 'class="pencil"' in row
+    editor = re.search(r'<span class="meaning-edit" hidden>(.*?)</span>', row, re.S).group(1)
+    assert 'class="meaning"' in editor and 'class="confirm"' in editor
+    assert row.count('class="meaning"') == 1  # the one input the form reads
+
+
+def test_the_pencil_edit_updates_the_text_and_the_submitted_value(client, fake):
+    page = drawer_page(client, fake)
+
+    assert 'meaning: row.querySelector(".meaning").value.trim()' in page
+    assert "text.textContent = input.value;" in page
+    assert 'input.setAttribute("value", input.value);' in page
+    assert 'event.key === "Escape"' in page and "Enter must not start an adaptation" in page
+    assert ".meaning-text { display: inline;" in client.get("/static/stat.css").text
+
+
+def test_an_edited_meaning_is_logged_intact(client, fake):
+    meaning = "to stop trying, even when hard"
+    page = adapt(client, fake, item_treatments=treatments(("abandon", "keep", meaning))).text
+
+    assert meaning in page and "researcher-confirmed" in page
+
+
+def test_the_gate_is_reevaluated_on_target_and_condition_changes(client, fake):
+    page = drawer_page(client, fake)
+
+    assert "const detected = LEVELS.indexOf(drawer.dataset.detected);" in page
+    assert 'row.dataset.opaque === "1" && step < detected' in page
+    assert 'if (field.id === "target_level"' in page and "showSetup();" in page
+    assert 'if (field.id === "condition_group") { showSetup(); render(); }' in page
+    assert "The text right after it already explains it." in page
+
+
+def test_other_pos_words_never_reach_the_drawer(client, fake):
+    fake.replies.append(OPINION | {"suggested_keywords": []})
+    page = client.post(
+        "/analyze", data={"text": "The monitored patients rested. The shipping costs rose."}
+    ).text
+
+    assert 'data-item="monitored"' not in page and 'data-item="shipping"' not in page
+    assert "Other POS" not in page

@@ -864,10 +864,10 @@ def test_a_contiguous_idiom_is_one_lexical_unit_with_a_gloss(profiler):
 
 
 def test_wordnet_compounds_are_matched_on_lemmas_in_any_inflection(profiler):
-    found = mwes(profiler, "They sat down and ate ice creams.")
+    found = mwes(profiler, "They sat down and ate hot dogs.")
 
     assert found["sit down"].surface == "sat down"
-    assert found["ice cream"].surface == "ice creams"
+    assert found["hot dog"].surface == "hot dogs"
 
 
 def test_contiguous_and_separable_phrasal_verbs_are_single_lexemes(profiler):
@@ -985,3 +985,80 @@ def test_an_idiom_comes_with_a_gloss_and_pos_for_the_drawer(profiler):
 
     assert give_up.pos == "VERB" and give_up.definition
     assert give_up.label.startswith("VERB: ")
+
+
+# --- the adjacent context-explanation check ---
+
+
+def _cue_after(profiler, text, phrase):
+    tokens = profiler.tokens(text)
+    (window, *_) = profiler.occurrences(phrase, tokens)
+    from thesis_tool.profiler import cue_follows
+
+    return cue_follows(window)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Fans of heavy metal (a loud rock genre) filled the hall.",
+        "Fans of heavy metal — a loud rock genre — filled the hall.",
+        "Fans love heavy metal, meaning loud rock, all night.",
+        "Fans love heavy metal such as old Sabbath albums.",
+        "Fans love heavy metal, i.e. loud rock, all night.",
+        "Fans love heavy metal e.g. old Sabbath albums.",
+    ],
+)
+def test_a_cue_right_after_the_item_counts_as_an_explanation(profiler, text):
+    assert _cue_after(profiler, text, "heavy metal") is True
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Unlike tourists who avoid noise (and crowds), heavy metal fans love the noise.",
+        "Unlike tourists, heavy metal fans, as a rule, love the noise.",
+        "Meaning well, fans love heavy metal every night.",
+        "Fans love heavy metal; they also love folk.",
+    ],
+)
+def test_an_earlier_cue_in_the_sentence_does_not_explain_the_item(profiler, text):
+    assert _cue_after(profiler, text, "heavy metal") is False
+
+
+# --- semantic-domain shift and compositionality ---
+
+
+def test_a_secondary_sense_in_another_domain_is_shifted(profiler):
+    bank = sense(profiler, "She deposited money in the bank.", "bank")
+    spring = sense(profiler, "The water spring flows from the hill.", "spring")
+
+    assert bank.secondary and bank.lexname != bank.primary_lexname and bank.shifted
+    assert spring.shifted and spring.lexname != spring.primary_lexname
+
+
+def test_a_secondary_sense_in_the_same_domain_is_not_shifted(profiler):
+    channel = sense(profiler, "We changed the channels on the television.", "channel")
+    assert channel.secondary is True
+    assert profiler.sense_of(
+        next(t for t in profiler.tokens("The school rules are strict.") if t.lemma_ == "rule")
+    ).shifted is False
+
+
+def test_primary_senses_are_never_shifted(profiler):
+    assert sense(profiler, "He sat near the bank of the river.", "bank").shifted is False
+
+
+def test_literal_compounds_are_not_idioms_but_non_compositional_ones_are(profiler):
+    literal = mwes(profiler, "The stone wall, the water level and the root system were old.")
+    kept = mwes(profiler, "Fans love heavy metal. It was out of this world. We give up.")
+
+    assert literal == {}
+    assert {"heavy metal", "out of this world", "give up"} <= set(kept)
+
+
+def test_a_typed_literal_compound_is_marked_compositional(profiler):
+    tokens = profiler.tokens("The stone wall stood. Fans love heavy metal.")
+
+    assert profiler.keyword_senses("stone wall", tokens)[0].compositional is True
+    assert profiler.keyword_senses("heavy metal", tokens)[0].compositional is False

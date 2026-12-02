@@ -57,6 +57,18 @@ CONCRETE_LEXNAMES = {
     "noun.person", "noun.food", "noun.artifact", "noun.animal", "noun.plant",
     "noun.object", "noun.substance", "noun.body",
 }  # fmt: skip
+# A two-word compound is literal when both words are everyday (to B1) and its gloss names them.
+COMPOSITIONAL_MAX_LEVEL = CEFRLevel.B1
+# Text right after an item that explains it: "(", a dash, "meaning", "such as", "i.e.", "e.g.".
+CUE_AFTER = re.compile(r"(?i)\s*(?:[(—–]|,?\s*(?:meaning|such as|i\.e\.|e\.g\.)(?!\w))")
+# ", <1-6 word definitional phrase>" right after an item: an appositive explanation.
+APPOSITIVE_AFTER = re.compile(r"\s*,\s*(\w[\w'’-]*(?:\s+[\w'’-]+){0,5})\s*(?=[,.;:!?]|$)")
+# A comma segment opening with one of these continues the sentence; it is no gloss.
+NOT_GLOSS_OPENERS = frozenset(
+    "after also although and as because before but he however if i it nor since so "
+    "she then there they this though unless until we when where whereas which while "
+    "who yet you".split()
+)
 HINT_SENSES = 3 # synonym hints come from a word's commonest senses
 HINT_MIN_ZIPF = 4.0  # rarer synonyms would not help a learner
 
@@ -209,6 +221,9 @@ class Sense(BaseModel):
     synsets: int  # senses of the lemma in this POS
     cross_pos: bool = False  # another POS of the lemma has more senses
     multiword: bool = False  # an idiom, compound or phrasal verb read as one unit
+    compositional: bool = False  # a literal two-word compound: its meaning is its parts'
+    lexname: str = ""  # WordNet domain of the resolved sense, e.g. "noun.possession"
+    primary_lexname: str = ""  # domain of the lemma's commonest sense in this POS
 
     @property
     def polysemous(self) -> bool:
@@ -222,6 +237,15 @@ class Sense(BaseModel):
     @property
     def secondary(self) -> bool:
         return self.rank >= SECONDARY_RANK
+
+    @property
+    def shifted(self) -> bool:
+        """A secondary sense in another semantic domain than the commonest sense.
+
+        Splits within one domain ("rules", "channels") are minor polysemy and, like a
+        spurious Lesk pick, are not treated as a different meaning.
+        """
+        return self.secondary and self.lexname != self.primary_lexname
 
     @property
     def label(self) -> str:
@@ -289,6 +313,20 @@ class TextDiagnosis(BaseModel):
     overall_level: str | None
     reasoning: str | None  # why the text is at this level
     proper_nouns: list[str]  # names and brands as written, in order of first use
+
+
+def cue_follows(window: list[Token]) -> bool:
+    """Whether the words right after an item explain it.
+
+    Only the text immediately after the item counts: "(", a dash, "meaning", "such as",
+    "i.e.", "e.g.", or an appositive ", <1-6 word phrase>,". An earlier clause never does.
+    """
+    last = window[-1]
+    rest = last.doc.text[last.idx + len(last.text) : last.sent.end_char]
+    if CUE_AFTER.match(rest):
+        return True
+    appositive = APPOSITIVE_AFTER.match(rest)
+    return bool(appositive) and appositive[1].split()[0].lower() not in NOT_GLOSS_OPENERS
 
 
 def _is_word(token: Token) -> bool:
@@ -806,6 +844,8 @@ class LexicalProfiler:
                     rank=senses.index(chosen) + 1,
                     synsets=len(senses),
                     cross_pos=cross_pos,
+                    lexname=chosen.lexname(),
+                    primary_lexname=senses[0].lexname(),
                 )
         except Exception:  # a damaged corpus must never stop STAT
             return None
@@ -856,9 +896,41 @@ class LexicalProfiler:
                     rank=senses.index(chosen) + 1,
                     synsets=len(senses),
                     multiword=True,
+                    compositional=self._compositional(window, chosen),
                 )
         except Exception:  # a damaged corpus must never stop STAT
             return None
+
+    def _compositional(self, window: list[Token], synset) -> bool:
+        """Whether a contiguous two-word compound is literal: "stone wall", not "heavy metal".
+
+        Both words must be everyday (A1-B1) and each must be named by the sense: its lemma
+        recurs in the gloss or hypernyms, or one of its own senses is a kind of the same
+        hypernym ("stone wall" and "wall" are both kinds of fence). Call under WORDNET_LOCK.
+        """
+        wordnet = _corpus("wordnet")
+        if wordnet is None or len(window) != 2 or window[-1].dep_ == "prt":
+            return False
+        parents = set(synset.hypernyms())
+        named = {token.lemma_.lower() for token in self.parse(synset.definition())}
+        named |= {
+            part
+            for parent in parents
+            for name in parent.lemma_names()
+            for part in name.lower().split("_")
+        }
+        return all(
+            token.pos_ in CONTENT_POS
+            and self.lookup(lemma := token.lemma_.lower(), token.pos_)[0] <= COMPOSITIONAL_MAX_LEVEL
+            and (
+                lemma in named
+                or any(
+                    parents & set(sense.hypernyms())
+                    for sense in wordnet.synsets(lemma, pos=WORDNET_POS[token.pos_])
+                )
+            )
+            for token in window
+        )
 
     def _mwe_matcher(self, wordnet) -> PhraseMatcher:
         """Matcher over WordNet's multi-word lemmas, built once per corpus."""
@@ -932,6 +1004,11 @@ class LexicalProfiler:
             ):
                 continue
             entry = self._mwe_entry(wordnet, span.text)
+            if entry and span.text not in EXTRA_MWES:
+                with WORDNET_LOCK:
+                    commonest = wordnet.synsets(span.text.replace(" ", "_"))[0]
+                    if self._compositional(list(tokens), commonest):
+                        continue
             # "go to" is a verb and its preposition, not a lexeme (a particle is above).
             if entry and not (
                 len(tokens) == 2 and entry[0] == "v" and tokens[-1].pos_ == "ADP"

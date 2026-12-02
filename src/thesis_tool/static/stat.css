@@ -380,7 +380,12 @@ dialog.drawer::backdrop { background: var(--backdrop); }
 /* Diagnosis drawer: one row per detected secondary-sense word or idiom. */
 .depth { width: 100%; }
 .depth td { vertical-align: top; }
-.depth .meaning { min-width: 16rem; min-height: 34px; padding: 4px 8px; }
+.depth td:nth-child(3) { min-width: 16rem; }
+.meaning-text { display: inline; overflow-wrap: anywhere; }
+.meaning-edit { display: flex; gap: 6px; align-items: center; }
+.meaning-edit[hidden] { display: none; }
+.depth .meaning { flex: 1; min-width: 0; min-height: 34px; padding: 4px 8px; }
+.pencil, .confirm { display: inline-block; min-width: 0; min-height: 0; margin-left: 4px; padding: 0 6px; font: inherit; line-height: 1.4; cursor: pointer; }
 .depth .treatment { min-width: 13rem; }
 .depth .treatment label.check { margin-bottom: 4px; }
 .depth .treatment label.check:has(input:disabled) { opacity: .55; cursor: not-allowed; }

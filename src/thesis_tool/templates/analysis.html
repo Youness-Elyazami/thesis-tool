@@ -55,7 +55,7 @@
   <details class="block" id="depth-drawer" data-detected="{{ d.overall_level }}">
     <summary>Show vocabulary depth &amp; idioms (WSD / MWE)</summary>
     {% if analysis.drawer_items %}
-    <p class="muted">Words used in a secondary sense and idioms or phrasal verbs. <strong>Auto</strong> leaves an item to the model, <strong>Keep untouched</strong> protects it as written, and <strong>Explain in commas</strong> adds a 3–6 word explanation only if the item is at least two CEFR bands above the target (or an opaque sense or idiom) and its sentence does not already explain it. Correct a wrong meaning before adapting.</p>
+    <p class="muted">Words whose sense in this text belongs to another semantic domain than their commonest one, and non-literal idioms or phrasal verbs. <strong>Auto</strong> leaves an item to the model, <strong>Keep untouched</strong> protects it as written, and <strong>Explain in commas</strong> adds a 3–6 word explanation only if the text right after the item does not already explain it and the item is at least two CEFR bands above the target, or is a secondary sense or idiom and the target is below the passage level. The meaning is automatic (dictionary overlap) and can be wrong: press ✎ to correct it before adapting.</p>
     <p id="gloss-counter" class="readout" role="status" aria-live="polite">0 / {{ max_comma_glosses }} comma glosses used</p>
     <div class="table">
       <table class="depth">
@@ -64,7 +64,11 @@
         <tr data-item="{{ item.keyword }}" data-band="{{ (levels.index(item.level) // 2) if item.level else '' }}" data-opaque="{{ 1 if item.opaque else 0 }}" data-transparent="{{ 1 if item.transparent else 0 }}">
           <th scope="row">{{ item.keyword }}{% if item.level %} <span class="badge">{{ item.level }}</span>{% endif %}</th>
           <td>{{ item.kind }} · {{ item.pos }}</td>
-          <td><input type="text" class="meaning" value="{{ item.meaning }}" data-original="{{ item.meaning }}" maxlength="200" aria-label="Active meaning of {{ item.keyword }}"></td>
+          <td>
+            <span class="meaning-text">{{ item.meaning }}</span>
+            <button type="button" class="pencil" title="Edit the meaning" aria-label="Edit the meaning of {{ item.keyword }}">✎</button>
+            <span class="meaning-edit" hidden><input type="text" class="meaning" value="{{ item.meaning }}" data-original="{{ item.meaning }}" maxlength="200" aria-label="Active meaning of {{ item.keyword }}"> <button type="button" class="confirm" title="Keep this meaning" aria-label="Confirm the meaning of {{ item.keyword }}">✓</button></span>
+          </td>
           <td class="treatment">
             <label class="check"><input type="radio" form="none" name="treat-{{ loop.index }}" value="auto" checked> Auto</label>
             <label class="check"><input type="radio" form="none" name="treat-{{ loop.index }}" value="keep"> Keep untouched</label>

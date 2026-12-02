@@ -2146,3 +2146,70 @@ def test_comparison_table_reports_mwe_count_and_density(profiler, monkeypatch):
         IDIOM_SOURCE, IDIOM_REWRITE, [], [], "experimental_i_plus_1"
     )
     assert {r.metric: r.after for r in offline.rows}["Multi-word expressions"] == "n/a"
+
+
+INTRO_CLAUSE = "Unlike tourists, who avoid loud places, heavy metal fans love the noise."
+
+
+def test_an_introductory_clause_does_not_mark_an_idiom_as_already_explained(profiler):
+    analysis = Adapter(profiler, FakeOllama(OPINION)).analyze(INTRO_CLAUSE)
+
+    items = {i.keyword: i for i in analysis.drawer_items}
+    assert items["heavy metal"].transparent is False
+
+
+def test_a_definition_right_after_the_item_marks_it_as_explained(profiler):
+    text = "Fans love heavy metal, a loud style of rock music, all night."
+    analysis = Adapter(profiler, FakeOllama(OPINION)).analyze(text)
+
+    assert {i.keyword: i.transparent for i in analysis.drawer_items}["heavy metal"] is True
+
+
+def test_the_drawer_lists_only_secondary_senses_and_idioms(profiler):
+    text = "The monitored patients rested. The shipping costs rose. We must give up."
+    analysis = Adapter(profiler, FakeOllama(OPINION)).analyze(text)
+
+    keywords = {i.keyword for i in analysis.drawer_items}
+    assert not {"monitored", "shipping"} & keywords
+    assert {i.kind for i in analysis.drawer_items} <= {"Secondary sense", "Idiom / MWE"}
+    assert "give up" in keywords
+
+
+def test_comma_gloss_for_an_idiom_unlocks_only_below_the_passage_level(profiler):
+    level = profiler.diagnose(INTRO_CLAUSE).overall_level
+    above = ItemTreatment(item="heavy metal", treatment="comma")
+
+    same, _ = run(profiler, [reply(REWRITE)] * 2, text=INTRO_CLAUSE, level=level,
+                  treatments=[above])  # fmt: skip
+    lower, _ = run(profiler, [reply(REWRITE)] * 2, text=INTRO_CLAUSE, level="A1",
+                   treatments=[above])  # fmt: skip
+
+    assert same.keywords[0].glossed is False
+    assert any("secondary sense or idiom" in w for w in same.warnings)
+    assert lower.keywords[0].glossed is True
+
+
+def test_an_adjacent_explanation_blocks_the_gloss_even_far_below_the_level(profiler):
+    text = "Fans love heavy metal (a loud rock genre) all night."
+    result, _ = run(profiler, [reply(REWRITE)] * 2, text=text, level="A1",
+                    treatments=[ItemTreatment(item="heavy metal", treatment="comma")])  # fmt: skip
+
+    assert result.keywords[0].glossed is False
+    assert any("right after it already explains it" in w for w in result.warnings)
+
+
+def test_the_drawer_keeps_a_domain_shifted_sense_and_drops_a_minor_split(profiler):
+    text = "She put money in the bank. The school rules are strict."
+    analysis = Adapter(profiler, FakeOllama(OPINION)).analyze(text)
+
+    keywords = {i.keyword for i in analysis.drawer_items}
+    assert "bank" in keywords and "rules" not in keywords
+
+
+def test_literal_compounds_stay_out_of_the_drawer(profiler):
+    text = "The stone wall and the water level were old. Fans love heavy metal."
+    analysis = Adapter(profiler, FakeOllama(OPINION)).analyze(text)
+
+    keywords = {i.keyword for i in analysis.drawer_items}
+    assert "heavy metal" in keywords
+    assert not {"stone wall", "water level"} & keywords

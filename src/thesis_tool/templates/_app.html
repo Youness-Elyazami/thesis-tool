@@ -268,6 +268,7 @@
       const drawer = byId("depth-drawer");
       if (!drawer) return;
       const control = condition === "control";
+      const detected = LEVELS.indexOf(drawer.dataset.detected);
       let step = LEVELS.indexOf(byId("target_level").value || drawer.dataset.detected);
       if (condition === "experimental_i_plus_1") step = Math.min(step + 1, LEVELS.length - 1);
       const rows = drawerRows();
@@ -276,9 +277,9 @@
         const gap = row.dataset.band === "" ? 0 : Number(row.dataset.band) - (step >> 1);
         const checked = treatmentOf(row);
         const why = control ? "The control condition shows the text unchanged."
-          : !(row.dataset.opaque === "1" || gap >= GAP_BANDS)
-            ? `Not ${GAP_BANDS} CEFR bands above ${LEVELS[step]}, and not an opaque sense or idiom.`
-          : row.dataset.transparent === "1" ? "Its sentence already explains it."
+          : !(gap >= GAP_BANDS || (row.dataset.opaque === "1" && step < detected))
+            ? `Not ${GAP_BANDS} CEFR bands above ${LEVELS[step]}, and not a secondary sense or idiom simplified below ${drawer.dataset.detected}.`
+          : row.dataset.transparent === "1" ? "The text right after it already explains it."
           : checked !== "comma" && used >= MAX_COMMA ? `Limit of ${MAX_COMMA} comma glosses reached.`
           : "";
         const comma = row.querySelector("input[value=comma]");
@@ -298,6 +299,21 @@
       const counter = byId("gloss-counter");
       counter.textContent = `${used} / ${MAX_COMMA} comma glosses used`;
       counter.classList.toggle("full", used >= MAX_COMMA);
+    }
+
+    // The pencil swaps a meaning's wrapped text for an input, so a noisy Lesk guess can be fixed.
+    function editMeaning(row, open, keepEdit = true) {
+      const text = row.querySelector(".meaning-text"), input = row.querySelector(".meaning");
+      if (open) input.value = text.textContent;
+      else if (keepEdit) {
+        input.value = input.value.trim() || input.dataset.original;
+        text.textContent = input.value;
+        input.setAttribute("value", input.value); // survives Back and Forward
+      } else input.value = text.textContent;
+      row.querySelector(".meaning-edit").hidden = !open;
+      row.querySelector(".pencil").hidden = open;
+      text.hidden = open;
+      if (open) input.focus(); else row.querySelector(".pencil").focus();
     }
 
     function drawerChoices() {
@@ -640,8 +656,11 @@
       const hit = (selector) => event.target.closest(selector);
       if (startedAt !== null && duration === null && hit("#reading-pane")) clicks++;
       const word = hit("[data-keyword], .word");
+      const meaningRow = hit("#depth-drawer tr[data-item]");
       const card = hit(".model-card input");
       if (word) toggleKeyword(word);
+      else if (meaningRow && hit(".pencil")) editMeaning(meaningRow, true);
+      else if (meaningRow && hit(".confirm")) editMeaning(meaningRow, false);
       else if (hit("#read-only")) openReadingView();
       else if (hit("#read-exit")) closeReadingView();
       else if (hit("#edit")) editText(false);
@@ -656,6 +675,11 @@
       if (event.key === "Enter" && event.target.id === "ollama-url") {
         event.preventDefault(); // Enter must not start an adaptation
         connectOllama();
+        return;
+      }
+      if (event.target.matches("#depth-drawer .meaning") && (event.key === "Enter" || event.key === "Escape")) {
+        event.preventDefault(); // Enter must not start an adaptation
+        editMeaning(event.target.closest("tr"), false, event.key !== "Escape");
         return;
       }
       if ((event.key !== "Enter" && event.key !== " ") || !event.target.matches(".word")) return;

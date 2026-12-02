@@ -26,10 +26,12 @@ from thesis_tool.profiler import (
     LexicalProfiler,
     Mwe,
     MweProfile,
+    NOT_GLOSS_OPENERS,
     PolysemyProfile,
     Sense,
     TextDiagnosis,
     american_spelling,
+    cue_follows,
     level_band,
     resolve_target_level,
     unwrap_lines,
@@ -124,20 +126,7 @@ APPOSITIVE = re.compile(
     r"|\(([^()\n]+)\)"
     r"|[—–]\s*([^—–.!?\n]+?)\s*(?=[—–.!?]|$))"
 )
-# A comma segment opening with one of these continues the sentence; it is no gloss.
-NOT_GLOSS_OPENERS = frozenset(
-    "after also although and as because before but he however if i it nor since so "
-    "she then there they this though unless until we when where whereas which while "
-    "who yet you".split()
-)
 MAX_GLOSS_WORDS = 10
-# A host sentence containing one of these already explains its own words.
-DEFINING_CONTEXT = re.compile(
-    r"(?i)\b(?:that is|for (?:example|instance)|such as|in other words"
-    r"|namely|which means|means|meaning|(?:is|are) called|known as|refers? to"
-    r"|defined as|unlike|whereas|in contrast|by contrast|rather than|instead of"
-    r"|as opposed to)\b|i\.e\.|e\.g\.|[()—–:]"
-)
 MAX_LISTED_WORDS = 8  # words named per list in the change summary
 # Words above the target named in one retry; a longer list could overflow num_ctx.
 MAX_FEEDBACK_WORDS = 40
@@ -246,12 +235,12 @@ class DrawerItem(BaseModel):
     """A detected secondary-sense word or idiom for the Diagnosis drawer."""
 
     keyword: str
-    kind: str  # "Secondary sense", "Other POS" or "Idiom / MWE"
+    kind: str  # "Secondary sense" or "Idiom / MWE"
     pos: str
     meaning: str  # the resolved WordNet gloss; the researcher may correct it
     level: str | None  # hardest CEFR level among its content words
-    opaque: bool  # a secondary sense or an idiom: not guessable from its parts
-    transparent: bool  # its host sentence already explains it
+    opaque: bool  # a domain-shifted sense or non-compositional MWE: not guessable
+    transparent: bool  # the words right after it already explain it
 
 
 class ItemTreatment(BaseModel):
@@ -806,38 +795,31 @@ class Adapter:
 
     # --- necessity gate for comma glosses ---
 
-    def _explained_nearby(
-        self, keyword: str, window: list[Token], tokens: list[Token]
-    ) -> bool:
-        """Whether the host sentence holds a definitional, contrastive or appositive cue."""
-        return bool(
-            DEFINING_CONTEXT.search(window[0].sent.text)
-            or self._find_gloss(keyword, tokens, window[0].doc.text, "")
-        )
-
     def _gloss_blocker(
         self,
-        keyword: str,
         window: list[Token],
-        tokens: list[Token],
         sense: Sense | None,
         level: str | None,
         target: str,
+        detected: str,
     ) -> str | None:
         """Why a comma gloss is not allowed for this item, else None.
 
-        It must sit at least GLOSS_GAP_BANDS CEFR bands above the target (or be an
-        opaque secondary sense or idiom) and not be explained by its own sentence.
+        Nothing may explain it right after it, and it must sit at least GLOSS_GAP_BANDS
+        CEFR bands above the target, or be a domain-shifted sense or non-compositional
+        idiom while the text is simplified below its detected level.
         """
-        opaque = bool(sense and (sense.multiword or sense.secondary or sense.cross_pos))
+        opaque = bool(
+            sense and (sense.shifted or (sense.multiword and not sense.compositional))
+        )
         gap = level_band(level) - level_band(target) if level else 0
-        if not (opaque or gap >= GLOSS_GAP_BANDS):
+        if not (gap >= GLOSS_GAP_BANDS or (opaque and _steps_down(detected, target))):
             return (
-                f"it is neither {GLOSS_GAP_BANDS} CEFR bands above {target} nor an "
-                "opaque secondary sense or idiom"
+                f"it is neither {GLOSS_GAP_BANDS} CEFR bands above {target} nor a "
+                f"secondary sense or idiom simplified below the passage level ({detected})"
             )
-        if self._explained_nearby(keyword, window, tokens):
-            return "its sentence already explains it"
+        if cue_follows(window):
+            return "the text right after it already explains it"
         return None
 
     # --- before / after comparison ---
@@ -941,10 +923,11 @@ class Adapter:
         ranked = [
             (token, sense)
             for token, sense in sorted(
-                depth.values(), key=lambda pair: not pair[1].secondary
+                depth.values(), key=lambda pair: (not pair[1].shifted, not pair[1].secondary)
             )
             if self._target_key(token.lower_, [[token]]) not in taken
         ][:MAX_DEPTH_SUGGESTIONS]
+        shifted = [(token, sense) for token, sense in ranked if sense.shifted]
         depth_keywords = [
             DepthKeyword(
                 keyword=token.lower_, label=sense.label, secondary=sense.secondary
@@ -954,14 +937,14 @@ class Adapter:
         drawer = [
             DrawerItem(
                 keyword=token.lower_,
-                kind="Secondary sense" if sense.secondary else "Other POS",
+                kind="Secondary sense",
                 pos=sense.pos,
                 meaning=sense.definition,
                 level=self._keyword_level([[token]]),
-                opaque=sense.secondary or sense.cross_pos,
-                transparent=self._explained_nearby(token.lower_, [token], tokens),
+                opaque=True,
+                transparent=cue_follows([token]),
             )
-            for token, sense in ranked
+            for token, sense in shifted
         ]
         mwe_keywords = list(
             {
@@ -978,7 +961,7 @@ class Adapter:
                 meaning=mwe.definition,
                 level=self._keyword_level(found),
                 opaque=True,
-                transparent=self._explained_nearby(mwe.phrase, found[0], tokens),
+                transparent=cue_follows(found[0]),
             )
             for mwe in mwe_keywords
             if (found := self._profiler.occurrences(mwe.phrase, tokens))
@@ -1121,9 +1104,7 @@ class Adapter:
             glossed = False
             if choice and choice.treatment == "comma":
                 reason = (
-                    self._gloss_blocker(
-                        keyword, found[0], block_tokens[holders[0]], first, level, target
-                    )
+                    self._gloss_blocker(found[0], first, level, target, source_level)
                     if found
                     else "it does not occur in the source text"
                 )
