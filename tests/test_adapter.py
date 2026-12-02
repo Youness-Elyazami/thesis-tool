@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+from types import SimpleNamespace
 
 import httpx
 import ollama
@@ -11,12 +12,14 @@ from fakes import FakeOllama, FakeSynset, FakeWordNet, use_corpora
 from thesis_tool.adapter import (
     MAX_BLOCK_WORDS,
     MAX_SOURCE_WORDS,
+    MODELS,
     NEGATION,
     Adapter,
     ItemTreatment,
     InvalidModelOutput,
     ModelOpinion,
     OllamaUnavailable,
+    PROMPT_LEAK,
     Rewrite,
     parse_keywords,
     split_blocks,
@@ -594,6 +597,40 @@ def test_kept_nouns_are_told_to_stand_alone(profiler):
     assert "never append redundant classifiers" in prompt_line(client, "NO GLOSS") + client.prompt()
 
 
+def run_with_model(profiler, model, replies, **options):
+    client = FakeOllama(*replies)
+    Adapter(profiler, client).adapt(
+        SOURCE, "B1", False, [], "experimental_without_i_plus_1",
+        treatments=options["treatments"], model=model,
+    )  # fmt: skip
+    return client
+
+
+def test_every_model_gets_the_same_rules_and_the_same_leak_check(profiler):
+    leaked = GLOSSED_REWRITE.replace("easy to believe", "the confirmed meaning")
+    treatments = [comma("plausible")]
+    prompts = []
+    for model in MODELS:
+        client = run_with_model(
+            profiler, model, [reply(leaked), reply(GLOSSED_REWRITE)], treatments=treatments
+        )
+        assert "instruction text" in client.prompt(1)
+        assert model not in client.prompt(0)
+        prompts.append(client.prompt(0))
+    assert len(set(prompts)) == 1
+
+
+@pytest.mark.parametrize("echo", ["3-6 word explanation", "brief explanation", "confirmed meaning"])
+def test_each_echoed_instruction_is_detected(echo):
+    assert PROMPT_LEAK.search(f"Near the bank, {echo}, we met.")
+
+
+def test_redundant_classifiers_are_forbidden_for_every_protected_keyword(profiler):
+    for treatment in (comma("plausible"), ItemTreatment(item="abandon", treatment="keep")):
+        _, client = run(profiler, [reply(REWRITE)] * 2, level="B1", treatments=[treatment])
+        assert 'never "hydrologist experts"' in client.prompt()
+
+
 def test_items_below_b1_never_unlock_a_comma_gloss(profiler):
     adapter = Adapter(profiler, FakeOllama())
     window = profiler.tokens(SOURCE)[:1]
@@ -602,6 +639,9 @@ def test_items_below_b1_never_unlock_a_comma_gloss(profiler):
 
     assert reason and "below B1" in reason
     assert adapter._gloss_blocker(window, None, "C1", "A1", "C1") is None
+    # An opaque sense simplified below the passage level still cannot unlock A1/A2.
+    opaque = SimpleNamespace(shifted=True, multiword=False, compositional=False)
+    assert "below B1" in adapter._gloss_blocker(window, opaque, "A1", "A1", "C1")
 
 
 def test_gloss_pattern_has_nothing_to_leak_into_the_passage(profiler):

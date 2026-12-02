@@ -1542,7 +1542,9 @@ class Adapter:
         if reports:
             lines.append(
                 "Every keyword listed below must appear in the rewrite; inflection "
-                "is allowed, replacement is not."
+                "is allowed, replacement is not. Use a kept noun or profession "
+                "naturally on its own; never append redundant classifiers like "
+                'experts or people (never "hydrologist experts").'
             )
         if senses := [
             f"{r.keyword} ({r.meaning or r.sense.label})"
@@ -1604,8 +1606,6 @@ class Adapter:
             lines += [
                 f"NO GLOSS: {plain}",
                 "Use NO GLOSS keywords as they are, with no added synonym, "
-                "definition or explanation. Use a kept noun or profession naturally "
-                "on its own; never append redundant classifiers like experts or "
-                'people (never "hydrologist experts").',
+                "definition or explanation.",
             ]
         return "\n".join([*lines, _wrap_source(text)])
