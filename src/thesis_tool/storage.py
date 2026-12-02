@@ -49,6 +49,10 @@ COLUMNS = {
     "source_polysemy_score": "REAL",
     "adapted_polysemy_score": "REAL",
     "secondary_sense_keyword_count": "INTEGER",  # protected keywords, source sense
+    # Formulaic language (WordNet idioms, compounds, phrasal verbs): count and density.
+    "source_mwe_count": "INTEGER",
+    "adapted_mwe_count": "INTEGER",
+    "adapted_mwe_density": "REAL",  # per 100 words of the adapted text
 }
 HEADER = ["id", *COLUMNS]
 HISTORY_COLUMNS = (

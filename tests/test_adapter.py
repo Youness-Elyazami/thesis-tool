@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 
 import httpx
@@ -22,6 +24,7 @@ from thesis_tool.adapter import (
 )
 from thesis_tool.learner_glosses import LEARNER_GLOSSES
 from thesis_tool.profiler import american_spelling, get_profiler
+from thesis_tool.storage import HEADER, StudyStore
 
 # 20 words. dog/plan A1, abandon B1, plausible C1, meticulous C2.
 SOURCE = (
@@ -1495,6 +1498,9 @@ def test_result_carries_source_and_adapted_validation_metrics(profiler):
         "source_polysemy_score": depth[0].polysemy_score,
         "adapted_polysemy_score": depth[1].polysemy_score,
         "secondary_sense_keyword_count": 0,
+        "source_mwe_count": profiler.mwe_profile(SOURCE).mwe_count,
+        "adapted_mwe_count": profiler.mwe_profile(REWRITE).mwe_count,
+        "adapted_mwe_density": profiler.mwe_profile(REWRITE).mwe_density,
         "source_lexical_score": before.lexical_score,
         "adapted_lexical_score": after.lexical_score,
         "source_syntactic_score": before.syntactic_score,
@@ -2047,3 +2053,100 @@ def test_analysis_offers_secondary_sense_words_as_depth_targets(profiler):
 
     banks = [k for k in analysis.depth_keywords if k.keyword == "bank"]
     assert banks and banks[0].secondary and banks[0].label.startswith("NOUN:")
+
+
+# --- multi-word lexemes, idioms and phrasal verbs ---
+
+IDIOM_SOURCE = (
+    "The party was out of this world, so Tom wanted to give up his job and sit "
+    "down with his friends for the whole evening."
+)
+IDIOM_REWRITE = (
+    "The party was wonderful, so Tom wanted to stop his job and rest with his "
+    "friends for the whole evening."
+)
+
+
+def test_idioms_that_are_not_keywords_are_paraphrased_as_whole_units(profiler):
+    _, client = run(profiler, [reply(IDIOM_REWRITE)] * 2, text=IDIOM_SOURCE)
+
+    line = prompt_line(client, "IDIOMS AND PHRASAL VERBS")
+    assert "out of this world (extremely good)" in line
+    assert "give up" in line and "sit down" in line
+    assert "never translate it word for word" in client.prompt()
+    assert "MULTI-WORD KEYWORDS" not in client.prompt()
+
+
+def test_a_protected_idiom_is_kept_whole_with_one_gloss(profiler):
+    result, client = run(
+        profiler, [reply(IDIOM_REWRITE)] * 2, text=IDIOM_SOURCE,
+        keywords=["out of this world"],
+    )
+
+    assert prompt_line(client, "MULTI-WORD KEYWORDS") == (
+        "MULTI-WORD KEYWORDS: out of this world"
+    )
+    assert "out of this world" not in prompt_line(client, "IDIOMS AND PHRASAL VERBS")
+    assert "single gloss" in client.prompt()
+    sense = result.keywords[0].sense
+    assert sense.multiword and sense.definition == "extremely good"
+
+
+def test_a_separable_phrasal_verb_is_a_protected_keyword(profiler):
+    text = "She turned the offer down because the money was too small for the work."
+    result, client = run(profiler, [reply(text)] * 2, text=text, keywords=["turn down"])
+
+    (report,) = result.keywords
+    assert report.in_source and report.sense.multiword
+    assert "turned the offer down" in prompt_line(client, "MULTI-WORD KEYWORDS")
+
+
+def test_sense_drift_is_checked_on_the_phrase_not_its_last_word(profiler):
+    tokens = profiler.tokens("She turned the offer down.")
+    (sense,) = profiler.keyword_senses("turn down", tokens)
+
+    assert sense.multiword and sense.pos == "VERB" and "refuse" in sense.definition
+
+
+def test_analysis_offers_idioms_and_phrasal_verbs_as_keyword_chips(profiler):
+    analysis = Adapter(profiler, FakeOllama(OPINION)).analyze(IDIOM_SOURCE)
+
+    chips = {m.phrase: m for m in analysis.mwe_keywords}
+    assert chips["out of this world"].kind == "idiom"
+    assert chips["give up"].kind == "phrasal verb"
+    assert chips["give up"].label.startswith("VERB:")
+
+
+def test_multiword_glosses_may_repeat_the_particle_but_not_the_verb():
+    from thesis_tool.learner_glosses import derive_gloss
+
+    assert derive_gloss("stop an action before it is done", "give up")
+    assert derive_gloss("give someone a thing to hold", "give up") is None
+
+
+def test_mwe_columns_reach_the_csv_export(profiler, tmp_path):
+    from thesis_tool.app import _adaptation_record
+
+    result, _ = run(profiler, [reply(IDIOM_REWRITE)] * 2, text=IDIOM_SOURCE)
+    store = StudyStore(tmp_path / "study.db")
+    store.append(_adaptation_record(result, "P001"))
+
+    columns = ["source_mwe_count", "adapted_mwe_count", "adapted_mwe_density"]
+    assert set(columns) <= set(HEADER)
+    (row,) = csv.DictReader(io.StringIO(store.export_csv()))
+    assert int(row["source_mwe_count"]) == profiler.mwe_profile(IDIOM_SOURCE).mwe_count >= 3
+    assert int(row["adapted_mwe_count"]) == profiler.mwe_profile(IDIOM_REWRITE).mwe_count
+    assert float(row["adapted_mwe_density"]) == profiler.mwe_profile(IDIOM_REWRITE).mwe_density
+
+
+def test_without_wordnet_there_are_no_idiom_instructions_or_mwe_metrics(
+    profiler, monkeypatch
+):
+    use_corpora(monkeypatch)
+
+    result, client = run(profiler, [reply(IDIOM_REWRITE)] * 2, text=IDIOM_SOURCE)
+
+    assert "IDIOMS AND PHRASAL VERBS" not in client.prompt()
+    metrics = result.validation_metrics
+    assert metrics["source_mwe_count"] is metrics["adapted_mwe_density"] is None
+    assert Adapter(profiler, FakeOllama(OPINION)).analyze(IDIOM_SOURCE).mwe_keywords == []

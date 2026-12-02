@@ -11,7 +11,9 @@ from pathlib import Path
 import spacy
 from cefrpy import CEFRAnalyzer, CEFRLevel
 from pydantic import BaseModel
+from spacy.matcher import PhraseMatcher
 from spacy.tokens import Doc, Token
+from spacy.util import filter_spans
 from wordfreq import zipf_frequency
 
 from thesis_tool.learner_glosses import short_definition
@@ -42,6 +44,14 @@ WORDNET_POS = {"NOUN": "n", "VERB": "v", "ADJ": "a", "ADV": "r"}
 POLYSEMY_MIN_SYNSETS = 3
 SECONDARY_RANK = 2
 POSSESSIVES = {"'s", "’s", "'", "’"}
+# Multi-word lexemes: contiguous WordNet lemmas of 2-5 words, plus phrasal verbs.
+MWE_LENGTHS = range(2, 6)
+WORDNET_POS_NAMES = {"n": "NOUN", "v": "VERB", "a": "ADJ", "s": "ADJ", "r": "ADV"}
+# Common expressions that WordNet 3.0 lacks: phrase -> (WordNet POS, definition).
+EXTRA_MWES = {
+    "out of this world": ("a", "extremely good"),
+    "drive through": ("n", "a place where you buy food from your car"),
+}
 # WordNet lexicographer files of nouns a learner can picture: people, foods, objects.
 CONCRETE_LEXNAMES = {
     "noun.person", "noun.food", "noun.artifact", "noun.animal", "noun.plant",
@@ -198,6 +208,7 @@ class Sense(BaseModel):
     rank: int  # 1 = commonest sense of the lemma in this POS
     synsets: int  # senses of the lemma in this POS
     cross_pos: bool = False  # another POS of the lemma has more senses
+    multiword: bool = False  # an idiom, compound or phrasal verb read as one unit
 
     @property
     def polysemous(self) -> bool:
@@ -222,6 +233,26 @@ class PolysemyProfile(BaseModel):
     polysemous_words: int
     secondary_usages: int  # polysemous tokens used in a non-primary sense
     polysemy_score: float | None  # % of content-word tokens that are polysemous
+
+
+class Mwe(BaseModel):
+    """An idiom, compound or phrasal verb that reads as one lexical unit."""
+
+    phrase: str  # lemma form: "give up"
+    surface: str  # as written, first to last word: "turned the offer down"
+    kind: str  # "idiom" or "phrasal verb"
+    pos: str  # spaCy-style POS of the unit
+    definition: str  # WordNet gloss
+
+    @property
+    def label(self) -> str:
+        return f"{self.pos}: {short_definition(self.definition, 8)}"
+
+
+class MweProfile(BaseModel):
+    expressions: list[Mwe]
+    mwe_count: int | None  # None without WordNet
+    mwe_density: float | None  # per 100 words; None without WordNet or words
 
 
 class LexicalMetrics(BaseModel):
@@ -284,6 +315,25 @@ def _is_cue(token: Token) -> bool:
     if token.pos_ == "ADJ":
         return zipf_frequency(token.lemma_.lower(), "en") < EVERYDAY_ZIPF
     return token.pos_ in {"NOUN", "VERB", "PROPN"}
+
+
+def _cues(sentence: Iterable[Token], skip: set[int]) -> set[str]:
+    """Lowercase forms and lemmas of the sentence's cue words, minus token indices in `skip`."""
+    return {
+        form
+        for other in sentence
+        if other.i not in skip and _is_cue(other)
+        for form in (other.lower_, other.lemma_.lower())
+    }
+
+
+def _lesk(context: set[str], word: str, senses: list):
+    """The sense Lesk picks, else the commonest (first) one."""
+    if len(senses) == 1:
+        return senses[0]
+    from nltk.wsd import lesk
+
+    return lesk(context, word, None, senses) or senses[0]
 
 
 def _surface_end(token: Token) -> int:
@@ -561,6 +611,8 @@ class LexicalProfiler:
             self._ngsl |= _word_families(wordlist_dir / "ngsl_sup.csv") or frozenset()
         self._nawl = _word_families(wordlist_dir / "nawl.csv")
         _corpus("wordnet")  # loaded before requests arrive on several threads
+        self._mwe_index: tuple[object, PhraseMatcher] | None = None  # built on first use
+        self._mwe_lock = threading.Lock()
         self._add_gazetteer()
 
     def _add_gazetteer(self) -> None:
@@ -730,22 +782,13 @@ class LexicalProfiler:
         if letter is None or (wordnet := _corpus("wordnet")) is None:
             return None
         lemma = token.lemma_.lower()
-        context = {
-            form
-            for other in token.sent
-            if other.i != token.i and _is_cue(other)
-            for form in (other.lower_, other.lemma_.lower())
-        }
+        context = _cues(token.sent, {token.i})
         try:
             with WORDNET_LOCK:
                 senses = wordnet.synsets(lemma, pos=letter)
                 if not senses:
                     return None
-                chosen = senses[0]
-                if len(senses) > 1:
-                    from nltk.wsd import lesk
-
-                    chosen = lesk(context, lemma, None, senses) or chosen
+                chosen = _lesk(context, lemma, senses)
                 # A homograph used in a POS where another POS has more senses.
                 cross_pos = any(
                     len(wordnet.synsets(lemma, pos=other)) > len(senses)
@@ -763,14 +806,136 @@ class LexicalProfiler:
             return None
 
     def keyword_senses(self, keyword: str, tokens: list[Token]) -> list[Sense]:
-        """Sense of each occurrence of a keyword (resolved on its last content word)."""
+        """Sense of each occurrence of a keyword.
+
+        A multi-word lexeme is resolved as one unit; any other keyword on its last
+        content word.
+        """
         senses = []
         for window in self.occurrences(keyword, tokens):
+            if len(window) > 1 and (sense := self._phrase_sense(window)):
+                senses.append(sense)
+                continue
             for token in reversed(window):
                 if token.pos_ in CONTENT_POS and (sense := self.sense_of(token)):
                     senses.append(sense)
                     break
         return senses
+
+    def _phrase_sense(self, window: list[Token]) -> Sense | None:
+        """Sense of a multi-word lexeme that WordNet (or EXTRA_MWES) lists, else None."""
+        if (wordnet := _corpus("wordnet")) is None:
+            return None
+        phrase = " ".join(token.lemma_.lower() for token in window)
+        if extra := EXTRA_MWES.get(phrase):
+            letter, definition = extra
+            return Sense(
+                pos=WORDNET_POS_NAMES[letter],
+                synset=f"{phrase}.extra",
+                definition=definition,
+                rank=1,
+                synsets=1,
+                multiword=True,
+            )
+        try:
+            with WORDNET_LOCK:
+                senses = wordnet.synsets(phrase.replace(" ", "_"))
+                if not senses:
+                    return None
+                context = _cues(window[0].sent, {token.i for token in window})
+                chosen = _lesk(context, phrase, senses)
+                return Sense(
+                    pos=WORDNET_POS_NAMES[chosen.pos()],
+                    synset=chosen.name(),
+                    definition=chosen.definition(),
+                    rank=senses.index(chosen) + 1,
+                    synsets=len(senses),
+                    multiword=True,
+                )
+        except Exception:  # a damaged corpus must never stop STAT
+            return None
+
+    def _mwe_matcher(self, wordnet) -> PhraseMatcher:
+        """Matcher over WordNet's multi-word lemmas, built once per corpus."""
+        with self._mwe_lock:
+            if self._mwe_index is None or self._mwe_index[0] is not wordnet:
+                with WORDNET_LOCK:
+                    names = {
+                        name.replace("_", " ")
+                        for name in wordnet.all_lemma_names()  # capitals mark names
+                        if name.islower()
+                        and len(parts := name.split("_")) in MWE_LENGTHS
+                        and all(part.isalpha() for part in parts)
+                    }
+                matcher = PhraseMatcher(self._nlp.vocab, attr="LOWER")
+                matcher.add("MWE", list(self._nlp.tokenizer.pipe(sorted(names | EXTRA_MWES.keys()))))
+                self._mwe_index = wordnet, matcher
+            return self._mwe_index[1]
+
+    def _mwe_entry(self, wordnet, phrase: str, pos: str | None = None) -> tuple[str, str] | None:
+        """(WordNet POS, definition) of a phrase's commonest sense, if it is listed."""
+        if phrase in EXTRA_MWES:
+            return EXTRA_MWES[phrase]
+        with WORDNET_LOCK:
+            senses = wordnet.synsets(phrase.replace(" ", "_"), pos=pos)
+            return (senses[0].pos(), senses[0].definition()) if senses else None
+
+    def mwe_profile(self, text: str) -> MweProfile:
+        """Idioms, compounds and phrasal verbs of a text, with their density per 100 words.
+
+        Phrasal verbs come from `prt` arcs, so a separable one ("turn the offer down")
+        counts; contiguous WordNet lemmas are matched on lowercase lemmas. Each token
+        belongs to one expression. Everything is None without WordNet.
+        """
+        unavailable = MweProfile(expressions=[], mwe_count=None, mwe_density=None)
+        if (wordnet := _corpus("wordnet")) is None:
+            return unavailable
+        doc = self.parse(unwrap_lines(text))
+        try:
+            found = self._mwes(doc, wordnet)
+        except Exception:  # a damaged corpus must never stop STAT
+            return unavailable
+        return MweProfile(
+            expressions=found,
+            mwe_count=len(found),
+            mwe_density=_percentage(len(found), sum(map(_is_word, doc))),
+        )
+
+    def _mwes(self, doc: Doc, wordnet) -> list[Mwe]:
+        """Phrasal verbs first, then contiguous lemmas, in order of position."""
+        found: list[tuple[int, Mwe]] = []
+        used: set[int] = set()
+        for particle in doc:
+            head = particle.head
+            if particle.dep_ != "prt" or head.pos_ != "VERB" or head.i > particle.i:
+                continue
+            phrase = f"{head.lemma_} {particle.lemma_}".lower()
+            if entry := self._mwe_entry(wordnet, phrase, "v"):
+                used |= {head.i, particle.i}
+                span = doc[head.i : particle.i + 1]
+                found.append((head.i, Mwe(
+                    phrase=phrase, surface=span.text, kind="phrasal verb",
+                    pos="VERB", definition=entry[1],
+                )))  # fmt: skip
+        lemmas = Doc(doc.vocab, words=[token.lemma_.lower() for token in doc])
+        for span in filter_spans(
+            lemmas[start:end] for _, start, end in self._mwe_matcher(wordnet)(lemmas)
+        ):
+            tokens = doc[span.start : span.end]
+            if used.intersection(range(span.start, span.end)) or all(
+                token.is_stop or token.pos_ == "PROPN" for token in tokens
+            ):
+                continue
+            entry = self._mwe_entry(wordnet, span.text)
+            # "go to" is a verb and its preposition, not a lexeme (a particle is above).
+            if entry and not (
+                len(tokens) == 2 and entry[0] == "v" and tokens[-1].pos_ == "ADP"
+            ):
+                found.append((span.start, Mwe(
+                    phrase=span.text, surface=tokens.text, kind="idiom",
+                    pos=WORDNET_POS_NAMES[entry[0]], definition=entry[1],
+                )))  # fmt: skip
+        return [mwe for _, mwe in sorted(found, key=lambda pair: pair[0])]
 
     def contextual_senses(
         self, tokens: list[Token], skip: set[int] = frozenset()
@@ -826,10 +991,21 @@ class LexicalProfiler:
         if not size:
             return []
         windows = (tokens[i : i + size] for i in range(len(tokens) - size + 1))
-        return [
+        found = [
             window
             for window in windows
             if all(forms(token) & want for token, want in zip(window, wanted))
+        ]
+        if found or size != 2:
+            return found
+        # A separable phrasal verb: "turn the offer down" for "turn down".
+        return [
+            [token.head, token]
+            for token in tokens
+            if token.dep_ == "prt"
+            and token.head.i < token.i
+            and forms(token.head) & wanted[0]
+            and forms(token) & wanted[1]
         ]
 
     def _is_concrete_noun(self, lemma: str, pos: str) -> bool:

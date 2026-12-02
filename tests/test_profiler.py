@@ -843,3 +843,103 @@ def test_polysemy_profile_counts_polysemous_and_secondary_usages(profiler):
     assert finance.polysemous_words >= 1 and finance.secondary_usages >= 1
     assert 0 < (finance.polysemy_score or 0) <= 100
     assert river.polysemous_words >= 1
+
+
+# --- multi-word lexemes, idioms and phrasal verbs ---
+
+
+def mwes(profiler, text):
+    return {m.phrase: m for m in profiler.mwe_profile(text).expressions}
+
+
+def test_a_contiguous_idiom_is_one_lexical_unit_with_a_gloss(profiler):
+    found = mwes(profiler, "The film was out of this world.")
+
+    idiom = found["out of this world"]
+    assert (idiom.kind, idiom.pos, idiom.surface) == (
+        "idiom", "ADJ", "out of this world"
+    )
+    assert idiom.definition == "extremely good"
+    assert list(found) == ["out of this world"]  # not "of this" or "this world"
+
+
+def test_wordnet_compounds_are_matched_on_lemmas_in_any_inflection(profiler):
+    found = mwes(profiler, "They sat down and ate ice creams.")
+
+    assert found["sit down"].surface == "sat down"
+    assert found["ice cream"].surface == "ice creams"
+
+
+def test_contiguous_and_separable_phrasal_verbs_are_single_lexemes(profiler):
+    contiguous = mwes(profiler, "He gave up.")["give up"]
+    separable = mwes(profiler, "She turned it down.")["turn down"]
+
+    assert contiguous.kind == separable.kind == "phrasal verb"
+    assert separable.surface == "turned it down"
+    assert "refuse" in separable.definition
+    assert mwes(profiler, "She turned the offer down.")["turn down"].surface == (
+        "turned the offer down"
+    )
+
+
+def test_a_phrasal_verb_is_not_counted_twice(profiler):
+    assert profiler.mwe_profile("He sat down.").mwe_count == 1
+
+
+def test_a_verb_with_a_preposition_is_not_a_lexeme(profiler):
+    assert mwes(profiler, "We went to the shop.") == {}
+
+
+def test_mwe_density_is_expressions_per_100_words(profiler):
+    profile = profiler.mwe_profile("He gave up. It was out of this world.")  # 9 words
+
+    assert profile.mwe_count == 2
+    assert profile.mwe_density == round(2 / 9 * 100, 2)
+
+
+def test_a_text_without_expressions_has_zero_density(profiler):
+    profile = profiler.mwe_profile("The dog barked.")
+
+    assert (profile.mwe_count, profile.mwe_density) == (0, 0.0)
+
+
+def test_names_are_not_multi_word_lexemes(profiler, monkeypatch):
+    use_corpora(
+        monkeypatch,
+        wordnet=FakeWordNet({
+            ("ice_cream", "n"): [FakeSynset(["ice_cream"], definition="a frozen dessert")],
+            ("New_York", "n"): [FakeSynset(["New_York"], definition="a city")],
+        }),
+    )
+
+    found = mwes(profiler, "We ate ice cream in New York.")
+
+    assert list(found) == ["ice cream"]
+    assert found["ice cream"].definition == "a frozen dessert"
+
+
+def test_a_separable_keyword_is_found_across_its_object(profiler):
+    tokens = profiler.tokens("She turned the offer down at once.")
+
+    (window,) = profiler.occurrences("turn down", tokens)
+
+    assert [t.text for t in window] == ["turned", "down"]
+
+
+def test_mwes_are_unavailable_without_wordnet(profiler, monkeypatch):
+    use_corpora(monkeypatch)
+
+    profile = profiler.mwe_profile("He gave up. It was out of this world.")
+
+    assert profile.expressions == []
+    assert profile.mwe_count is None and profile.mwe_density is None
+
+
+def test_a_damaged_wordnet_leaves_mwes_unavailable(profiler, monkeypatch):
+    class Damaged:
+        def all_lemma_names(self):
+            raise OSError("corrupt corpus")
+
+    use_corpora(monkeypatch, wordnet=Damaged())
+
+    assert profiler.mwe_profile("He gave up.").mwe_count is None

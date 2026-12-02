@@ -25,9 +25,21 @@ class FakeOllama:
 
 
 class FakeSynset:
-    def __init__(self, names, hypernyms=(), similar=(), lexname="noun.cognition"):
+    def __init__(
+        self, names, hypernyms=(), similar=(), lexname="noun.cognition",
+        definition="", pos="n",
+    ):  # fmt: skip
         self._names, self._hypernyms, self._similar = names, hypernyms, similar
-        self._lexname = lexname
+        self._lexname, self._definition, self._pos = lexname, definition, pos
+
+    def name(self):
+        return f"{self._names[0]}.{self._pos}.01"
+
+    def pos(self):
+        return self._pos
+
+    def definition(self):
+        return self._definition
 
     def lexname(self):
         return self._lexname
@@ -47,6 +59,9 @@ class FakeWordNet:
 
     def __init__(self, entries):
         self.entries = entries  # (lemma, WordNet POS letter) -> synsets
+
+    def all_lemma_names(self):
+        return [word for word, _ in self.entries]
 
     def synsets(self, lemma, pos=None):
         """The entry for the word, else every listed sense that names it."""

@@ -97,6 +97,14 @@
           {% endfor %}
         </div>
         {% endif %}
+        {% if analysis.mwe_keywords %}
+        <p class="muted">Idioms and phrasal verbs: protect one to keep it whole; otherwise it is paraphrased.</p>
+        <div class="chips">
+          {% for item in analysis.mwe_keywords %}
+          <button type="button" class="chip" data-keyword="{{ item.phrase }}" aria-pressed="false" title="{{ item.label }}">{{ icon("plus") }}{{ icon("check") }}{{ item.phrase }} <span class="badge">idiom / MWE</span> <small>{{ item.label }}</small></button>
+          {% endfor %}
+        </div>
+        {% endif %}
         <label for="protected_keywords">Protected keywords (comma-separated)</label>
         <input type="text" id="protected_keywords" name="protected_keywords" data-draft="protected_keywords">
       </fieldset>

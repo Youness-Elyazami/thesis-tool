@@ -32,6 +32,7 @@ exacerbate: to make something worse
 facilitate: to make something easier
 feasible: possible to do
 fluctuate: to go up and down
+give up: to stop trying
 hinder: to make something difficult
 imminent: going to happen very soon
 inevitable: sure to happen
@@ -64,6 +65,7 @@ LEARNER_GLOSSES: dict[str, str] = dict(
 
 # Function words that cannot end a gloss cut from a longer WordNet definition.
 _DANGLING = frozenset("a an the of to in on at by for with from and or that which".split())
+_PARTICLES = _DANGLING | {"up", "down", "out", "off", "over", "away", "back", "through"}
 GLOSS_MIN_WORDS, GLOSS_MAX_WORDS = 3, 6
 
 
@@ -88,9 +90,11 @@ def derive_gloss(definition: str, lemma: str = "") -> str | None:
     """
     gloss = short_definition(definition)
     words = gloss.lower().split()
+    # Every word of a multi-word lexeme counts, bar its particle ("give up").
+    named = {w for w in lemma.lower().split() if w not in _PARTICLES}
     if (
         len(words) < GLOSS_MIN_WORDS
-        or (lemma and lemma.lower() in words)
+        or named & set(words)
         or {"not", "no", "never", "without", "non"} & set(words)
     ):
         return None

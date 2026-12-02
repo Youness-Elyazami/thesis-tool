@@ -12,12 +12,14 @@ import ollama
 from pydantic import BaseModel, BeforeValidator, StringConstraints, ValidationError
 from spacy.tokens import Token
 
-from thesis_tool.learner_glosses import LEARNER_GLOSSES, derive_gloss
+from thesis_tool.learner_glosses import LEARNER_GLOSSES, derive_gloss, short_definition
 from thesis_tool.profiler import (
     CAPTURED_BREAK,
     CONTENT_POS,
     GRANULAR_LEVELS,
     LexicalProfiler,
+    Mwe,
+    MweProfile,
     PolysemyProfile,
     Sense,
     TextDiagnosis,
@@ -45,6 +47,8 @@ MIN_COPY_WORDS = 8  # shorter paragraphs, such as headings, may be kept as they 
 MAX_SUGGESTIONS = 8
 MAX_DEPTH_SUGGESTIONS = 6  # secondary-sense words offered as vocabulary-depth targets
 MAX_BACKGROUND_SENSES = 8  # contextual words whose sense is pinned in one prompt
+MAX_MWE_SUGGESTIONS = 6  # idioms and phrasal verbs offered as keyword chips
+MAX_PROMPT_MWES = 6  # expressions named in one rewriting prompt
 EXCERPT_WORDS = 600
 # Multi-paragraph texts over BLOCK_LIMIT words are rewritten block by block.
 BLOCK_TARGET = 235
@@ -234,6 +238,7 @@ class Analysis(BaseModel):
     suitable_for: str | None = None
     suggested_keywords: list[str]
     depth_keywords: list[DepthKeyword] = []
+    mwe_keywords: list[Mwe] = []  # idioms and phrasal verbs, in order of use
     warnings: list[str]
 
 
@@ -379,6 +384,7 @@ def _validation_metrics(
     before: TextDiagnosis,
     after: TextDiagnosis,
     depth: tuple[PolysemyProfile, PolysemyProfile],
+    mwe: tuple[MweProfile, MweProfile],
     secondary_keywords: int,
 ) -> dict[str, float | None]:
     metrics = {}
@@ -393,6 +399,9 @@ def _validation_metrics(
         "source_polysemy_score": depth[0].polysemy_score,
         "adapted_polysemy_score": depth[1].polysemy_score,
         "secondary_sense_keyword_count": secondary_keywords,
+        "source_mwe_count": mwe[0].mwe_count,
+        "adapted_mwe_count": mwe[1].mwe_count,
+        "adapted_mwe_density": mwe[1].mwe_density,
         "adapted_connective_density": after.syntactic.connective_density,
         "ngsl_coverage_pct": after.lexical.ngsl_coverage_pct,
         "nawl_coverage_pct": after.lexical.nawl_coverage_pct,
@@ -910,6 +919,13 @@ class Adapter:
             )
             if self._target_key(token.lower_, [[token]]) not in taken
         ][:MAX_DEPTH_SUGGESTIONS]
+        mwe_keywords = list(
+            {
+                mwe.phrase: mwe
+                for mwe in self._profiler.mwe_profile(text).expressions
+                if tuple(map(american_spelling, mwe.phrase.split())) not in taken
+            }.values()
+        )[:MAX_MWE_SUGGESTIONS]
         return Analysis(
             source_text=text,
             diagnosis=diagnosis,
@@ -917,6 +933,7 @@ class Adapter:
             model_available=opinion is not None,
             suggested_keywords=list(suggested.values())[:MAX_SUGGESTIONS],
             depth_keywords=depth_keywords,
+            mwe_keywords=mwe_keywords,
             warnings=warnings,
             **(opinion.model_dump(exclude={"suggested_keywords"}) if opinion else {}),
         )
@@ -1158,6 +1175,7 @@ class Adapter:
             self._profiler.polysemy_profile(text),
             self._profiler.polysemy_profile(adapted),
         )
+        mwe = self._profiler.mwe_profile(text), self._profiler.mwe_profile(adapted)
         present = [r for r in reports if r.in_source]
         return AdaptationResult(
             source_text=text,
@@ -1194,6 +1212,7 @@ class Adapter:
                 before,
                 after,
                 depth,
+                mwe,
                 sum(bool(r.sense and r.sense.secondary) for r in present),
             ),
         )
@@ -1334,6 +1353,7 @@ class Adapter:
             _steps_down(before.overall_level, target) > 0,
             before.proper_nouns,
             self._background_senses(text, protected),
+            self._profiler.mwe_profile(text).expressions,
         )
         feedback = ""
         candidates: list[BlockRewrite] = []
@@ -1376,6 +1396,7 @@ class Adapter:
         lowering: bool,
         names: list[str],
         background: dict[str, Sense],
+        idioms: list[Mwe],
     ) -> str:
         original = word_count(text)
         low, high = _word_range(original)
@@ -1444,6 +1465,23 @@ class Adapter:
                 f"Preserve exact meaning of these contextual words: {listed}",
                 "If you keep or paraphrase one of them, match that specific contextual "
                 "sense, never the word's primary dictionary meaning.",
+            ]
+        kept = {r.lemma for r in reports}
+        # A protected expression stays whole; any other is paraphrased as one unit.
+        if protected_mwes := [m.surface for m in idioms if m.phrase in kept]:
+            lines += [
+                f"MULTI-WORD KEYWORDS: {'; '.join(protected_mwes)}",
+                "Keep each whole expression in the rewrite, every word of it, as one "
+                "unit with a single gloss; never split, reorder or translate it.",
+            ]
+        if loose := [m for m in idioms if m.phrase not in kept][:MAX_PROMPT_MWES]:
+            listed = "; ".join(
+                f"{m.surface} ({short_definition(m.definition, 8)})" for m in loose
+            )
+            lines += [
+                f"IDIOMS AND PHRASAL VERBS: {listed}",
+                "Paraphrase each whole expression into plain, literal prose at or "
+                "below the target level; never translate it word for word.",
             ]
         if gloss:
             lines += [
