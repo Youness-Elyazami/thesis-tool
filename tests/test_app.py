@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from fakes import FakeOllama
 from thesis_tool import ollama_models
-from thesis_tool.adapter import EXCERPT_WORDS, MAX_BLOCK_WORDS
+from thesis_tool.adapter import EXCERPT_WORDS, MAX_BLOCK_WORDS, OpenAIChat
 from thesis_tool.app import (
     DEFAULT_DB_PATH,
     OLLAMA_TIMEOUT_S,
@@ -227,6 +227,38 @@ def test_selected_model_is_used_and_logged(client, fake, db_path):
     assert stored == [("qwen3.5:9b",)]
 
 
+@pytest.mark.parametrize(
+    "form", [{"model": "mistral:7b"}, {"model": "", "custom_model": "mistral:7b"}]
+)
+def test_a_custom_model_is_used_and_logged_exactly(client, fake, db_path, form):
+    adapt(client, fake, **form)
+
+    assert fake.calls[0]["model"] == "mistral:7b"
+    (row,) = export(client)
+    assert row["slm_model_name"] == "mistral:7b"
+    connection = sqlite3.connect(db_path)
+    try:
+        stored = connection.execute("SELECT slm_model_name FROM events").fetchall()
+    finally:
+        connection.close()
+    assert stored == [("mistral:7b",)]
+
+
+def test_a_preset_wins_over_a_stale_custom_field(client, fake):
+    adapt(client, fake, model="qwen3.5:9b", custom_model="mistral:7b")
+
+    assert fake.calls[0]["model"] == "qwen3.5:9b"
+
+
+def test_the_custom_model_card_has_a_name_field(client, fake):
+    fake.replies.append(OPINION)
+
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    assert 'name="custom_model"' in page and "Custom model" in page
+    assert re.search(r'<option value="">Custom model</option>', page)
+
+
 def test_checked_i_plus_1_and_blank_level_are_applied(client, fake):
     fake.replies.append(REWRITE)  # B1+ undershoots a B2+ target, so STAT retries
     adapt(client, fake, target_level="", i_plus_1="on")
@@ -278,8 +310,8 @@ def test_experimental_without_i_plus_1_ignores_a_posted_i_plus_1(client, fake):
         {"participant_id": "=HYPERLINK(1)"},
         {"participant_id": "jane@example.org"},
         {"participant_id": "P" * 65},
-        {"model": "llama3"},
-        {"model": "qwen3.5:2b"},
+        {"model": "", "custom_model": "two words"},
+        {"model": "llama 3"},
     ],
 )
 def test_invalid_input_is_rejected_and_not_logged(client, fake, overrides):
@@ -757,6 +789,8 @@ def wait_for_download(client, state: str) -> dict:
 
 def test_status_lists_installed_and_missing_models(client, ollama_server):
     assert model_status(client) == {
+        "installed": ["qwen3.5:4b"],
+        "downloadable": True,
         "default": "qwen3.5:4b",
         "url": ollama_server.url,
         "ollama_available": True,
@@ -837,8 +871,8 @@ def test_download_error_is_reported(client, ollama_server):
     assert wait_for_download(client, "error")["status"] == "no space left"
 
 
-@pytest.mark.parametrize("model", ["llama3", "qwen3.5:2b"])
-def test_only_allowed_models_can_be_downloaded(client, ollama_server, model):
+@pytest.mark.parametrize("model", ["llama 3", "a;b", "-x"])
+def test_only_valid_model_names_can_be_downloaded(client, ollama_server, model):
     assert pull(client, model).status_code == 422
     assert ollama_server.pulled == []
 
@@ -930,6 +964,26 @@ def test_a_remote_server_that_answers_is_used_everywhere(
 
         assert use_ollama(running, " ").json() == {"url": local}
         assert str(app.state.adapter._client._client.base_url) == local
+
+
+def test_an_openai_compatible_server_is_used_for_generation(
+    db_path, local, ollama_server, monkeypatch
+):
+    ollama_server.openai = True
+    app = create_app(get_profiler(), None, db_path)
+    with TestClient(app, client=("127.0.0.1", 50000)) as running:
+        # Typed without /v1: Ollama's route fails, so the /v1 endpoint is found.
+        expected = ollama_server.url + "/v1"
+        assert use_ollama(running, ollama_server.url).json() == {"url": expected}
+        assert isinstance(app.state.adapter._client, OpenAIChat)
+        status = model_status(running)
+        assert status["url"] == expected and status["downloadable"] is False
+        assert status["installed"] == ["qwen3.5:4b"]
+        assert pull(running).status_code == 422
+
+        assert use_ollama(running, expected + "/").json() == {"url": expected}
+        assert use_ollama(running, " ").json() == {"url": local}
+        assert not isinstance(app.state.adapter._client, OpenAIChat)
 
 
 @pytest.mark.parametrize(

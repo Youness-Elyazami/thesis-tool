@@ -23,6 +23,7 @@ from thesis_tool.adapter import (
     MAX_COMMA_GLOSSES,
     DEFAULT_DISCIPLINE,
     MODEL,
+    MODEL_NAME,
     MODELS,
     PARITY_PCT,
     AdaptationResult,
@@ -30,6 +31,7 @@ from thesis_tool.adapter import (
     AdapterError,
     ChatClient,
     OllamaUnavailable,
+    OpenAIChat,
     parse_keywords,
     parse_treatments,
 )
@@ -228,14 +230,19 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         def connect() -> None:
-            """Generate on the Ollama server that is currently configured."""
+            """Generate on the model server that is currently configured."""
+            url = ollama_models.OLLAMA_URL
             app.state.adapter = Adapter(
                 profiler or get_profiler(),
                 client
-                or ollama.Client(
-                    host=ollama_models.OLLAMA_URL,
-                    timeout=OLLAMA_TIMEOUT_S,
-                    trust_env=False,  # as the model checks: no proxy for LAN hosts
+                or (
+                    OpenAIChat(url, OLLAMA_TIMEOUT_S)
+                    if ollama_models.is_openai(url)
+                    else ollama.Client(
+                        host=url,
+                        timeout=OLLAMA_TIMEOUT_S,
+                        trust_env=False,  # as the model checks: no proxy for LAN hosts
+                    )
                 ),
             )
 
@@ -291,7 +298,8 @@ def create_app(
         item_treatments: Annotated[str, Form()] = "",
         participant_id: Annotated[str, Form()] = "",
         condition_group: Annotated[str, Form()] = "",
-        model: Annotated[str, Form()] = MODEL,
+        model: Annotated[str, Form()] = "",
+        custom_model: Annotated[str, Form()] = "",
     ):
         participant_id = participant_id.strip()
         try:
@@ -307,7 +315,7 @@ def create_app(
                 condition_group == EXPERIMENTAL_I_PLUS_1,
                 parse_keywords(protected_keywords),
                 condition_group,
-                model,
+                model.strip() or custom_model.strip() or MODEL,  # Custom card: no preset
                 parse_treatments(item_treatments),
             )
         except ValueError as error:
@@ -352,6 +360,8 @@ def create_app(
             "default": MODEL,
             "url": ollama_models.OLLAMA_URL if _is_host(request) else None,
             "ollama_available": installed is not None,
+            "installed": None if installed is None else sorted(installed),
+            "downloadable": not ollama_models.is_openai(ollama_models.OLLAMA_URL),
             "models": [
                 {
                     "name": name,
@@ -364,8 +374,11 @@ def create_app(
 
     @app.post("/api/models/pull", dependencies=MODEL_CONTROL)
     def pull_model(request: Request, model: Annotated[str, Form()]):
-        if model not in MODELS:
-            raise HTTPException(422, f"model must be one of {MODELS}.")
+        model = model.strip()
+        if not MODEL_NAME.fullmatch(model):
+            raise HTTPException(422, "Enter a model name without spaces.")
+        if ollama_models.is_openai(ollama_models.OLLAMA_URL):
+            raise HTTPException(422, "An OpenAI-compatible server cannot download models.")
         if model in (ollama_models.installed_models() or ()):
             return {"started": False}
         if not request.app.state.downloads.start(model):
@@ -389,11 +402,12 @@ def create_app(
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         # This computer is always accepted, so a remote server can be left behind.
-        if (
-            url != ollama_models.DEFAULT_URL
-            and ollama_models.installed_models(url) is None
-        ):
-            raise HTTPException(502, f"No Ollama server answers at {url}.")
+        if url != ollama_models.DEFAULT_URL:
+            if not (found := ollama_models.resolve(url)):
+                raise HTTPException(
+                    502, f"No Ollama or OpenAI-compatible (/v1) server answers at {url}."
+                )
+            url = found
         if url != ollama_models.OLLAMA_URL:
             request.app.state.downloads.cancel()
             ollama_models.OLLAMA_URL = url

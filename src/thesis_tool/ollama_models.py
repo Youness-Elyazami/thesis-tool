@@ -4,6 +4,7 @@ import json
 import os
 import socket
 import threading
+import urllib.request
 import warnings
 from collections.abc import Callable
 from contextlib import suppress
@@ -15,6 +16,9 @@ OLLAMA_HOST = "127.0.0.1:11434"  # where STAT starts its own server
 DEFAULT_URL = f"http://{OLLAMA_HOST}"
 # A download may pause for minutes while Ollama verifies a multi-gigabyte layer.
 PULL_TIMEOUT = httpx.Timeout(10, read=600)
+
+# urllib talks to OpenAI-compatible `/v1` servers; no proxy, as for the Ollama checks.
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 Progress = Callable[[str, int | None], None]
 
@@ -34,15 +38,21 @@ def normalize_url(text: str) -> str:
         or not parts.hostname
         or any(char.isspace() for char in parts.netloc)
         or "@" in parts.netloc
-        or parts.path not in ("", "/")
+        or parts.path.rstrip("/") not in ("", "/v1")
         or parts.query
         or parts.fragment
     ):
         raise ValueError(
-            "Enter the Ollama address as host, host:port or http://host:port."
+            "Enter the server address as host, host:port or http://host:port, "
+            "with /v1 for an OpenAI-compatible server."
         )
     suffix = ":11434" if bare and port is None else ""
-    return f"{parts.scheme}://{parts.netloc}{suffix}"
+    return f"{parts.scheme}://{parts.netloc}{suffix}{parts.path.rstrip('/')}"
+
+
+def is_openai(url: str) -> bool:
+    """An OpenAI-compatible server (llama.cpp, LM Studio, vLLM, Ollama `/v1`)."""
+    return url.rstrip("/").endswith("/v1")
 
 
 def _configured_url() -> str:
@@ -60,15 +70,23 @@ OLLAMA_URL = _configured_url()
 
 
 def installed_models(url: str | None = None) -> set[str] | None:
-    """Names of the downloaded models, or None if Ollama does not answer."""
+    """Names of the available models, or None if the server does not answer."""
+    base = url or OLLAMA_URL
     try:
-        response = httpx.get(
-            f"{url or OLLAMA_URL}/api/tags", timeout=5, trust_env=False
-        )
+        if is_openai(base):
+            with DIRECT.open(f"{base}/models", timeout=5) as reply:
+                return {model["id"] for model in json.load(reply)["data"]}
+        response = httpx.get(f"{base}/api/tags", timeout=5, trust_env=False)
         response.raise_for_status()
         return {model["name"] for model in response.json()["models"]}
-    except (httpx.HTTPError, httpx.InvalidURL, ValueError, KeyError, TypeError):
+    except (httpx.HTTPError, httpx.InvalidURL, OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def resolve(url: str) -> str | None:
+    """`url` if a server answers there, else `url/v1` if an OpenAI-compatible one does."""
+    candidates = (url,) if is_openai(url) else (url, f"{url}/v1")
+    return next((c for c in candidates if installed_models(c) is not None), None)
 
 
 class ModelPull:

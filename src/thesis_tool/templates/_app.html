@@ -493,7 +493,13 @@
     // A finished download counts at once, even if the model list is a moment older.
     const installed = (model) => state.download?.state === "done" && state.download.model === model.name
       ? true : model.installed;
-    const selected = () => state?.models.find((model) => model.name === byId("model")?.value);
+    // The chosen name: a preset, or the text typed on the Custom model card.
+    const chosen = () => byId("model")?.value || byId("custom-model")?.value.trim() || "";
+    const lookup = (name) => state.models.find((model) => model.name === name) ?? {
+      name, installed: !name || !state.installed ? null
+        : state.installed.some((have) => have === name || have === `${name}:latest`),
+    };
+    const selected = () => state && lookup(chosen());
 
     function renderDock(download) {
       if (!download) {
@@ -517,13 +523,14 @@
     }
 
     function renderCard(card) {
-      const model = state.models.find((entry) => entry.name === card.value);
+      const model = card.value ? lookup(card.value) : selected();
       const download = state.download;
       const [kind, text] = download?.state === "downloading" && download.model === model.name
         ? ["downloading", download.percent === null ? "Downloading" : `Downloading ${download.percent}%`]
+        : !model.name ? ["unknown", "Enter a name"]
         : installed(model) === null ? ["unknown", "Status unknown"]
         : installed(model) ? (card.checked ? ["ready", "Ready"] : ["installed", "Installed"])
-        : ["missing", dock ? "Click to download" : "Not installed"];
+        : ["missing", dock && state.downloadable ? "Click to download" : "Not installed"];
       const badge = card.closest(".model-card").querySelector(".badge");
       badge.dataset.state = kind;
       badge.textContent = text;
@@ -531,8 +538,8 @@
 
     // The status bar names the chosen model, or the default one away from step 2.
     function renderStatus() {
-      const name = byId("model")?.value || state.default;
-      const model = state.models.find((entry) => entry.name === name);
+      const name = chosen() || state.default;
+      const model = lookup(name);
       byId("status-model").textContent = !state.ollama_available ? "Ollama not running"
         : state.download?.state === "downloading" ? `Downloading ${state.download.model}`
         : `${name} ${installed(model) ? "installed" : "not installed"}`;
@@ -557,13 +564,14 @@
       cards.forEach(renderCard);
       const adaptButton = adaptButtonFor(select);
       const missing = installed(selected()) === false;
-      const pending = missing || (downloading && download.model === select.value);
+      const pending = missing || !chosen() || (downloading && download.model === chosen());
       // The control condition calls no model, so no model can hold it back.
       adaptButton.disabled = "busy" in adaptButton.dataset ||
         (pending && select.form.elements.condition_group.value !== "control");
-      byId("model-download").hidden = !(dock && missing && !downloading);
+      byId("model-download").hidden = !(dock && state.downloadable && missing && !downloading);
       const note = !state.ollama_available ? "Ollama is not running, so installed models cannot be checked."
-        : !missing || downloading ? "" : refusal || (dock ? "This model is not installed yet."
+        : !chosen() ? "Type the model's name on the Custom model card."
+        : !missing || downloading ? "" : refusal || (dock && state.downloadable ? "This model is not installed yet."
         : "This model is not installed. Download it on the computer running STAT.");
       byId("model-note").textContent = note;
       byId("model-note").hidden = !note;
@@ -616,7 +624,7 @@
     }
 
     async function download() {
-      const response = await post("/api/models/pull", { model: byId("model").value });
+      const response = await post("/api/models/pull", { model: chosen() });
       refusal = response.ok ? "" : (await response.json()).detail;
       if (refusal) toast(refusal, "error");
       await refresh();
@@ -641,7 +649,7 @@
       refusal = "";
       render();
       await refresh();
-      if (dock && selected()?.installed === false) await download();
+      if (dock && state?.downloadable && selected()?.installed === false) await download();
     }
 
     byId("download-cancel")?.addEventListener("click", async () => {
@@ -670,7 +678,7 @@
       else if (hit("#model-download")) download();
       else if (hit("#ollama-connect")) connectOllama();
       // A second click on the already chosen, missing model downloads it too.
-      else if (card && dock && state && byId("model").value === card.value &&
+      else if (card && dock && state?.downloadable && byId("model").value === card.value &&
           selected().installed === false && state.download?.state !== "downloading") download();
     });
     main.addEventListener("keydown", (event) => {
@@ -691,6 +699,14 @@
     main.addEventListener("input", (event) => {
       const field = event.target;
       remember(field);
+      if (field.id === "custom-model") { // typing a name chooses the Custom model card
+        const select = byId("model");
+        select.value = "";
+        remember(select);
+        render();
+        clearTimeout(timer);
+        timer = setTimeout(refresh, 400);
+      }
       if (field.id === "protected_keywords") showSetup();
       if (field.matches("#depth-drawer .meaning")) field.setAttribute("value", field.value);
       if (field.id === "edit-box") {

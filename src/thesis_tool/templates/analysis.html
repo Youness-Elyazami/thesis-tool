@@ -141,6 +141,7 @@
         <legend>Model</legend>
         <select id="model" name="model" data-draft="model" class="visually-hidden" tabindex="-1" aria-hidden="true">
           {% for model in models %}<option value="{{ model }}">{{ model }} ({{ model_text[model][0] }})</option>{% endfor %}
+          <option value="">Custom model</option>
         </select>
         {% for model in models %}
         <label class="model-card">
@@ -149,19 +150,24 @@
           <span class="badge">Checking</span>
         </label>
         {% endfor %}
+        <label class="model-card">
+          <input type="radio" name="model_card" form="none" value="">
+          <span class="name">Custom model<small><input type="text" id="custom-model" name="custom_model" data-draft="custom_model" placeholder="Exact name on the server, e.g. llama3.2:3b" aria-label="Custom model name" maxlength="128" autocomplete="off" spellcheck="false"></small></span>
+          <span class="badge">Checking</span>
+        </label>
         <div class="model-foot">
           <span id="model-note" class="muted" role="status" hidden></span>
           <button type="button" id="model-download" hidden>{{ icon("download") }}Download model</button>
         </div>
         {% if is_host %}
         <details class="remote">
-          <summary>Remote Ollama server</summary>
+          <summary>Remote model server</summary>
           <label for="ollama-url">Server address</label>
           <div class="inline-field">
-            <input type="text" id="ollama-url" placeholder="http://127.0.0.1:11434" aria-describedby="ollama-note" autocomplete="off" spellcheck="false">
+            <input type="text" id="ollama-url" placeholder="http://127.0.0.1:11434 or http://host:1234/v1" aria-describedby="ollama-note" autocomplete="off" spellcheck="false">
             <button type="button" id="ollama-connect">Connect</button>
           </div>
-          <small id="ollama-note" class="muted">Texts are sent to this server, so use only a trusted one. Leave empty for this computer.</small>
+          <small id="ollama-note" class="muted">Ollama, or an OpenAI-compatible server (llama.cpp, LM Studio, vLLM) ending in /v1. Texts are sent to this server, so use only a trusted one. Leave empty for this computer.</small>
         </details>
         {% endif %}
       </fieldset>

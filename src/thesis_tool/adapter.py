@@ -4,6 +4,8 @@ import inspect
 import json
 import re
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 from typing import Annotated, Literal, NamedTuple, Protocol
 
@@ -19,6 +21,7 @@ from pydantic import (
 from spacy.tokens import Token
 
 from thesis_tool.learner_glosses import short_definition
+from thesis_tool.ollama_models import DIRECT
 from thesis_tool.profiler import (
     CAPTURED_BREAK,
     CONTENT_POS,
@@ -40,6 +43,8 @@ from thesis_tool.profiler import (
 # Default first; the second needs a GPU, the third is a faster choice on a CPU.
 MODELS = ("qwen3.5:4b", "qwen3.5:9b", "qwen2.5:3b")
 MODEL = MODELS[0]
+# Any model the server knows: tags, namespaces and registry paths, never whitespace.
+MODEL_NAME = re.compile(r"[A-Za-z0-9][\w.:/@+\-]{0,127}")
 # One context size for both calls, so Ollama does not reload the model between them.
 OPTIONS = {"temperature": 0.15, "seed": 42, "num_ctx": 2048}
 KEEP_ALIVE = "15m"
@@ -215,6 +220,52 @@ class InvalidModelOutput(AdapterError):
 
 class ChatClient(Protocol):
     def chat(self, **kwargs): ...
+
+
+class OpenAIChat:
+    """`chat` for a llama.cpp, LM Studio, vLLM or Ollama `/v1` server, over urllib.
+
+    Takes ollama's keyword arguments and returns its reply shape, so the Adapter
+    cannot tell the servers apart.
+    """
+
+    def __init__(self, base_url: str, timeout: float) -> None:
+        self._url = f"{base_url.rstrip('/')}/chat/completions"
+        self._timeout = timeout
+
+    def chat(self, *, model, messages, format=None, options=None, think=False, **_):
+        options = options or {}
+        body = {
+            "model": model,
+            "messages": messages,
+            "stream": False,
+            "temperature": options.get("temperature"),
+            "seed": options.get("seed"),
+            "max_tokens": options.get("num_predict"),
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        if format:
+            body["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "reply", "schema": format},
+            }
+        request = urllib.request.Request(
+            self._url,
+            json.dumps({k: v for k, v in body.items() if v is not None}).encode(),
+            {"Content-Type": "application/json"},
+        )
+        try:
+            with DIRECT.open(request, timeout=self._timeout) as response:
+                content = json.load(response)["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as error:
+            raise ConnectionError(f"HTTP {error.code}: {error.reason}") from error
+        except OSError as error:  # URLError, refused connection, timeout
+            raise ConnectionError(str(error)) from error
+        except (ValueError, KeyError, IndexError, TypeError) as error:
+            raise InvalidModelOutput(
+                "The server's reply was not a chat completion."
+            ) from error
+        return {"message": {"content": content}}
 
 
 class ModelOpinion(BaseModel):
@@ -747,7 +798,7 @@ class Adapter:
             httpx.HTTPError,
         ) as error:
             raise OllamaUnavailable(
-                f"Ollama could not run {model}: {error}"
+                f"The model server could not run {model}: {error}"
             ) from error
         return _parse_reply(response["message"]["content"] or "", schema)
 
@@ -1030,8 +1081,9 @@ class Adapter:
     ) -> AdaptationResult:
         if condition not in CONDITIONS:
             raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
-        if model not in MODELS:
-            raise ValueError(f"model must be one of {MODELS}, got {model!r}")
+        model = model.strip()
+        if not MODEL_NAME.fullmatch(model):
+            raise ValueError(f"Enter a model name without spaces, got {model!r}.")
         choices = {t.item.casefold(): t for t in treatments}
         asked = sum(t.treatment == "comma" for t in choices.values())
         if asked > MAX_COMMA_GLOSSES:

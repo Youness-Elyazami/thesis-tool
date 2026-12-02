@@ -33,8 +33,35 @@ def test_server_addresses_are_normalised(typed, url):
 
 
 @pytest.mark.parametrize(
+    ("typed", "url"),
+    [
+        ("http://localhost:1234/v1", "http://localhost:1234/v1"),
+        ("gpu-box:8000/v1/", "http://gpu-box:8000/v1"),
+    ],
+)
+def test_openai_compatible_addresses_keep_their_v1_path(typed, url):
+    assert ollama_models.normalize_url(typed) == url
+    assert ollama_models.is_openai(url)
+    assert not ollama_models.is_openai("http://gpu-box:11434")
+
+
+def test_openai_servers_list_models_from_v1_models(ollama_server):
+    ollama_server.openai = True
+
+    assert ollama_models.installed_models(ollama_server.url + "/v1") == {"qwen3.5:4b"}
+    assert ollama_models.installed_models(ollama_server.url) is None  # no /api/tags
+
+
+def test_a_non_ollama_address_resolves_to_its_v1_endpoint(ollama_server):
+    assert ollama_models.resolve(ollama_server.url) == ollama_server.url
+    ollama_server.openai = True
+    assert ollama_models.resolve(ollama_server.url) == ollama_server.url + "/v1"
+    assert ollama_models.resolve("http://127.0.0.1:9") is None
+
+
+@pytest.mark.parametrize(
     "typed",
-    ["", "ftp://gpu", "http://", "gpu box", "gpu:99999", "gpu/api", "me@gpu", "gpu?x=1"],
+    ["", "ftp://gpu", "gpu/v2", "gpu/v1/models", "http://", "gpu box", "gpu:99999", "gpu/api", "me@gpu", "gpu?x=1"],
 )
 def test_unusable_server_addresses_are_rejected(typed):
     with pytest.raises(ValueError):

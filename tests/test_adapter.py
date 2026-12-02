@@ -19,6 +19,7 @@ from thesis_tool.adapter import (
     InvalidModelOutput,
     ModelOpinion,
     OllamaUnavailable,
+    OpenAIChat,
     PROMPT_LEAK,
     Rewrite,
     parse_keywords,
@@ -801,12 +802,66 @@ def test_fast_cpu_model_is_selectable(profiler):
     assert client.calls[0]["model"] == result.model == "qwen2.5:3b"
 
 
-@pytest.mark.parametrize("model", ["llama3", "qwen3.5:2b"])
-def test_unlisted_model_is_rejected(profiler, model):
-    with pytest.raises(ValueError, match="model"):
+@pytest.mark.parametrize("model", ["", "llama 3", "-x", "a;b", "m" * 200])
+def test_malformed_model_names_are_rejected(profiler, model):
+    with pytest.raises(ValueError, match="model name"):
         Adapter(profiler, FakeOllama()).adapt(
             SOURCE, "B1", False, [], "control", model
         )
+
+
+@pytest.mark.parametrize(
+    "model", ["llama3", "qwen3.5:2b", "hf.co/org/Model-7B-GGUF:Q4_K_M", " mistral:7b "]
+)
+def test_any_model_name_is_used_as_submitted(profiler, model):
+    client = FakeOllama(*[reply(REWRITE)] * 3)
+
+    result = Adapter(profiler, client).adapt(
+        SOURCE, "B1", False, [], "experimental_without_i_plus_1", model
+    )
+
+    assert client.calls[0]["model"] == result.model == model.strip()
+
+
+def test_openai_chat_posts_to_chat_completions_and_returns_the_ollama_shape(ollama_server):
+    ollama_server.openai = True
+    chat = OpenAIChat(ollama_server.url + "/v1", 5)
+
+    reply = chat.chat(
+        model="any-model:1b",
+        messages=[{"role": "user", "content": "hi"}],
+        format={"type": "object"},
+        options={"temperature": 0.15, "seed": 42, "num_predict": 300},
+        keep_alive="15m",
+        think=False,
+    )
+
+    assert reply == {"message": {"content": '{"adapted_text": "ok"}'}}
+    (sent,) = ollama_server.chats
+    assert sent["model"] == "any-model:1b" and sent["max_tokens"] == 300
+    assert sent["temperature"] == 0.15 and sent["seed"] == 42
+    assert sent["response_format"]["json_schema"]["schema"] == {"type": "object"}
+
+
+def test_openai_server_errors_become_connection_errors(ollama_server):
+    ollama_server.openai = True
+    ollama_server.chat_status = 500
+
+    with pytest.raises(ConnectionError, match="500"):
+        OpenAIChat(ollama_server.url + "/v1", 5).chat(model="m", messages=[])
+    with pytest.raises(ConnectionError):
+        OpenAIChat("http://127.0.0.1:9/v1", 1).chat(model="m", messages=[])
+
+
+def test_adapter_runs_a_full_adaptation_through_an_openai_server(profiler, ollama_server):
+    ollama_server.openai = True
+    chat = OpenAIChat(ollama_server.url + "/v1", 5)
+
+    result = Adapter(profiler, chat).adapt(
+        SOURCE, "B1", False, [], "experimental_without_i_plus_1", "custom-gguf"
+    )
+
+    assert result.model == "custom-gguf" and ollama_server.chats and ollama_server.chats[0]["model"] == "custom-gguf"
 
 
 # --- structured output ---

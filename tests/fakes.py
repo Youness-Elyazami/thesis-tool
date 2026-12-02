@@ -100,6 +100,10 @@ class OllamaServer:
         self.pulled: list[str] = []
         self.disconnected = threading.Event()
         self.before_reply = lambda: None
+        # OpenAI-compatible routes: /v1 is served only when `openai` is true.
+        self.openai = False
+        self.chat_status = 200
+        self.chats: list[dict] = []
         server = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -109,17 +113,33 @@ class OllamaServer:
                 pass
 
             def do_GET(self) -> None:
-                body = json.dumps(
-                    {"models": [{"name": name} for name in server.installed]}
-                ).encode()
-                self.send_response(200)
+                if self.path.startswith("/v1"):
+                    models = {"data": [{"id": name} for name in server.installed]}
+                    code = 200 if server.openai and self.path == "/v1/models" else 404
+                    body = json.dumps(models if code == 200 else {}).encode()
+                else:
+                    code = 404 if server.openai else 200
+                    body = json.dumps(
+                        {"models": [{"name": name} for name in server.installed]}
+                    ).encode()
+                self.send_response(code)
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
 
             def do_POST(self) -> None:
                 length = int(self.headers["Content-Length"])
-                model = json.loads(self.rfile.read(length))["model"]
+                payload = json.loads(self.rfile.read(length))
+                if self.path == "/v1/chat/completions":
+                    server.chats.append(payload)
+                    reply = {"choices": [{"message": {"content": '{"adapted_text": "ok"}'}}]}
+                    body = json.dumps(reply).encode()
+                    self.send_response(server.chat_status)
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                model = payload["model"]
                 server.pulled.append(model)
                 server.before_reply()
                 self.send_response(server.pull_status)
