@@ -1408,7 +1408,8 @@ def test_retry_offers_verified_synonyms_for_words_above_target(profiler, monkeyp
 
     _, client = run(profiler, [reply(OVER), reply(WITHIN)], level="A2+")
 
-    assert "abandon (B1) [try: leave, go]" in client.prompt(1)
+    assert "abandon (B1) [try: leave]" in client.prompt(1)
+    assert "go]" not in client.prompt(1)  # no broader hypernym
     assert "only where it fits the meaning" in client.prompt(1)
     assert "[try:" not in client.prompt(0)
 
@@ -1446,6 +1447,22 @@ def test_prompt_tells_the_model_to_keep_names_unchanged(profiler):
     assert "McMuffin, Burger King" in line
     assert "exactly as written" in line
     assert "never replace one with a generic noun" in line
+
+
+def test_prompt_keeps_possessive_brand_names_as_written(profiler):
+    text = "Yesterday our team ate at McDonald's and then walked home by the river."
+
+    _, client = run(profiler, [reply(text)] * 2, text=text, level="A2")
+
+    assert "McDonald's" in prompt_line(client, "PROPER NAMES AND BRANDS")
+
+
+def test_prompt_requires_referent_preservation(profiler):
+    _, client = run(profiler, [reply(REWRITE)] * 2)
+
+    line = prompt_line(client, "PROPOSITION & REFERENT PRESERVATION")
+    assert "scientists, coffee, hash browns" in line
+    assert '"people"' in line and "idioms" in line
 
 
 def test_prompt_has_no_name_line_without_names(profiler):

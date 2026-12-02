@@ -25,8 +25,12 @@ class FakeOllama:
 
 
 class FakeSynset:
-    def __init__(self, names, hypernyms=(), similar=()):
+    def __init__(self, names, hypernyms=(), similar=(), lexname="noun.cognition"):
         self._names, self._hypernyms, self._similar = names, hypernyms, similar
+        self._lexname = lexname
+
+    def lexname(self):
+        return self._lexname
 
     def lemma_names(self):
         return list(self._names)

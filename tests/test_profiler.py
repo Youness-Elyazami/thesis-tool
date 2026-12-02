@@ -688,7 +688,20 @@ def test_hints_are_verified_words_at_or_below_the_target(profiler, monkeypatch):
 
     hints = profiler.synonym_hints("They abandoned it.", ["abandon"], "A2")
 
-    assert hints == {"abandon": ["leave", "go"]}
+    assert hints == {"abandon": ["leave"]}  # never the broader "go"
+
+
+def test_noun_hints_never_climb_to_a_vague_parent(profiler, monkeypatch):
+    senses = [
+        FakeSynset(
+            ["scientist"],
+            hypernyms=[FakeSynset(["person", "individual"])],
+            lexname="noun.person",
+        )
+    ]
+    use_corpora(monkeypatch, wordnet=FakeWordNet({("scientist", "n"): senses}))
+
+    assert profiler.synonym_hints("The scientist left.", ["scientist"], "A2") == {}
 
 
 def test_a_word_that_rarely_has_this_sense_is_not_offered(profiler, monkeypatch):
@@ -729,3 +742,50 @@ def test_real_wordnet_hints_stay_within_the_target(profiler):
     assert all(
         profiler.lookup(word, "VERB")[0] <= CEFRLevel.A2 for word in hints["abandon"]
     )
+
+
+# --- concrete one-band allowance and surface names ---
+
+
+def test_concrete_nouns_may_sit_one_band_above_the_target(profiler, monkeypatch):
+    concrete = FakeSynset(["scientist"], lexname="noun.person")
+    abstract = FakeSynset(["concept"], lexname="noun.cognition")
+    use_corpora(
+        monkeypatch,
+        wordnet=FakeWordNet({("scientist", "n"): [concrete], ("concept", "n"): [abstract]}),
+    )
+    levels = {"scientist": CEFRLevel.B1, "concept": CEFRLevel.B1}
+    monkeypatch.setattr(
+        profiler, "lookup", lambda lemma, pos: (levels[lemma], 4.0, False)
+    )
+
+    assert profiler.words_above("The scientist has a concept.", "A2") == {
+        "concept": "B1"
+    }
+
+
+def test_concrete_nouns_two_bands_above_or_c1_stay_flagged(profiler, monkeypatch):
+    sense = FakeSynset(["scientist"], lexname="noun.person")
+    use_corpora(monkeypatch, wordnet=FakeWordNet({("scientist", "n"): [sense]}))
+    for level, target in ((CEFRLevel.B2, "A2"), (CEFRLevel.C1, "B2")):
+        monkeypatch.setattr(
+            profiler, "lookup", lambda lemma, pos, level=level: (level, 4.0, False)
+        )
+        assert profiler.words_above("The scientist.", target) == {
+            "scientist": level.name
+        }
+
+
+def test_non_noun_one_band_above_is_still_flagged(profiler, monkeypatch):
+    use_corpora(monkeypatch, wordnet=FakeWordNet({}))
+    monkeypatch.setattr(
+        profiler, "lookup", lambda lemma, pos: (CEFRLevel.B1, 4.0, False)
+    )
+
+    assert profiler.words_above("They abandon it.", "A2") == {"abandon": "B1"}
+
+
+def test_possessive_brand_names_keep_their_surface_form(profiler):
+    diagnosis = profiler.diagnose("McDonald's and Burger King's burgers taste good.")
+
+    assert diagnosis.proper_nouns == ["McDonald's", "Burger King's"]

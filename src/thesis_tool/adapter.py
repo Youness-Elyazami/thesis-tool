@@ -1272,6 +1272,11 @@ class Adapter:
             '"didn\'t stop" into "failed to" or "didn\'t like" into "disliked".',
             "Paraphrase: restructure the sentences in your own words; never copy "
             "sentences from the source verbatim.",
+            "PROPOSITION & REFERENT PRESERVATION: keep every concrete agent, "
+            "profession, food and specific object (such as scientists, coffee, hash "
+            'browns); never replace one with a vague word like "people", "someone" '
+            'or "things". Simplify abstract verbs and adjectives, idioms and '
+            "multi-clause sentences instead of erasing concrete nouns.",
             "All non-target words, including every word inside an inline definition, "
             f"must be at or below CEFR {target}. "
             + (

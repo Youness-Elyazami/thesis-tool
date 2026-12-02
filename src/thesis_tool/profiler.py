@@ -35,7 +35,13 @@ EVERYDAY_WORDS = {"anytime": CEFRLevel.B1, "combo": CEFRLevel.B1}
 CORPORA = ("wordnet", "names")
 WORDNET_LOCK = threading.Lock()  # the reader shares file handles between threads
 WORDNET_POS = {"NOUN": "n", "VERB": "v", "ADJ": "a", "ADV": "r"}
-HINT_SENSES = 3  # synonym hints come from a word's commonest senses
+POSSESSIVES = {"'s", "’s", "'", "’"}
+# WordNet lexicographer files of nouns a learner can picture: people, foods, objects.
+CONCRETE_LEXNAMES = {
+    "noun.person", "noun.food", "noun.artifact", "noun.animal", "noun.plant",
+    "noun.object", "noun.substance", "noun.body",
+}  # fmt: skip
+HINT_SENSES = 3 # synonym hints come from a word's commonest senses
 HINT_MIN_ZIPF = 4.0  # rarer synonyms would not help a learner
 
 # NGSL and NAWL word families, one per line, in ngsl.csv and nawl.csv.
@@ -225,6 +231,14 @@ def _is_content(token: Token) -> bool:
         or token.like_email
         or any(char.isdigit() for char in token.text)
     )
+
+
+def _surface_end(token: Token) -> int:
+    """Doc index after a name, taking in a possessive clitic: McDonald's, not McDonald."""
+    following = token.doc[token.i + 1 : token.i + 2]
+    if following and following[0].dep_ == "case" and following[0].text in POSSESSIVES:
+        return token.i + 2
+    return token.i + 1
 
 
 def _opens_clause(token: Token) -> bool:
@@ -579,7 +593,7 @@ class LexicalProfiler:
                 spans.append([token])
         return list(
             dict.fromkeys(
-                span[0].doc[span[0].i : span[-1].i + 1].text for span in spans
+                span[0].doc[span[0].i : _surface_end(span[-1])].text for span in spans
             )
         )
 
@@ -608,10 +622,12 @@ class LexicalProfiler:
     def synonym_hints(
         self, text: str, lemmas: Iterable[str], target: str, limit: int = 2
     ) -> dict[str, list[str]]:
-        """Up to `limit` WordNet synonyms or broader words within the target's band.
+        """Up to `limit` same-sense WordNet synonyms within the target's band.
 
         Offered only if cefrpy lists the word at or below the band and the shared
-        sense is one of that word's commonest too. Empty without WordNet.
+        sense is one of that word's commonest too. Never a broader (hypernym) word,
+        which would bleach a specific noun into "person" or "thing". Empty without
+        WordNet.
         """
         if (wordnet := _corpus("wordnet")) is None:
             return {}
@@ -634,17 +650,14 @@ class LexicalProfiler:
         return hints
 
     def _related_words(self, wordnet, lemma: str, pos: str) -> list[str]:
-        """Synonyms and broader (adjectives: similar) words, commonest sense first."""
+        """Synonyms (adjectives: and similar words), commonest sense first."""
         letter = WORDNET_POS[pos]
         with WORDNET_LOCK:
             return list(
                 dict.fromkeys(
                     word
                     for sense in wordnet.synsets(lemma, pos=letter)[:HINT_SENSES]
-                    for synset in (
-                        sense,
-                        *(sense.similar_tos() if pos == "ADJ" else sense.hypernyms()),
-                    )
+                    for synset in (sense, *(sense.similar_tos() if pos == "ADJ" else ()))
                     for word in synset.lemma_names()
                     # Multiword entries ("give_up") and names cannot be rated.
                     if word != lemma
@@ -687,6 +700,14 @@ class LexicalProfiler:
             if all(forms(token) & want for token, want in zip(window, wanted))
         ]
 
+    def _is_concrete_noun(self, lemma: str, pos: str) -> bool:
+        """A noun whose commonest WordNet sense is a person, food or physical object."""
+        if pos != "NOUN" or (wordnet := _corpus("wordnet")) is None:
+            return False
+        with WORDNET_LOCK:
+            senses = wordnet.synsets(lemma, pos="n")[:1]
+            return bool(senses) and senses[0].lexname() in CONCRETE_LEXNAMES
+
     def words_above(
         self,
         text: str,
@@ -699,6 +720,7 @@ class LexicalProfiler:
         Listed in order of first use. Exempt are the `keywords`, proper nouns, brands
         and demonyms, and capitalised words that also occur capitalised inside a
         sentence, in `text` or in `names_from`: spaCy tags some of them as ADJ.
+        Concrete nouns up to one band above the target are also exempt (C1+ never).
         """
         step = _level_step(target)  # rejects an unknown level
         ceiling = CEFRLevel.from_str(GRANULAR_LEVELS[step].removesuffix("+"))
@@ -734,7 +756,17 @@ class LexicalProfiler:
                     continue
                 lemma = token.lemma_.lower()
                 level = self.lookup(lemma, token.pos_)[0]
-                if level > above.get(lemma, ceiling):
+                limit = above.get(lemma, ceiling)
+                # A concrete noun may sit one band higher: "scientist" must not
+                # become "people". C1-C2 and abstract or non-noun words stay flagged.
+                if (
+                    level > limit
+                    and level.value <= limit.value + 1
+                    and level < CEFRLevel.C1
+                    and self._is_concrete_noun(lemma, token.pos_)
+                ):
+                    continue
+                if level > limit:
                     above[lemma] = level
         return {lemma: level.name for lemma, level in above.items()}
 
