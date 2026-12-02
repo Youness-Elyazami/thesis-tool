@@ -562,13 +562,46 @@ def test_source_cannot_close_the_prompt_delimiter(profiler):
     assert client.calls[0]["messages"][-1]["content"].count("</source>") == 1
 
 
-def test_gloss_instruction_gives_a_structural_pattern(profiler):
+def test_gloss_instruction_gives_a_concrete_example_without_placeholder_text(profiler):
     _, client = run(
         profiler, [reply(REWRITE)] * 2, level="B1", treatments=[comma("plausible")]
     )
 
-    assert "between commas" in client.prompt()
-    assert "TARGET_WORD, a brief 3-6 word explanation," in client.prompt()
+    prompt = client.prompt()
+    assert "between commas" in prompt
+    assert "the sloping land beside a river" in prompt
+    assert "brief 3-6 word explanation" not in prompt
+    assert "TARGET_WORD" not in prompt
+
+
+def test_a_leaked_instruction_in_the_passage_fails_verification_and_retries(profiler):
+    leaked = GLOSSED_REWRITE.replace("easy to believe", "a brief 3-6 word explanation")
+    result, client = run(
+        profiler, [reply(leaked), reply(GLOSSED_REWRITE)], level="B1",
+        treatments=[comma("plausible")],
+    )  # fmt: skip
+
+    assert result.adapted_text == GLOSSED_REWRITE
+    assert "instruction text" in client.prompt(1)
+
+
+def test_kept_nouns_are_told_to_stand_alone(profiler):
+    _, client = run(
+        profiler, [reply(REWRITE)] * 2, level="B1",
+        treatments=[ItemTreatment(item="abandon", treatment="keep")],
+    )  # fmt: skip
+
+    assert "never append redundant classifiers" in prompt_line(client, "NO GLOSS") + client.prompt()
+
+
+def test_items_below_b1_never_unlock_a_comma_gloss(profiler):
+    adapter = Adapter(profiler, FakeOllama())
+    window = profiler.tokens(SOURCE)[:1]
+
+    reason = adapter._gloss_blocker(window, None, "A2", "A1", "C1")
+
+    assert reason and "below B1" in reason
+    assert adapter._gloss_blocker(window, None, "C1", "A1", "C1") is None
 
 
 def test_gloss_pattern_has_nothing_to_leak_into_the_passage(profiler):
@@ -1576,7 +1609,7 @@ def test_glosses_are_requested_in_simple_words(profiler):
         profiler, [reply(REWRITE)] * 2, level="B1", treatments=[comma("plausible")]
     )
 
-    assert "explanation of 3-6 simple A1-A2 words" in client.prompt()
+    assert "appositive definition of 3 to 6 simple A1-A2 words" in client.prompt()
 
 
 # --- CEFR reduction ---
@@ -1697,8 +1730,8 @@ def test_comma_gloss_prompt_asks_for_a_natural_short_appositive(profiler):
     )  # fmt: skip
 
     prompt = client.prompt()
-    assert "3-6" in prompt_line(client, "GLOSS") + prompt
-    assert "natural, concise explanation" in prompt
+    assert "3 to 6" in prompt
+    assert "natural appositive definition" in prompt
     assert f"plausible = {meaning}" in prompt
     assert "never copy dictionary wording" in prompt
 
@@ -1949,7 +1982,7 @@ def test_a1_prompt_never_invites_a2_words(profiler):
         profiler, [reply(REWRITE)] * 2, level="A1", treatments=[comma("plausible")]
     )
 
-    assert "explanation of 3-6 simple A1 words" in client.prompt()
+    assert "appositive definition of 3 to 6 simple A1 words" in client.prompt()
     assert "with simple A1 words" in client.prompt()
     assert "A1-A2" not in client.prompt()
 
@@ -2175,7 +2208,7 @@ def test_the_drawer_lists_only_secondary_senses_and_idioms(profiler):
     assert "give up" in keywords
 
 
-def test_comma_gloss_for_an_idiom_unlocks_only_below_the_passage_level(profiler):
+def test_an_idiom_rated_below_b1_never_unlocks_a_comma_gloss(profiler):
     level = profiler.diagnose(INTRO_CLAUSE).overall_level
     above = ItemTreatment(item="heavy metal", treatment="comma")
 
@@ -2184,9 +2217,9 @@ def test_comma_gloss_for_an_idiom_unlocks_only_below_the_passage_level(profiler)
     lower, _ = run(profiler, [reply(REWRITE)] * 2, text=INTRO_CLAUSE, level="A1",
                    treatments=[above])  # fmt: skip
 
-    assert same.keywords[0].glossed is False
-    assert any("secondary sense or idiom" in w for w in same.warnings)
-    assert lower.keywords[0].glossed is True
+    for result in (same, lower):
+        assert result.keywords[0].glossed is False
+        assert any("below B1" in w for w in result.warnings)
 
 
 def test_an_adjacent_explanation_blocks_the_gloss_even_far_below_the_level(profiler):
@@ -2195,7 +2228,7 @@ def test_an_adjacent_explanation_blocks_the_gloss_even_far_below_the_level(profi
                     treatments=[ItemTreatment(item="heavy metal", treatment="comma")])  # fmt: skip
 
     assert result.keywords[0].glossed is False
-    assert any("right after it already explains it" in w for w in result.warnings)
+    assert any("not explained in commas" in w for w in result.warnings)
 
 
 def test_the_drawer_keeps_a_domain_shifted_sense_and_drops_a_minor_split(profiler):

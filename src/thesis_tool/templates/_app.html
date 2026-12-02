@@ -260,7 +260,7 @@
 
     // The Diagnosis drawer: which items may be explained in commas under the chosen
     // condition and target level. Mirrors the server's necessity gate.
-    const LEVELS = {{ levels|tojson }}, MAX_COMMA = {{ max_comma_glosses }}, GAP_BANDS = 2;
+    const LEVELS = {{ levels|tojson }}, MAX_COMMA = {{ max_comma_glosses }}, GAP_BANDS = 2, MIN_BAND = 2;
     const drawerRows = () => [...main.querySelectorAll("#depth-drawer tr[data-item]")];
     const treatmentOf = (row) => row.querySelector("input[type=radio]:checked").value;
 
@@ -277,6 +277,8 @@
         const gap = row.dataset.band === "" ? 0 : Number(row.dataset.band) - (step >> 1);
         const checked = treatmentOf(row);
         const why = control ? "The control condition shows the text unchanged."
+          : row.dataset.band !== "" && Number(row.dataset.band) < MIN_BAND
+            ? "Below B1: A1 and A2 words are never explained in commas."
           : !(gap >= GAP_BANDS || (row.dataset.opaque === "1" && step < detected))
             ? `Not ${GAP_BANDS} CEFR bands above ${LEVELS[step]}, and not a secondary sense or idiom simplified below ${drawer.dataset.detected}.`
           : row.dataset.transparent === "1" ? "The text right after it already explains it."

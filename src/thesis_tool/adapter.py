@@ -49,6 +49,11 @@ CONTROL, EXPERIMENTAL, EXPERIMENTAL_I_PLUS_1 = (
 CONDITIONS = (CONTROL, EXPERIMENTAL, EXPERIMENTAL_I_PLUS_1)
 MAX_COMMA_GLOSSES = 3  # per passage: appositives must not break the word-count parity
 GLOSS_GAP_BANDS = 2  # CEFR bands above the target before a gloss is allowed
+GLOSS_MIN_BAND = 2  # B1: nothing below it is ever explained in commas
+# Instruction text that a model may copy into the passage instead of a definition.
+PROMPT_LEAK = re.compile(
+    r"3-6 word explanation|brief explanation|confirmed meaning", re.IGNORECASE
+)
 MAX_SOURCE_WORDS = 1500
 # A longer block (paragraphs are never cut) and its rewrite would overflow num_ctx,
 # which Ollama truncates silently.
@@ -812,7 +817,10 @@ class Adapter:
         opaque = bool(
             sense and (sense.shifted or (sense.multiword and not sense.compositional))
         )
-        gap = level_band(level) - level_band(target) if level else 0
+        band = level_band(level) if level else None
+        if band is not None and band < GLOSS_MIN_BAND:
+            return f"it is {level}, below B1, so it is never explained in commas"
+        gap = band - level_band(target) if band is not None else 0
         if not (gap >= GLOSS_GAP_BANDS or (opaque and _steps_down(detected, target))):
             return (
                 f"it is neither {GLOSS_GAP_BANDS} CEFR bands above {target} nor a "
@@ -1366,6 +1374,11 @@ class Adapter:
                 "write a 3-6 word explanation between commas right after: "
                 f"{', '.join(unglossed)}"
             )
+        if leak := PROMPT_LEAK.search(adapted):
+            failures["leak"] = (
+                f"it contains the instruction text “{leak.group()}”, so write the "
+                "actual definition between commas instead"
+            )
         above = self._profiler.words_above(adapted, target, protected, source)
         if above:
             listed = list(above)[:MAX_FEEDBACK_WORDS]
@@ -1575,11 +1588,11 @@ class Adapter:
             )
             lines += [
                 f"GLOSS: {gloss}",
-                # A structural pattern, not an example sentence that could leak.
-                "For each GLOSS item, directly after its first occurrence, write a "
-                f"natural, concise explanation of 3-6 simple {simple} words between "
-                "commas, fitted to its sentence. Pattern, with TARGET_WORD standing "
-                "for the item: TARGET_WORD, a brief 3-6 word explanation,",
+                "For each GLOSS item, directly after its first occurrence, insert a "
+                f"natural appositive definition of 3 to 6 simple {simple} words "
+                "between commas, using its confirmed meaning in your own words, e.g., "
+                '"Near the eastern bank, the sloping land beside a river, ...". '
+                "Write the real definition itself, never these instructions.",
                 *(
                     [f"Confirmed meanings (put them in your own words, never copy "
                      f"dictionary wording): {meanings}"]
@@ -1591,6 +1604,8 @@ class Adapter:
             lines += [
                 f"NO GLOSS: {plain}",
                 "Use NO GLOSS keywords as they are, with no added synonym, "
-                "definition or explanation.",
+                "definition or explanation. Use a kept noun or profession naturally "
+                "on its own; never append redundant classifiers like experts or "
+                'people (never "hydrologist experts").',
             ]
         return "\n".join([*lines, _wrap_source(text)])

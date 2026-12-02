@@ -1367,6 +1367,7 @@ def test_the_gate_is_reevaluated_on_target_and_condition_changes(client, fake):
 
     assert "const detected = LEVELS.indexOf(drawer.dataset.detected);" in page
     assert 'row.dataset.opaque === "1" && step < detected' in page
+    assert "Number(row.dataset.band) < MIN_BAND" in page
     assert 'if (field.id === "target_level"' in page and "showSetup();" in page
     assert 'if (field.id === "condition_group") { showSetup(); render(); }' in page
     assert "The text right after it already explains it." in page
