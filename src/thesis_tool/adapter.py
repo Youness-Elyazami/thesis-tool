@@ -206,6 +206,15 @@ Discipline = Annotated[
 ]
 
 
+def _idiom(sense: Sense | None) -> bool:
+    return bool(sense and sense.multiword and not sense.compositional)
+
+
+def _below_floor(level: str | None, sense: Sense | None) -> bool:
+    """Single words below B1 are never explained; an idiom is not its words' level."""
+    return bool(level) and level_band(level) < GLOSS_MIN_BAND and not _idiom(sense)
+
+
 class AdapterError(Exception):
     """The language model could not produce a usable answer."""
 
@@ -868,11 +877,9 @@ class Adapter:
         idiom while the text is simplified below its detected level. Single words
         below B1 are never explained; idioms are exempt from that floor.
         """
-        idiom = bool(sense and sense.multiword and not sense.compositional)
-        opaque = bool(sense and sense.shifted) or idiom
+        opaque = bool(sense and sense.shifted) or _idiom(sense)
         band = level_band(level) if level else None
-        # Single words below B1 stay locked out; an idiom is not its words' level.
-        if band is not None and band < GLOSS_MIN_BAND and not idiom:
+        if _below_floor(level, sense):
             return f"it is {level}, below B1, so it is never explained in commas"
         gap = band - level_band(target) if band is not None else 0
         if not (gap >= GLOSS_GAP_BANDS or (opaque and _steps_down(detected, target))):
@@ -1535,8 +1542,9 @@ class Adapter:
     ) -> list[str]:
         """Dropped keywords that may be restored with a comma gloss, in request order.
 
-        Each is above the target's CEFR band, first occurs in this block, has no gloss
-        requested yet and is not already explained right after it in the source.
+        Each is above the target's CEFR band and not a single word below B1, first
+        occurs in this block, has no gloss requested yet and is not already explained
+        right after it in the source.
         """
         tokens = self._profiler.tokens(text)
         return [
@@ -1547,6 +1555,7 @@ class Adapter:
             and not r.glossed
             and r.cefr_level
             and level_band(r.cefr_level) > level_band(target)
+            and not _below_floor(r.cefr_level, r.sense)
             and not cue_follows(self._profiler.occurrences(r.keyword, tokens)[0])
         ]
 

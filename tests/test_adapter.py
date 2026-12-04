@@ -2445,6 +2445,37 @@ def test_a_keyword_the_source_already_explains_gets_no_recovery_gloss(profiler):
     assert result.keywords[0].glossed is False
 
 
+@pytest.mark.parametrize(("keyword", "level"), [("dog", "A1"), ("dangerous", "A2")])
+def test_a_single_word_below_b1_gets_no_recovery_gloss(profiler, keyword, level):
+    text = "The old dog thought that the dangerous road was too long for a short walk."
+    dropped = text.replace(keyword, "thing")
+
+    result, client = run(
+        profiler, [reply(dropped), reply(text)], text=text, level="A1",
+        keywords=[keyword],
+    )  # fmt: skip
+
+    assert f'restore "{keyword}" exactly' in retry_line(client)
+    assert "between commas" not in retry_line(client)
+    assert "\nGLOSS:" not in client.prompt(1)
+    assert result.keywords[0].cefr_level == level
+    assert result.keywords[0].glossed is False
+
+
+def test_an_idiom_below_b1_can_still_get_a_recovery_gloss(profiler):
+    dropped = INTRO_CLAUSE.replace("heavy metal", "loud music")
+    restored = "Tourists stay away from noise, but heavy metal, loud rock, fans enjoy it."
+
+    result, client = run(
+        profiler, [reply(dropped), reply(restored)], text=INTRO_CLAUSE, level="A1",
+        keywords=["heavy metal"],
+    )  # fmt: skip
+
+    assert result.keywords[0].cefr_level in {"A1", "A2"}
+    assert "between commas" in retry_line(client)
+    assert result.keywords[0].glossed is True
+
+
 FOUR_HARD = (
     "The meticulous team had a plausible reason to abandon the ambiguous plan "
     "before the long cold winter."
