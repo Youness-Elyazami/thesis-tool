@@ -7,3 +7,6 @@ data/*.log
 *.sqlite*
 .DS_Store
 Thumbs.db
+
+# Claude Code per-machine settings (shared .claude/ markdown stays versioned)
+.claude/settings.local.json
