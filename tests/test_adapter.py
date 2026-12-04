@@ -2353,3 +2353,201 @@ def test_literal_compounds_stay_out_of_the_drawer(profiler):
     keywords = {i.keyword for i in analysis.drawer_items}
     assert "heavy metal" in keywords
     assert not {"stone wall", "water level"} & keywords
+
+
+# --- protected-keyword recovery ---
+
+# SOURCE with "meticulous" paraphrased away, then restored with an explanation.
+DROPPED = REWRITE.replace("meticulous", "very careful")
+RECOVERED = REWRITE.replace("meticulous researchers", "meticulous, very careful, researchers")
+
+
+def retry_line(client) -> str:
+    return client.prompt(1).splitlines()[-1]
+
+
+@pytest.mark.parametrize("model", [*MODELS, "custom-gguf"])
+def test_a_missing_keyword_is_retried_whatever_the_model(profiler, model):
+    client = FakeOllama(reply(DROPPED), reply(RECOVERED))
+
+    result = Adapter(profiler, client).adapt(
+        SOURCE, "B1", False, ["meticulous"], "experimental_without_i_plus_1", model
+    )
+
+    assert len(client.calls) == result.attempts == 2
+    assert result.missing_keywords == []
+
+
+def test_a_dropped_keyword_above_target_is_restored_with_a_comma_gloss(profiler):
+    result, client = run(
+        profiler, [reply(DROPPED), reply(RECOVERED)], keywords=["meticulous"]
+    )
+
+    assert "meticulous" in prompt_line(client, "NO GLOSS")
+    assert prompt_line(client, "GLOSS") == ""
+    feedback = retry_line(client)
+    assert 'restore "meticulous" exactly' in feedback
+    assert "brief explanation of 3 to 6 simple words between commas" in feedback
+    assert "\nGLOSS: meticulous" in client.prompt(1)
+    assert "NO GLOSS" not in client.prompt(1)
+    assert result.adapted_text == RECOVERED
+    assert result.keywords[0].glossed is True
+    assert result.comparison.glosses == {"meticulous": "very careful"}
+    assert any("restored with an explanation" in w for w in result.warnings)
+
+
+def test_a_recovery_gloss_the_model_skips_is_reported_not_pasted(profiler):
+    result, _ = run(profiler, [reply(DROPPED), reply(REWRITE)], keywords=["meticulous"])
+
+    assert result.adapted_text == REWRITE
+    assert "Requested but not detected: meticulous." in result.comparison.change_summary
+
+
+def test_recovery_restores_the_source_inflection(profiler):
+    text = "Two hydrologists measured the river near the old town last week."
+    dropped = "Last week two water experts checked the river close to the old town."
+    kept = "Last week two hydrologists, who study water, checked the river by the town."
+
+    result, client = run(
+        profiler, [reply(dropped), reply(kept)], text=text, level="A2",
+        keywords=["hydrologist"],
+    )
+
+    assert 'restore "hydrologists" exactly' in retry_line(client)
+    assert result.missing_keywords == []
+
+
+@pytest.mark.parametrize(("keyword", "level"), [("dog", "B1"), ("plausible", "C1")])
+def test_a_dropped_keyword_at_or_below_target_is_restored_without_a_gloss(
+    profiler, keyword, level
+):
+    dropped = REWRITE.replace(keyword, "thing")
+
+    result, client = run(
+        profiler, [reply(dropped), reply(REWRITE)], level=level, keywords=[keyword]
+    )
+
+    assert f'restore "{keyword}" exactly' in retry_line(client)
+    assert "between commas" not in retry_line(client)
+    assert "\nGLOSS:" not in client.prompt(1)
+    assert result.keywords[0].glossed is False
+
+
+def test_a_keyword_the_source_already_explains_gets_no_recovery_gloss(profiler):
+    dropped = EXPLAINED.replace("plausible", "likely")
+
+    result, client = run(
+        profiler, [reply(dropped), reply(EXPLAINED)], text=EXPLAINED, level="A2",
+        keywords=["plausible"],
+    )
+
+    assert "between commas" not in retry_line(client)
+    assert result.keywords[0].glossed is False
+
+
+FOUR_HARD = (
+    "The meticulous team had a plausible reason to abandon the ambiguous plan "
+    "before the long cold winter."
+)
+NONE_KEPT = "The team had a good reason to stop the unclear plan before the long cold winter."
+ALL_KEPT = (
+    "Before winter came, the meticulous team saw a plausible way to abandon their "
+    "ambiguous plan."
+)
+HARD = ["meticulous", "plausible", "abandon", "ambiguous"]
+
+
+@pytest.mark.parametrize(
+    ("treatments", "expected"),
+    [
+        ((), ["meticulous", "plausible", "abandon"]),
+        # A researcher's own comma gloss takes one of the three slots.
+        (("ambiguous",), ["meticulous", "plausible", "ambiguous"]),
+    ],
+)
+def test_recovery_glosses_respect_the_passage_ceiling(profiler, treatments, expected):
+    result, client = run(
+        profiler, [reply(NONE_KEPT), reply(ALL_KEPT)], text=FOUR_HARD, level="A2",
+        keywords=HARD, treatments=[comma(item) for item in treatments],
+    )
+
+    assert [k.keyword for k in result.keywords if k.glossed] == expected
+    assert set(prompt_line_of(client.prompt(1), "GLOSS")) == set(expected)
+
+
+def prompt_line_of(prompt: str, label: str) -> list[str]:
+    line = next(x for x in prompt.splitlines() if x.startswith(f"{label}:"))
+    return line.removeprefix(f"{label}: ").split(", ")
+
+
+def test_the_ceiling_is_shared_by_all_blocks(profiler):
+    text = (
+        f"{words(240, 'meticulous', 'plausible')}\n\n"
+        f"{words(240, 'abandon', 'ambiguous')}"
+    )
+    lost = reply(words(240, *["cat"] * 240))
+    first, second = (reply(words(240, *pair, *["cow"] * 238)) for pair in (HARD[:2], HARD[2:]))
+
+    result, client = run(profiler, [lost, first, lost, second],
+                         text=text, level="A2", keywords=HARD)  # fmt: skip
+
+    assert sum(k.glossed for k in result.keywords) == 3
+    assert prompt_line_of(client.prompt(3), "GLOSS") == ["abandon"]
+
+
+def test_a_recovery_gloss_that_echoes_the_instructions_fails_as_a_leak(profiler):
+    leaked = RECOVERED.replace("very careful", "a brief explanation")
+
+    result, _ = run(profiler, [reply(DROPPED), reply(leaked)], keywords=["meticulous"])
+
+    assert any("instruction text" in w for w in result.warnings)
+
+
+def test_an_attempt_without_leaked_instructions_is_preferred(profiler):
+    leaked = GLOSSED_REWRITE.replace("easy to believe", "a brief explanation")
+    unglossed = REWRITE.replace("truly", "very")
+
+    result, _ = run(
+        profiler, [reply(unglossed), reply(leaked)], treatments=[comma("plausible")]
+    )
+
+    assert result.adapted_text == unglossed
+
+
+@pytest.mark.parametrize(
+    ("text", "keyword", "adapted"),
+    [
+        (  # both words kept, but apart
+            SOURCE, "meticulous researchers",
+            "The researchers, who were meticulous, chose to abandon the plausible plan.",
+        ),
+        (
+            "The meticulous plan was ready for the whole team today.",
+            "meticulous plan",
+            "Today the plan for the whole team was ready and meticulous.",
+        ),
+    ],
+)
+def test_retry_never_asks_to_replace_a_word_of_a_dropped_keyword(
+    profiler, text, keyword, adapted
+):
+    _, client = run(
+        profiler, [reply(adapted)] * 2, text=text, level="A2", keywords=[keyword]
+    )
+
+    listed = retry_line(client).partition("Replace these non-target words")[2]
+    assert "meticulous (" not in listed
+
+
+def test_retry_never_lists_a_protected_word_in_another_inflection(profiler):
+    text = "The hydrologists measured the river near the old town last week."
+
+    _, client = run(
+        profiler,
+        [reply("Last week a hydrologist checked the ambiguous river by the town."),
+         reply(text)],
+        text=text, level="A2", keywords=["hydrologists"],
+    )  # fmt: skip
+
+    listed = retry_line(client).partition("Replace these non-target words")[2]
+    assert "ambiguous" in listed and "hydrologist" not in listed

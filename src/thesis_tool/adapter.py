@@ -330,6 +330,7 @@ class BlockRewrite(NamedTuple):
     gap: int  # words more or fewer than the source
     ceiling: float  # highest 4-gram overlap accepted for this block
     above: dict[str, str]  # non-target lemma above the target -> its level
+    recovered: tuple[str, ...] = ()  # dropped keywords this attempt was told to gloss
 
     @property
     def score(self) -> tuple:
@@ -338,6 +339,7 @@ class BlockRewrite(NamedTuple):
         return (
             "copy" not in failed,
             -len(self.missing),
+            "leak" not in failed,
             -len(self.above),
             "sense" not in failed,
             "gloss" not in failed,
@@ -1133,6 +1135,8 @@ class Adapter:
         reports = []
         # routed[i]: reports for the keywords that occur in block i.
         routed: list[list[KeywordReport]] = [[] for _ in blocks]
+        # first_here[i]: keywords whose first occurrence, the only glossable one, is in block i.
+        first_here: list[set[str]] = [set() for _ in blocks]
         targets: dict[tuple[str, ...], str] = {}
         for keyword in keywords:
             matches = [self._profiler.occurrences(keyword, tokens) for tokens in block_tokens]
@@ -1161,6 +1165,8 @@ class Adapter:
                 for index in holders
             }
             first = senses[holders[0]] if holders else None
+            if holders:
+                first_here[holders[0]].add(keyword)
             choice = choices.get(keyword.casefold())
             glossed = False
             if choice and choice.treatment == "comma":
@@ -1214,10 +1220,15 @@ class Adapter:
             latency_ms, model = 0, "none"
         else:
             started = time.perf_counter()
-            rewrites = [
-                self._rewrite(block, target, block_reports, protected, model)
-                for block, block_reports in zip(blocks, routed)
-            ]
+            rewrites = []
+            slots = MAX_COMMA_GLOSSES - sum(r.glossed for r in reports)
+            for block, block_reports, new in zip(blocks, routed, first_here):
+                rewrites.append(
+                    self._rewrite(
+                        block, target, block_reports, protected, model, new, slots
+                    )
+                )
+                slots -= len(rewrites[-1].recovered)
             latency_ms = round((time.perf_counter() - started) * 1000)
         outputs = [rewrite.text for rewrite in rewrites]
         attempts = max(rewrite.attempts for rewrite in rewrites)
@@ -1226,9 +1237,17 @@ class Adapter:
         # A keyword must survive in every block that contained it.
         lost = {keyword for rewrite in rewrites for keyword in rewrite.missing}
         missing = [r.keyword for r in reports if r.keyword in lost]
+        recovered = [keyword for rewrite in rewrites for keyword in rewrite.recovered]
         for report in reports:
             if report.in_source:
                 report.survived = report.keyword not in lost
+            report.glossed = report.glossed or report.keyword in recovered
+        if recovered:
+            warnings.append(
+                f"Dropped above-target keywords: {', '.join(recovered)}. Each was "
+                "requested to be restored with an explanation in commas; check it by "
+                "reading."
+            )
         count = word_count(adapted)
         pairs = list(enumerate(zip(blocks, outputs), 1))
         unbalanced = [
@@ -1238,7 +1257,7 @@ class Adapter:
         ]
         failed = {
             check: [n for n, r in enumerate(rewrites, 1) if check in r.failures]
-            for check in ("copy", "cefr", "undershoot", "negation", "sense")
+            for check in ("copy", "cefr", "undershoot", "negation", "sense", "leak")
         }
         copied = failed["copy"]
         reflowed = [
@@ -1269,6 +1288,11 @@ class Adapter:
                 "The text is simpler than requested"
                 f"{_in_blocks(failed['undershoot'], len(blocks))}: it measures below "
                 f"the {target} band or its sentences are too short; review before use."
+            )
+        if failed["leak"]:
+            warnings.append(
+                "The text contains instruction text in place of a definition"
+                f"{_in_blocks(failed['leak'], len(blocks))}; correct it before use."
             )
         if failed["sense"]:
             warnings.append(
@@ -1432,7 +1456,23 @@ class Adapter:
                 f"it contains the instruction text “{leak.group()}”, so write the "
                 "actual definition between commas instead"
             )
-        above = self._profiler.words_above(adapted, target, protected, source)
+        # No form of a protected word, nor any part of a dropped expression, may be
+        # listed for replacement, however spaCy lemmatised it.
+        kept = {
+            american_spelling(form)
+            for keyword in protected
+            for tokens_ in [self._profiler.tokens(keyword)]
+            if len(tokens_) == 1 or keyword in missing
+            for token in tokens_
+            for form in (token.lower_, token.lemma_.lower(), token.lower_.removesuffix("s"))
+        }
+        above = {
+            word: level
+            for word, level in self._profiler.words_above(
+                adapted, target, protected, source
+            ).items()
+            if american_spelling(word) not in kept
+        }
         if above:
             listed = list(above)[:MAX_FEEDBACK_WORDS]
             hints = self._profiler.synonym_hints(adapted, listed, target)
@@ -1485,6 +1525,59 @@ class Adapter:
         gap = abs(count - original)
         return BlockRewrite(adapted, 0, missing, failures, gap, ceiling, above)
 
+    def _recoverable(
+        self,
+        text: str,
+        target: str,
+        reports: list[KeywordReport],
+        missing: list[str],
+        first_here: set[str],
+    ) -> list[str]:
+        """Dropped keywords that may be restored with a comma gloss, in request order.
+
+        Each is above the target's CEFR band, first occurs in this block, has no gloss
+        requested yet and is not already explained right after it in the source.
+        """
+        tokens = self._profiler.tokens(text)
+        return [
+            r.keyword
+            for r in reports
+            if r.keyword in missing
+            and r.keyword in first_here
+            and not r.glossed
+            and r.cefr_level
+            and level_band(r.cefr_level) > level_band(target)
+            and not cue_follows(self._profiler.occurrences(r.keyword, tokens)[0])
+        ]
+
+    def _restore_feedback(
+        self, text: str, reports: list[KeywordReport], missing: list[str]
+    ) -> str:
+        """Retry feedback restoring each dropped keyword in its source form."""
+        tokens = self._profiler.tokens(text)
+        steps = []
+        for report in reports:
+            if report.keyword not in missing:
+                continue
+            window = self._profiler.occurrences(report.keyword, tokens)[0]
+            form = text[window[0].idx : window[-1].idx + len(window[-1])]
+            step = f'restore "{form}" exactly'
+            if report.glossed:
+                meaning = report.meaning or (report.sense and report.sense.definition)
+                step += (
+                    ", followed immediately by a brief explanation of 3 to 6 simple "
+                    "words between commas, in your own words"
+                    + (f" (meaning: {meaning})" if meaning else "")
+                )
+            else:
+                step += ", adding no new explanation"
+            steps.append(step)
+        return (
+            f"it lost the keywords: {', '.join(missing)}, so include each one: "
+            f"{'; '.join(steps)}. Keep each restored word itself; never replace it "
+            "with a synonym or paraphrase"
+        )
+
     def _rewrite(
         self,
         text: str,
@@ -1492,25 +1585,28 @@ class Adapter:
         reports: list[KeywordReport],
         protected: list[str],
         model: str,
+        first_here: set[str],
+        slots: int,
     ) -> BlockRewrite:
         """The best-scoring rewrite of one block.
 
-        Retries once, naming each failed check, if the reply is unusable or fails one.
+        Retries, naming each failed check, while the reply is unusable or fails one,
+        up to MAX_ATTEMPTS. A retry for dropped keywords may request a comma gloss for
+        up to `slots` of them.
         """
         before = self._profiler.diagnose(text)
         original = word_count(text)
-        prompt = self._rewrite_prompt(
-            text,
-            target,
-            reports,
-            _steps_down(before.overall_level, target) > 0,
-            before.proper_nouns,
-            self._background_senses(text, protected),
-            self._profiler.mwe_profile(text).expressions,
-        )
+        lowering = _steps_down(before.overall_level, target) > 0
+        background = self._background_senses(text, protected)
+        idioms = self._profiler.mwe_profile(text).expressions
+        asked: list[str] = []  # keywords given a recovery gloss
+        current = reports
         feedback = ""
         candidates: list[BlockRewrite] = []
         for attempt in range(1, MAX_ATTEMPTS + 1):
+            prompt = self._rewrite_prompt(
+                text, target, current, lowering, before.proper_nouns, background, idioms
+            )
             try:
                 reply = self._ask(
                     REWRITE_SYSTEM_PROMPT, prompt + feedback, Rewrite, original, model
@@ -1521,13 +1617,25 @@ class Adapter:
                 feedback = "\nYour previous reply was not valid JSON. Return adapted_text."
                 continue
             adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
-            candidates.append(
-                self._verify(text, before, adapted, target, reports, protected)
-            )
-            if not candidates[-1].failures:
+            checked = self._verify(text, before, adapted, target, current, protected)
+            restored = tuple(k for k in asked if k not in checked.missing)
+            candidates.append(checked._replace(recovered=restored))
+            failures = checked.failures
+            if not failures:
                 break
-            problems = "; ".join(candidates[-1].failures.values())
-            feedback = f"\nCorrect your previous rewrite: {problems}."
+            if checked.missing:
+                eligible = self._recoverable(
+                    text, target, current, checked.missing, first_here
+                )
+                asked += eligible[: slots - len(asked)]
+                current = [
+                    r.model_copy(update={"glossed": True}) if r.keyword in asked else r
+                    for r in reports
+                ]
+                failures = failures | {
+                    "keywords": self._restore_feedback(text, current, checked.missing)
+                }
+            feedback = f"\nCorrect your previous rewrite: {'; '.join(failures.values())}."
         best = max(candidates, key=lambda candidate: candidate.score)
         return best._replace(attempts=attempt)
 
