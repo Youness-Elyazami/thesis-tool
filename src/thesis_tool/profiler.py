@@ -814,10 +814,12 @@ class LexicalProfiler:
     ) -> dict[str, list[str]]:
         """Up to `limit` same-sense WordNet synonyms within the target's band.
 
-        Offered only if cefrpy lists the word at or below the band and the shared
-        sense is one of that word's commonest too. Never a broader (hypernym) word,
-        which would bleach a specific noun into "person" or "thing". Empty without
-        WordNet.
+        Offered only if cefrpy lists the word at or below the band, it is at least as
+        frequent as the word it replaces, and the shared sense is one of that word's
+        commonest too. The frequency test catches part-of-speech ratings that cefrpy
+        sets too low, which suggested "subsequent" and "advanced" for "later". Never
+        a broader (hypernym) word, which would bleach a specific noun into "person"
+        or "thing". Empty without WordNet.
         """
         if (wordnet := _corpus("wordnet")) is None:
             return {}
@@ -829,9 +831,10 @@ class LexicalProfiler:
             if lemma not in wanted or lemma in hints or token.pos_ not in CONTENT_POS:
                 continue
             found: list[str] = []
+            floor = max(HINT_MIN_ZIPF, self.lookup(lemma, token.pos_)[1])
             for word in self._related_words(wordnet, lemma, token.pos_):
                 level, zipf, is_inferred = self.lookup(word, token.pos_)
-                if not is_inferred and level <= ceiling and zipf >= HINT_MIN_ZIPF:
+                if not is_inferred and level <= ceiling and zipf >= floor:
                     found.append(word)
                     if len(found) == limit:
                         break

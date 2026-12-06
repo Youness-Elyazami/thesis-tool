@@ -1428,7 +1428,7 @@ def test_lowering_the_level_adds_explicit_simplification_rules(profiler):
     _, client = run(profiler, [reply(REWRITE)] * 2, level="A2")
 
     for rule in (
-        "simple A1-A2 words", "12-16 words",
+        "simple A1-A2 words", "9-12 words",
         "never only insert definitions into copied sentences",
         "not, never, no and without",
     ):
@@ -1448,9 +1448,9 @@ def test_no_simplification_rules_without_lowering(profiler):
     [
         ("A1", ["9-12 words", "simple sentences", "and, but, so"]),
         ("A1+", ["9-12 words"]),
-        ("A2", ["12-16 words", "compound sentences", "and, but, so, or",
-                "because, when, if", "never chop"]),
-        ("A2+", ["12-16 words"]),
+        ("A2", ["9-12 words", "single-clause sentences", "and, but or so",
+                "never chop"]),
+        ("A2+", ["9-12 words", "single-clause sentences"]),
         ("B1", ["15-19 words", "compound and complex",
                 "however, for example, as a result", "B2-C2"]),
         ("B1+", ["15-19 words"]),
@@ -1756,14 +1756,33 @@ KEPT = "Because the weather is very bad today, the dog is not happy with this pl
     "kept",
     [KEPT, KEPT.replace("is not", "isn't"), KEPT.replace("is not", "isn’t")],
 )
-def test_lost_negation_is_retried_with_feedback(profiler, kept):
-    result, client = run(
-        profiler, [reply(FLIPPED), reply(kept)], text=NEGATED, level=None
+def test_kept_negation_passes_without_a_warning(profiler, kept):
+    # Contractions count as negations too.
+    result, client = run(profiler, [reply(kept)] * 2, text=NEGATED, level=None)
+
+    assert "negation mismatch" not in client.prompt(len(client.calls) - 1)
+    assert not any("negation" in w for w in result.warnings)
+
+
+def test_a_negation_mismatch_is_reported_but_never_sent_to_the_model(profiler):
+    # Most mismatches are paraphrases ("rarely" -> "does not"); retrying distracted
+    # the model, so the researcher judges them instead.
+    result, client = run(profiler, [reply(FLIPPED)], text=NEGATED, level=None)
+
+    assert len(client.calls) == 1
+    assert result.adapted_text == FLIPPED
+    assert any("negation" in w for w in result.warnings)
+
+
+def test_a_retry_for_another_check_never_mentions_negation(profiler):
+    longer = FLIPPED + " It is a sad day for the old dog and for all of us here."
+
+    _, client = run(
+        profiler, [reply(longer), reply(KEPT)], text=NEGATED, level=None
     )
 
-    assert "negation mismatch" in client.prompt(1)
-    assert result.adapted_text == kept
-    assert not any("negation" in w for w in result.warnings)
+    assert "make it shorter" in client.prompt(1)
+    assert "negation mismatch" not in client.prompt(1)
 
 
 def test_negation_mismatch_that_remains_is_flagged(profiler):
@@ -2047,10 +2066,12 @@ def test_a_kept_keyword_outranks_fewer_words_above_target(profiler):
 
     result, _ = run(
         profiler,
-        [reply(OVER.replace("likely", "plausible")), reply(lost)],
+        # The third reply is the recovery attempt for the keyword the second dropped.
+        [reply(OVER.replace("likely", "plausible")), reply(lost), reply(lost)],
         level="A2+", keywords=["plausible"],
     )
 
+    assert result.attempts == 3
     assert result.missing_keywords == []
     assert result.above_target == {"abandon": "B1"}
 
@@ -2394,6 +2415,51 @@ def test_a_dropped_keyword_above_target_is_restored_with_a_comma_gloss(profiler)
     assert result.keywords[0].glossed is True
     assert result.comparison.glosses == {"meticulous": "very careful"}
     assert any("restored with an explanation" in w for w in result.warnings)
+
+
+def test_a_copy_retry_reminds_the_model_to_keep_every_keyword(profiler):
+    # The 50-passage benchmark: attempt 1 copied the source with every keyword,
+    # and the copy retry paraphrased the keywords away.
+    _, client = run(profiler, [reply(SOURCE), reply(REWRITE)], keywords=["meticulous"])
+
+    feedback = retry_line(client)
+    assert "nearly verbatim" in feedback
+    assert "keep every protected keyword in the rewrite, as it is: meticulous" in feedback
+
+
+def test_a_retry_without_keywords_has_no_keyword_reminder(profiler):
+    _, client = run(profiler, [reply(SOURCE), reply(REWRITE)])
+
+    assert "protected keyword" not in retry_line(client)
+
+
+def test_keywords_kept_then_paraphrased_away_get_one_recovery_attempt(profiler):
+    result, client = run(
+        profiler, [reply(SOURCE), reply(DROPPED), reply(RECOVERED)],
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert len(client.calls) == result.attempts == 3
+    assert 'restore "meticulous" exactly' in client.prompt(2).splitlines()[-1]
+    assert "\nGLOSS: meticulous" in client.prompt(2)
+    assert result.adapted_text == RECOVERED
+    assert result.missing_keywords == []
+    assert result.keywords[0].glossed is True
+    assert [e["recovery_requested"] for e in result.attempt_log] == [
+        [], ["meticulous"], []
+    ]
+    assert result.attempt_log[2]["recovered"] == ["meticulous"]
+
+
+def test_a_keyword_no_attempt_kept_gets_no_extra_attempt(profiler):
+    result, client = run(
+        profiler, [reply(DROPPED), reply(DROPPED)], keywords=["meticulous"]
+    )
+
+    assert len(client.calls) == result.attempts == 2
+    assert result.missing_keywords == ["meticulous"]
+    assert result.attempt_log[0]["recovery_requested"] == ["meticulous"]
+    assert result.attempt_log[1]["recovered"] == []
 
 
 def test_a_recovery_gloss_the_model_skips_is_reported_not_pasted(profiler):

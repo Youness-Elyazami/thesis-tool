@@ -91,9 +91,11 @@ LEVEL_GUIDES = {
 SYNTAX_TARGETS = {
     "A1": "average about 9-12 words. Use simple sentences, joined where natural with "
     "the basic coordinators and, but, so.",
-    "A2": "average about 12-16 words. Use compound sentences (and, but, so, or) and "
-    "simple adverbial clauses (because, when, if), so that related ideas stay "
-    "connected; never chop them into 6-word fragments.",
+    # 12-16 words measured B1 in the 50-passage benchmark; A2+ results averaged 11.5.
+    "A2": "average about 9-12 words. Split each sentence with more than one clause "
+    "into shorter single-clause sentences, joining two short related ideas with "
+    "and, but or so only where the link would otherwise be lost; never chop them "
+    "into fragments under 6 words.",
     "B1": "average about 15-19 words. Keep a natural flow of compound and complex "
     "sentences with cohesive transitions (however, for example, as a result); "
     "simplify B2-C2 words instead of breaking sentences apart.",
@@ -340,6 +342,7 @@ class BlockRewrite(NamedTuple):
     ceiling: float  # highest 4-gram overlap accepted for this block
     above: dict[str, str]  # non-target lemma above the target -> its level
     recovered: tuple[str, ...] = ()  # dropped keywords this attempt was told to gloss
+    log: tuple[dict, ...] = ()  # per attempt: missing keywords, failed checks, recoveries
 
     @property
     def score(self) -> tuple:
@@ -409,6 +412,8 @@ class AdaptationResult(BaseModel):
     comparison: Comparison
     # Logged for comparison with TAALES, TAACO and TAASSC; keys are CSV columns.
     validation_metrics: dict[str, float | None]
+    # Per block and attempt: missing keywords, failed checks and recovery glosses asked.
+    attempt_log: list[dict] = []
 
 
 def parse_treatments(raw: str) -> list[ItemTreatment]:
@@ -1378,6 +1383,11 @@ class Adapter:
                 mwe,
                 sum(bool(r.sense and r.sense.secondary) for r in present),
             ),
+            attempt_log=[
+                {"block": number, **entry}
+                for number, rewrite in enumerate(rewrites, 1)
+                for entry in rewrite.log
+            ],
         )
 
     def _sense_drift(
@@ -1601,7 +1611,11 @@ class Adapter:
 
         Retries, naming each failed check, while the reply is unusable or fails one,
         up to MAX_ATTEMPTS. A retry for dropped keywords may request a comma gloss for
-        up to `slots` of them.
+        up to `slots` of them. If the last of those attempts drops keywords that an
+        earlier one kept (a copy retry that paraphrased them away), one more attempt
+        restores them. A negation mismatch is reported to the researcher and ranks
+        the attempts, but is never sent to the model: most are paraphrases such as
+        "rarely" -> "does not", and the instruction distracted the retry.
         """
         before = self._profiler.diagnose(text)
         original = word_count(text)
@@ -1612,7 +1626,10 @@ class Adapter:
         current = reports
         feedback = ""
         candidates: list[BlockRewrite] = []
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        log: list[dict] = []
+        attempt, limit = 0, MAX_ATTEMPTS
+        while attempt < limit:
+            attempt += 1
             prompt = self._rewrite_prompt(
                 text, target, current, lowering, before.proper_nouns, background, idioms
             )
@@ -1621,22 +1638,39 @@ class Adapter:
                     REWRITE_SYSTEM_PROMPT, prompt + feedback, Rewrite, original, model
                 )
             except InvalidModelOutput:
-                if attempt == MAX_ATTEMPTS and not candidates:
+                if attempt == limit and not candidates:
                     raise
+                log.append({"attempt": attempt, "invalid_reply": True})
                 feedback = "\nYour previous reply was not valid JSON. Return adapted_text."
                 continue
             adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
             checked = self._verify(text, before, adapted, target, current, protected)
             restored = tuple(k for k in asked if k not in checked.missing)
             candidates.append(checked._replace(recovered=restored))
-            failures = checked.failures
+            entry = {
+                "attempt": attempt,
+                "missing": checked.missing,
+                "failed_checks": sorted(checked.failures),
+                "recovery_requested": [],
+                "recovered": list(restored),
+            }
+            log.append(entry)
+            failures = {k: v for k, v in checked.failures.items() if k != "negation"}
             if not failures:
                 break
             if checked.missing:
+                kept_before = any(
+                    set(checked.missing) - set(earlier.missing)
+                    for earlier in candidates[:-1]
+                )
+                if attempt == MAX_ATTEMPTS and kept_before:
+                    limit = MAX_ATTEMPTS + 1
                 eligible = self._recoverable(
                     text, target, current, checked.missing, first_here
                 )
-                asked += eligible[: slots - len(asked)]
+                new = [k for k in eligible if k not in asked][: slots - len(asked)]
+                asked += new
+                entry["recovery_requested"] = new
                 current = [
                     r.model_copy(update={"glossed": True}) if r.keyword in asked else r
                     for r in reports
@@ -1644,9 +1678,16 @@ class Adapter:
                 failures = failures | {
                     "keywords": self._restore_feedback(text, current, checked.missing)
                 }
+            elif current:  # a copy or vocabulary retry must not cost the keywords
+                failures = {
+                    "keep": "keep every protected keyword in the rewrite, as it is: "
+                    f"{', '.join(r.keyword for r in current)}; simplify the words "
+                    "around them, never the keywords themselves",
+                    **failures,
+                }
             feedback = f"\nCorrect your previous rewrite: {'; '.join(failures.values())}."
         best = max(candidates, key=lambda candidate: candidate.score)
-        return best._replace(attempts=attempt)
+        return best._replace(attempts=attempt, log=tuple(log))
 
     def _rewrite_prompt(
         self,

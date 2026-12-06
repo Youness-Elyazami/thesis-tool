@@ -145,6 +145,9 @@ def run_passage(
     elapsed_ms = round((time.perf_counter() - started) * 1000)
     present = [k for k in result.keywords if k.in_source]
     # Every drawer item is on "auto", so a requested gloss can only be a recovery.
+    requested = list(
+        dict.fromkeys(k for e in result.attempt_log for k in e.get("recovery_requested", []))
+    )
     recovered = [k.keyword for k in present if k.glossed]
     record = _adaptation_record(result, PARTICIPANT)
     row = {
@@ -155,10 +158,10 @@ def run_passage(
         "survived_keywords": json.dumps(
             [k.keyword for k in present if k.survived], ensure_ascii=False
         ),
-        "recovery_triggered": bool(recovered),
+        "recovery_triggered": bool(requested),
         "detected_wsd_count": sum(i["kind"] == "Secondary sense" for i in items),
         "detected_mwe_count": sum(i["kind"] == "Idiom / MWE" for i in items),
-        "comma_glosses_requested": len(recovered),
+        "comma_glosses_requested": len(requested),
         "comma_glosses_detected": len(result.comparison.glosses),
         "leaked_instructions": bool(PROMPT_LEAK.search(result.adapted_text)),
         "elapsed_ms": elapsed_ms,
@@ -176,13 +179,18 @@ def run_passage(
         "keyword_verification": {
             "keywords": [k.model_dump() for k in result.keywords],
             "missing": result.missing_keywords,
+            "recovery_requested": requested,
             "recovered_with_gloss": recovered,
             "glosses_detected": result.comparison.glosses,
+            "attempt_log": result.attempt_log,
         },
         "remaining_above_target_words": result.above_target,
         "warnings": result.warnings,
         "adaptation": result.model_dump(
-            exclude={"source_text", "adapted_text", "keywords", "warnings", "above_target"}
+            exclude={
+                "source_text", "adapted_text", "keywords", "warnings", "above_target",
+                "attempt_log",
+            }
         ),
         "summary_row": row,
     }
@@ -241,12 +249,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--limit", type=int, help="only the first N passages of the corpus"
     )
+    parser.add_argument(
+        "--ids", help="only these comma-separated ids, e.g. BENCH-01,BENCH-06"
+    )
     return parser.parse_args(argv)
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    corpus = json.loads(args.corpus.read_text(encoding="utf-8"))[: args.limit]
+    corpus = json.loads(args.corpus.read_text(encoding="utf-8"))
+    if args.ids:
+        wanted = {i.strip() for i in args.ids.split(",")}
+        corpus = [entry for entry in corpus if entry["id"] in wanted]
+    corpus = corpus[: args.limit]
     settings = {
         "condition": args.condition,
         "target_level": args.target_level,

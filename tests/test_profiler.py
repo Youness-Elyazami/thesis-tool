@@ -692,6 +692,23 @@ def test_hints_are_verified_words_at_or_below_the_target(profiler, monkeypatch):
     assert hints == {"abandon": ["leave"]}  # never the broader "go"
 
 
+def test_a_hint_rarer_than_the_word_it_replaces_is_never_offered(profiler, monkeypatch):
+    # cefrpy rated "subsequent" and "advanced" low enough to be offered for "later";
+    # a rarer word is a harder word, whatever its part-of-speech rating says.
+    ratings = {
+        "abandon": (CEFRLevel.B1, 4.5, False),
+        "desert": (CEFRLevel.A1, 4.2, False),  # rated A1 but rarer than "abandon"
+        "leave": (CEFRLevel.A2, 5.3, False),
+    }
+    monkeypatch.setattr(profiler, "lookup", lambda word, pos: ratings[word])
+    senses = [FakeSynset(["abandon", "desert", "leave"])]
+    use_corpora(monkeypatch, wordnet=FakeWordNet({("abandon", "v"): senses}))
+
+    hints = profiler.synonym_hints("They abandoned it.", ["abandon"], "A2")
+
+    assert hints == {"abandon": ["leave"]}
+
+
 def test_noun_hints_never_climb_to_a_vague_parent(profiler, monkeypatch):
     senses = [
         FakeSynset(
