@@ -10,3 +10,6 @@ Thumbs.db
 
 # Claude Code per-machine settings (shared .claude/ markdown stays versioned)
 .claude/settings.local.json
+
+# Benchmark run outputs (the corpus and runner stay versioned)
+benchmarks/results/

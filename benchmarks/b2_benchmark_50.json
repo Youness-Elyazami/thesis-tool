@@ -1,0 +1,852 @@
+[
+  {
+    "id": "BENCH-01",
+    "discipline": "Cognitive Psychology",
+    "source_text": "Most people assume that their memories function like a video camera, capturing events precisely as they occurred and preserving them for subsequent retrieval. Research over the past fifty years, however, suggests that remembering resembles reassembling a narrative from scattered fragments on each occasion. When we recall a birthday party from childhood, the brain blends a few genuine details with generic knowledge about what such parties usually look like.\n\nThis process of reconstruction explains why confident witnesses can remain mistaken about crucial facts. In a well-known series of experiments, participants watched a short film of a car accident and later answered questions about its speed. Those who heard the word \"smashed\" instead of \"hit\" gave higher estimates and were more likely to report broken glass, although none had appeared on screen. A single word, it seems, was enough to change the picture they carried in their heads.\n\nThese findings have serious implications for courts, where testimony from eyewitnesses has often been treated as the strongest form of evidence. Many legal systems now take into account the risk that police interviews may shape what a witness believes he or she saw. Investigators are trained to pose neutral questions, avoid implying answers, and document each conversation meticulously. Memory remains useful in daily life, but these studies remind us that it is a creative tool rather than a perfect archive. Acknowledging this fragility does not undermine personal recollection; it simply encourages appropriate caution whenever substantial consequences depend on it.",
+    "target_keywords": [
+      "reconstruction",
+      "testimony",
+      "implication"
+    ],
+    "expected_polysemes_or_idioms": [
+      "take into account",
+      "picture (mental image)",
+      "strongest form of evidence",
+      "carried in their heads"
+    ]
+  },
+  {
+    "id": "BENCH-02",
+    "discipline": "Cognitive Psychology",
+    "source_text": "Anyone who has tried to read a report while answering messages knows that attention is a scarce resource. Its scarcity becomes especially apparent in environments saturated with notifications and competing demands. Psychologists portray the mind as possessing a narrow channel through which only a finite quantity of information can pass simultaneously. When two demanding tasks compete for that channel, performance on at least one of them usually deteriorates, even if we feel that we are coping well.\n\nThe popular notion of multitasking is therefore somewhat misleading. What looks like doing several things at once is often rapid switching between tasks, and every switch carries a small cost in time and accuracy. Studies of office workers show that it can take several minutes to return to full concentration after an interruption. Over a working day, these brief delays add up to a substantial loss of productive time.\n\nDrivers provide a particularly worrying example of this problem, because their errors can have fatal consequences. Experiments in driving simulators reveal that people talking on a phone react more slowly to sudden hazards, even when they use a hands-free device. The difficulty does not come from holding the phone but from the mental effort of following a conversation. For this reason, many safety experts argue that simply banning handheld phones does not go far enough. Understanding the constraints of attention helps us design workplaces and roads that correspond to how cognition genuinely operates.",
+    "target_keywords": [
+      "concentration",
+      "interruption",
+      "hazard"
+    ],
+    "expected_polysemes_or_idioms": [
+      "channel (cognitive)",
+      "add up",
+      "go far enough",
+      "carries a small cost",
+      "drops (performance)"
+    ]
+  },
+  {
+    "id": "BENCH-03",
+    "discipline": "Cognitive Psychology",
+    "source_text": "Every day we make hundreds of decisions, from choosing breakfast to judging whether a stranger can be trusted. To cope with this load, the brain relies on mental shortcuts that allow quick answers without careful calculation. Psychologists call these shortcuts heuristics, and while they usually serve us well, they can also lead to predictable errors that appear across cultures and age groups.\n\nOne common shortcut involves judging how likely an event is by how easily examples come to mind. After watching news reports about a plane crash, many travellers overestimate the danger of flying, even though driving remains far more dangerous statistically. Dramatic events are easy to recall, so they feel more frequent than they really are. Another shortcut leads people to rely too heavily on the first number they hear, which then anchors their later estimates during negotiations or shopping.\n\nRecognising these patterns does not make us immune to them. Awareness alone rarely eliminates bias, since the underlying processes operate automatically and largely outside conscious control. Nevertheless, awareness, but it can reduce their influence when the stakes are high. Doctors, for example, are now encouraged to consider alternative diagnoses before settling on the first explanation that fits a patient's symptoms. Similarly, some companies ask managers to write down their reasons before making hiring decisions, which slows the process and exposes hidden assumptions. Such methods accept that human judgement is imperfect while still trusting people to learn from their mistakes.",
+    "target_keywords": [
+      "shortcut",
+      "estimate",
+      "assumption"
+    ],
+    "expected_polysemes_or_idioms": [
+      "come to mind",
+      "anchors (verb)",
+      "stakes are high",
+      "settling on",
+      "write down",
+      "serve us well"
+    ]
+  },
+  {
+    "id": "BENCH-04",
+    "discipline": "Cognitive Psychology",
+    "source_text": "Students frequently spend the night before an examination reading their notes again and again, hoping that repetition will fix the material in their minds. Cognitive research suggests that this familiar habit is one of the least efficient ways to learn. Rereading creates a comfortable feeling of fluency, but that feeling is not a reliable indicator that the information will be available a week later.\n\nA more effective strategy is retrieval practice, in which learners test themselves instead of simply reviewing. Each attempt to pull an answer out of memory strengthens the route back to it, making future recall easier and faster. The benefit appears even when learners make mistakes, provided that they receive feedback afterwards. Spacing these practice sessions over several days produces stronger results than cramming the same amount of study into a single evening.\n\nDespite this evidence, many learners resist such techniques because they feel harder and less pleasant at first. Teachers can help by building short quizzes into lessons and explaining that difficulty during practice is often a sign of real progress. Some universities now offer workshops that show first-year students how to plan their revision around these principles. The lesson from the research is simple but easy to forget: learning that feels effortless may not last, while learning that requires struggle tends to stick. Educators who embrace this counterintuitive principle can substantially enhance long-term retention across many academic subjects.",
+    "target_keywords": [
+      "retrieval",
+      "fluency",
+      "feedback"
+    ],
+    "expected_polysemes_or_idioms": [
+      "fix (in mind)",
+      "pull out",
+      "cramming",
+      "stick (be remembered)",
+      "route (to memory)"
+    ]
+  },
+  {
+    "id": "BENCH-05",
+    "discipline": "Cognitive Psychology",
+    "source_text": "Imagine trying to remember a new phone number while someone asks you a question about dinner. For most people, the digits rapidly vanish, because the system that retains information for immediate use has a remarkably limited capacity. Psychologists call this system working memory, and they believe it plays a fundamental role in reading, problem solving, and following instructions.\n\nEarly studies suggested that adults could hold about seven separate items at once, but later work revised this figure downwards to around four. Contemporary estimates vary somewhat, depending on the material and the methods used to measure retention. People overcome this constraint by clustering items into meaningful units, a strategy that experts employ almost unconsciously. A chess master, for example, does not see thirty-two separate pieces but a handful of familiar patterns. This clustering frees space for other mental operations and partly explains why expertise makes complex tasks feel easier.\n\nThe limits of working memory have practical consequences for teachers and designers. When a lesson presents too many new ideas at the same time, students may fall behind because their capacity is overloaded rather than because they lack ability. Instructions that divide a task into distinct steps, and that remove unnecessary decoration from slides, tend to enhance learning. Some researchers have tried to expand working memory through computer training games, but the gains rarely transfer to everyday tasks. Consequently, it may be wiser to work within these limits than to fight against them.",
+    "target_keywords": [
+      "capacity",
+      "overload",
+      "transfer"
+    ],
+    "expected_polysemes_or_idioms": [
+      "fall behind",
+      "plays a central role",
+      "frees space",
+      "handful",
+      "break into"
+    ]
+  },
+  {
+    "id": "BENCH-06",
+    "discipline": "Urban Ecology",
+    "source_text": "Cities are often described as concrete deserts, but anyone who walks through an old neighbourhood at dawn will hear a surprising variety of birds. Ecologists have found that some species do not merely survive in urban areas but actually thrive there. Pigeons, crows, and certain kinds of sparrow take advantage of food waste, warm buildings, and the relative absence of large predators.\n\nAdapting to city life, however, often requires real changes in behaviour. Birds living near busy roads sing at a higher pitch than their rural relatives, apparently so that their songs can be heard above the low rumble of traffic. Some individuals also start singing earlier in the morning, before the noise of commuters fills the air. Researchers have even observed blackbirds becoming bolder around humans, approaching closer to people before flying away.\n\nNot every species is able to make such adjustments, and those that cannot are slowly disappearing from many urban centres. Birds that depend on specific insects, old trees, or quiet nesting sites tend to suffer most when gardens are paved over. Planners who wish to sustain urban wildlife are therefore paying more attention to the structure of green spaces, not only to their size. Leaving dead wood in parks, planting native shrubs, and reducing night lighting can all help a wider range of species to settle in. Such modest interventions demonstrate that biodiversity and dense settlement need not be fundamentally incompatible.",
+    "target_keywords": [
+      "thrive",
+      "predator",
+      "adjustment"
+    ],
+    "expected_polysemes_or_idioms": [
+      "take advantage of",
+      "pitch (sound)",
+      "paved over",
+      "settle in",
+      "bolder"
+    ]
+  },
+  {
+    "id": "BENCH-07",
+    "discipline": "Urban Ecology",
+    "source_text": "On a hot summer afternoon, the centre of a large city can be several degrees warmer than the surrounding countryside. This disparity, known as the urban heat island effect, is caused primarily by the materials that cover urban surfaces. Asphalt, brick, and concrete absorb sunlight during the day and slowly release that heat at night, keeping temperatures high long after sunset.\n\nThe phenomenon is more than a minor inconvenience, because extreme heat is one of the deadliest weather hazards in many countries. Elderly residents, people with heart conditions, and those living in poorly insulated flats face the greatest danger during prolonged heatwaves. Hospitals in numerous cities have recorded sharp rises in admissions when night temperatures fail to drop. Air conditioning offers some relief, but it uses large amounts of energy and pushes even more warm air into the street.\n\nUrban ecologists argue that nature itself offers some of the most effective solutions to this problem. Trees cool the air by providing shade and by releasing water vapour through their leaves, a process that works like natural air conditioning. Green roofs, compact parks, and even light-coloured paving can reduce local temperatures considerably. Some cities have begun to map their hottest streets so that new trees can be planted where they are needed most. Such measures cannot reverse climate change, but they can make city life far more bearable. Investing in urban greenery is therefore increasingly regarded as a public health priority rather than mere decoration.",
+    "target_keywords": [
+      "absorb",
+      "insulated",
+      "vapour"
+    ],
+    "expected_polysemes_or_idioms": [
+      "heat island",
+      "sharp rises",
+      "fail to drop",
+      "light-coloured",
+      "air conditioning"
+    ]
+  },
+  {
+    "id": "BENCH-08",
+    "discipline": "Urban Ecology",
+    "source_text": "When a city expands, it rarely destroys natural habitats all at once. More often, roads and housing estates slowly cut forests and meadows into smaller and smaller pieces. Ecologists call this process fragmentation, and they consider it one of the most serious threats to wildlife living on the edges of growing urban areas.\n\nSmall patches of habitat can support only small populations, which are more vulnerable to disease, inbreeding, and sudden events such as fires. Animals that need to travel in search of food or partners must cross busy roads, where many are killed every night. Hedgehogs, toads, and deer are among the species most often found dead along suburban streets. Over time, isolated groups may disappear entirely, even if each patch still looks green and healthy from above. Genetic diversity within these fragments declines steadily, leaving surviving populations less able to adapt to environmental change.\n\nTo address this problem, some local governments are building wildlife corridors that reconnect separate habitats. These can be as large as bridges covered with soil and plants or as simple as gaps in garden fences that allow small mammals to pass through. Under certain roads, tunnels guide amphibians safely to their breeding ponds each spring. Monitoring studies suggest that well-designed corridors are used regularly, although their success depends on careful placement. Planners increasingly see these links not as optional extras but as basic infrastructure, as important to wildlife as roads are to people.",
+    "target_keywords": [
+      "fragmentation",
+      "corridor",
+      "vulnerable"
+    ],
+    "expected_polysemes_or_idioms": [
+      "all at once",
+      "patch (habitat)",
+      "in search of",
+      "pass through",
+      "links (connections)"
+    ]
+  },
+  {
+    "id": "BENCH-09",
+    "discipline": "Urban Ecology",
+    "source_text": "In many cities, empty lots and rooftops are being turned into vegetable gardens managed by local residents. These community gardens began largely as a response to food shortages and rising prices, but their value is now understood to reach far beyond the harvest. Ecologists, health researchers, and social scientists have all found reasons to support them.\n\nFrom an ecological point of view, gardens provide food and shelter for bees, butterflies, and other pollinators that struggle to find flowers in heavily built areas. The soil in well-managed plots stores carbon and absorbs rainwater, reducing the pressure on drains during heavy storms. Gardeners who compost kitchen waste also cut the amount of rubbish sent to landfill. These benefits may seem small for a single plot, yet they can become significant when hundreds of gardens operate across a city.\n\nThe social effects are equally important, especially in neighbourhoods where residents have few places to meet. Working side by side on a shared project helps people from different backgrounds build trust and exchange skills. Some studies report lower levels of stress and better diets among regular participants. Nevertheless, gardens often face an uncertain future because landowners may sell the land for development. Advocates argue that cities should protect successful gardens in their planning rules, treating them as permanent public spaces rather than temporary uses of vacant ground. Securing long-term tenure would allow volunteers to invest confidently in soil quality and infrastructure.",
+    "target_keywords": [
+      "pollinator",
+      "compost",
+      "advocate"
+    ],
+    "expected_polysemes_or_idioms": [
+      "side by side",
+      "plot (land)",
+      "point of view",
+      "cut (reduce)",
+      "lots (land)"
+    ]
+  },
+  {
+    "id": "BENCH-10",
+    "discipline": "Urban Ecology",
+    "source_text": "Few people notice the small streams that once flowed through the places where they now live. During the twentieth century, many cities buried these waterways in pipes and tunnels to make room for roads, factories, and housing. The streams became part of the sewer network, invisible to residents and largely forgotten by planners. Their disappearance was rarely questioned, since buried water seemed to pose fewer sanitary and practical problems.\n\nIn recent decades, a growing number of cities have started to bring these hidden rivers back to the surface. This practice, often called daylighting, involves removing concrete covers and rebuilding natural banks with plants and stones. The results can be striking: fish return within a few seasons, birds begin to nest along the water, and the surrounding area becomes more attractive to walkers. Open channels can also hold more water during storms, lowering the risk of flooding in nearby streets.\n\nDaylighting projects are expensive, however, and they require cooperation between engineers, ecologists, and local communities. Property owners may worry that open water will attract pests or reduce the value of their homes, although evidence from completed projects usually suggests the opposite. Successful schemes tend to involve residents early, inviting them to help design paths, seating, and educational signs. When a buried stream is restored, a neighbourhood gains not only a healthier ecosystem but also a renewed sense of connection to the landscape that shaped it.",
+    "target_keywords": [
+      "sewer",
+      "restore",
+      "flooding"
+    ],
+    "expected_polysemes_or_idioms": [
+      "banks (river)",
+      "make room for",
+      "bring back",
+      "striking",
+      "daylighting"
+    ]
+  },
+  {
+    "id": "BENCH-11",
+    "discipline": "Marine Archaeology",
+    "source_text": "Lying on the seabed for centuries, a wooden shipwreck can preserve objects that would have decayed long ago on land. Cold water, darkness, and a lack of oxygen slow the activity of the organisms that normally consume timber and textiles. As a result, archaeologists sometimes recover leather shoes, rope, and even food remains in remarkably good condition.\n\nExcavating such sites, however, presents challenges that land archaeologists rarely encounter. Divers can work only for limited periods at depth, and strong currents or poor visibility may halt operations for days. Every object must be photographed, measured, and mapped before it is lifted, because its exact position may reveal how the vessel was loaded or how it broke apart. Modern teams increasingly rely on underwater scanners that produce detailed three-dimensional models of the entire wreck.\n\nThe most delicate stage often begins after the objects reach the surface. Waterlogged wood that looks solid can shrink and crack within hours if it dries too quickly, so conservators keep finds in tanks while they gradually replace the water with stabilising chemicals. This treatment may last several years for a large hull, demanding patience and substantial funding. Despite these difficulties, shipwrecks offer an unusually complete snapshot of a single moment in the past. Unlike settlements, which change over generations, a wreck records the cargo, tools, and daily routines of one crew on the final day of its voyage.",
+    "target_keywords": [
+      "excavate",
+      "conservator",
+      "cargo"
+    ],
+    "expected_polysemes_or_idioms": [
+      "broke apart",
+      "snapshot (moment)",
+      "hull",
+      "halt operations",
+      "finds (noun)"
+    ]
+  },
+  {
+    "id": "BENCH-12",
+    "discipline": "Marine Archaeology",
+    "source_text": "Around twenty thousand years ago, sea levels were roughly one hundred and twenty metres lower than they are today. Vast plains that are now covered by shallow seas were once dry land, crossed by rivers and inhabited by people who hunted, fished, and gathered plants. When the great ice sheets melted, rising water gradually submerged these landscapes, together with the traces of the communities that had lived there.\n\nMarine archaeologists have only recently begun to investigate these drowned territories in a systematic way. Their work often starts not with divers but with geophysical surveys that map buried river channels and ancient coastlines beneath layers of sediment. Cores of mud drilled from the seabed can contain pollen, seeds, and fragments of charcoal that reveal the vegetation and climate of the period. Fishing boats occasionally bring up stone tools or animal bones in their nets, providing valuable clues about where to search.\n\nThese discoveries challenge the traditional assumption that coastal regions played only a minor role in early human history. In fact, coasts were attractive places to settle, offering abundant food and relatively mild conditions during cold periods. Because most of those prehistoric shorelines now lie underwater, our picture of early migration may be seriously incomplete. Studying submerged landscapes therefore helps researchers understand how people adapted to rapid environmental change, a question that has obvious relevance for societies facing rising seas today.",
+    "target_keywords": [
+      "submerge",
+      "sediment",
+      "migration"
+    ],
+    "expected_polysemes_or_idioms": [
+      "bring up",
+      "cores (samples)",
+      "picture (understanding)",
+      "played a minor role",
+      "settle"
+    ]
+  },
+  {
+    "id": "BENCH-13",
+    "discipline": "Marine Archaeology",
+    "source_text": "In the ancient Mediterranean, wine and olive oil were transported in large clay jars known as amphorae. These containers were produced in enormous quantities, and their shapes varied according to the region and period in which they were made. For marine archaeologists, a cluster of broken amphorae on the seabed often provides the first evidence that a merchant ship sank nearby.\n\nBy studying the form, clay, and stamps of these jars, researchers can frequently identify where a cargo was loaded and roughly when the ship sailed. Chemical analysis of residues inside the vessels can even reveal whether they once held wine, fish sauce, or preserved fruit. When dozens of wrecks are compared, a broader pattern emerges, showing which ports were connected and how trade routes shifted over several centuries. In this sense, each jar functions as a small document of economic activity.\n\nUnfortunately, many amphora sites have been disturbed by divers who remove souvenirs without recording their positions. Once an object is taken out of context, much of its scientific value is lost permanently, because its relationship with other finds can no longer be reconstructed. International agreements now encourage countries to protect underwater heritage and to keep important sites in place whenever possible. Some authorities have created underwater trails where recreational divers can visit wrecks responsibly, combining public access with careful protection. Such initiatives show that preservation and enjoyment need not be opposing goals.",
+    "target_keywords": [
+      "residue",
+      "heritage",
+      "merchant"
+    ],
+    "expected_polysemes_or_idioms": [
+      "taken out of context",
+      "in place",
+      "trails (underwater)",
+      "stamps (on jars)",
+      "shifted"
+    ]
+  },
+  {
+    "id": "BENCH-14",
+    "discipline": "Marine Archaeology",
+    "source_text": "Not every underwater site is ancient, and some of the most sensitive belong to the twentieth century. Thousands of warships, merchant vessels, and aircraft sank during the two world wars, many of them with their crews still on board. These wrecks are historical sources, but they are also graves. Many still contain the remains of sailors whose families never received a proper funeral, and that dual status creates difficult ethical questions for archaeologists and governments alike.\n\nMany countries have passed laws that designate certain military wrecks as protected places where diving or salvage is forbidden without permission. Enforcing these rules is difficult, because the sites are often far from shore and hard to monitor. In recent years, several wrecks in Southeast Asian waters have almost entirely disappeared, apparently stripped by illegal operators seeking valuable metals such as copper and bronze. Families of sailors who died aboard have described these losses as a deep betrayal of their relatives' memory.\n\nArchaeologists who study modern wrecks must therefore balance scientific curiosity with respect for the dead. Non-invasive methods, such as sonar imaging and photographic surveys, allow researchers to document a vessel without disturbing human remains. These records can help historians check official accounts of naval battles, which were sometimes incomplete or deliberately misleading. They can also give descendants a clearer understanding of what happened to their ancestors. In this field, careful observation often achieves more than excavation, and restraint is regarded as a professional virtue.",
+    "target_keywords": [
+      "salvage",
+      "designate",
+      "restraint"
+    ],
+    "expected_polysemes_or_idioms": [
+      "on board",
+      "stripped",
+      "accounts (reports)",
+      "far from shore",
+      "alike"
+    ]
+  },
+  {
+    "id": "BENCH-15",
+    "discipline": "Marine Archaeology",
+    "source_text": "For most of the history of underwater archaeology, recording a site meant hours of slow work with tape measures, drawing boards, and pencils. Divers sketched each timber and object by hand while trying to stay in position against moving water. The process was accurate but exhausting, and the limited time available at depth meant that large wrecks could take many seasons to document.\n\nDigital technologies have transformed this situation in less than two decades. Using a technique called photogrammetry, divers now take thousands of overlapping photographs, which software combines into precise three-dimensional models. Remotely operated vehicles carry cameras and lights to depths far beyond the reach of human divers, revealing wrecks that were previously inaccessible. Some research teams even use autonomous underwater robots that follow pre-programmed routes across the seabed, scanning large areas without direct human control.\n\nThese tools do not replace traditional skills, but they change how archaeologists spend their time and how the public experiences the results. Instead of seeing a few drawings in a specialist report, anyone with a computer can explore a virtual reconstruction of a ship lying hundreds of metres below the surface. Museums use these models to create immersive exhibitions, while scholars can measure features repeatedly without returning to the site. Nevertheless, experts warn that digital archives must be carefully maintained, because file formats become obsolete and data can be lost far more easily than physical records.",
+    "target_keywords": [
+      "inaccessible",
+      "autonomous",
+      "obsolete"
+    ],
+    "expected_polysemes_or_idioms": [
+      "stay in position",
+      "beyond the reach of",
+      "features (site)",
+      "spend their time",
+      "take many seasons"
+    ]
+  },
+  {
+    "id": "BENCH-16",
+    "discipline": "Public Health",
+    "source_text": "Vaccines rank among the most successful public health interventions ever developed, preventing millions of deaths every year. Yet in many wealthy countries, a growing number of parents delay or refuse vaccinations for their children. Health authorities describe this trend as vaccine hesitancy, a term that covers a wide range of attitudes from mild uncertainty to firm rejection.\n\nResearch suggests that hesitancy rarely stems from a single cause. Some parents worry about side effects they have read about online, while others distrust pharmaceutical companies or government agencies more generally. In certain communities, practical barriers such as inconvenient clinic hours matter more than beliefs. Paradoxically, the very success of vaccination programmes can also contribute to the problem, because diseases like measles have become so rare that many young parents have never witnessed their serious consequences.\n\nAddressing hesitancy requires more than simply repeating scientific facts. Studies indicate that people are more likely to accept vaccines when they receive information from a trusted local doctor who listens to their concerns respectfully. Lecturing or ridiculing doubtful parents tends to strengthen their resistance rather than reduce it. Some health systems now send personalised reminders and offer vaccinations in schools or pharmacies to remove unnecessary obstacles. When coverage falls below a certain threshold, outbreaks can spread rapidly through a population, endangering infants and people with weakened immune systems who cannot be protected directly. For this reason, maintaining public trust is as important as maintaining vaccine supplies.",
+    "target_keywords": [
+      "hesitancy",
+      "threshold",
+      "outbreak"
+    ],
+    "expected_polysemes_or_idioms": [
+      "stems from",
+      "side effects",
+      "coverage (vaccination)",
+      "falls below",
+      "firm rejection"
+    ]
+  },
+  {
+    "id": "BENCH-17",
+    "discipline": "Public Health",
+    "source_text": "For much of the twentieth century, public health campaigns tried to change behaviour by giving people information. Leaflets explained the dangers of smoking, and posters encouraged citizens to eat more vegetables. While these efforts raised awareness, researchers gradually realised that knowledge alone seldom leads to lasting change, particularly when unhealthy habits are cheap, convenient, and socially accepted.\n\nToday, many experts focus instead on the environments that shape everyday choices. Taxes on sugary drinks, for instance, have been introduced in dozens of countries to make those products less attractive. Evidence from several regions indicates that such taxes reduce consumption, especially among younger and lower-income consumers. Manufacturers have also responded by reformulating their recipes, lowering the sugar content of popular brands to avoid the additional cost. Similar reasoning lies behind restrictions on tobacco advertising and bans on smoking in restaurants.\n\nCritics argue that these measures interfere with personal freedom and place a heavier burden on poorer households, which spend a larger share of their income on food. Supporters respond that the social costs of diet-related illness are enormous and that individuals cannot easily resist aggressive marketing. Many researchers propose combining taxes with subsidies that make fruit, vegetables, and clean drinking water more affordable. Ultimately, the debate reflects a deeper question about responsibility: whether health is primarily a matter of individual willpower or a shared outcome of the conditions in which people live and work.",
+    "target_keywords": [
+      "consumption",
+      "subsidy",
+      "burden"
+    ],
+    "expected_polysemes_or_idioms": [
+      "raised awareness",
+      "lies behind",
+      "share (portion)",
+      "a matter of",
+      "willpower"
+    ]
+  },
+  {
+    "id": "BENCH-18",
+    "discipline": "Public Health",
+    "source_text": "Sleep is often the first thing people sacrifice when work, study, or family demands increase. Many adults regularly sleep less than seven hours a night, and surveys suggest that teenagers are even more severely affected. Although tiredness is usually treated as a private inconvenience, a growing body of research now classifies insufficient sleep as a significant public health concern.\n\nThe consequences of chronic sleep loss extend far beyond feeling drowsy during the day. Studies have linked short sleep to higher rates of obesity, diabetes, heart disease, and depression. Insufficient rest can also impair judgement and reaction time, contributing to traffic accidents and workplace injuries. In hospitals, doctors working extremely long shifts make more errors, a finding that has prompted several countries to limit their working hours. These effects carry substantial economic costs through reduced productivity and increased healthcare spending.\n\nSeveral social factors make adequate sleep difficult to achieve. Artificial lighting and electronic screens delay the body's natural signals for rest, while long commutes and irregular shift patterns disrupt daily rhythms. Adolescents face an additional challenge, since their biological clocks naturally shift later just as schools demand early arrival. Some school districts that moved their starting times later have reported improved attendance and fewer car crashes involving young drivers. Public health experts therefore argue that protecting sleep requires collective decisions about schedules and working conditions, not merely individual advice to go to bed earlier.",
+    "target_keywords": [
+      "chronic",
+      "impair",
+      "adolescent"
+    ],
+    "expected_polysemes_or_idioms": [
+      "body of research",
+      "shifts (work)",
+      "biological clocks",
+      "go to bed",
+      "carry costs"
+    ]
+  },
+  {
+    "id": "BENCH-19",
+    "discipline": "Public Health",
+    "source_text": "Clean air is easy to take for granted, yet outdoor air pollution is responsible for several million premature deaths worldwide every year. The most harmful component consists of tiny particles, many times thinner than a human hair, which are produced mainly by vehicles, power stations, and the burning of wood and coal. Because of their small size, these particles can travel deep into the lungs and even enter the bloodstream.\n\nOnce inside the body, fine particles trigger inflammation that damages blood vessels and organs over time. Long-term exposure has been associated with asthma, lung cancer, strokes, and heart attacks. Children are particularly vulnerable, since their lungs are still developing and they breathe faster than adults relative to their body weight. Recent studies have also suggested possible links between polluted air and reduced cognitive performance, although these findings require further confirmation.\n\nThe burden of pollution is not shared equally across society. In many cities, low-income neighbourhoods are located closer to busy roads, industrial zones, and ports, exposing residents to higher concentrations of harmful emissions. Several governments have responded by creating low-emission zones that restrict older, more polluting vehicles from entering central districts. Monitoring data from these areas generally show measurable improvements in air quality within a few years. Health researchers emphasise, however, that local measures must be supported by national policies on energy and transport if exposure is to fall substantially for everyone.",
+    "target_keywords": [
+      "inflammation",
+      "exposure",
+      "emission"
+    ],
+    "expected_polysemes_or_idioms": [
+      "take for granted",
+      "trigger (verb)",
+      "zones",
+      "burden of pollution",
+      "fine particles"
+    ]
+  },
+  {
+    "id": "BENCH-20",
+    "discipline": "Public Health",
+    "source_text": "When people imagine healthcare, they often picture hospitals with advanced equipment and highly specialised doctors. In many low-income regions, however, the first and sometimes only contact with the health system comes through community health workers. These are local residents who receive several months of training and then visit households to provide basic care, advice, and referrals.\n\nTheir responsibilities vary from one country to another but commonly include promoting vaccination, supporting pregnant women, and identifying children with malnutrition or pneumonia. Because they live in the neighbourhoods they serve, community health workers often understand local customs and languages better than professionals from distant cities. This familiarity helps them build trust and persuade families to seek treatment early, before minor problems become emergencies. Evaluations in several African and South Asian countries have linked such programmes to substantial reductions in child mortality.\n\nDespite these achievements, community health workers frequently face difficult conditions. Many are poorly paid or work as volunteers, and they may lack reliable supplies of medicines and transport. Without adequate supervision and ongoing training, their effectiveness can decline over time. International organisations increasingly argue that these workers should be recognised as formal members of the health workforce, with fair salaries and clear career paths. Wealthier countries have also begun to adopt similar models to reach isolated rural populations and to support elderly people living alone, suggesting that the approach has value far beyond its original setting.",
+    "target_keywords": [
+      "referral",
+      "malnutrition",
+      "mortality"
+    ],
+    "expected_polysemes_or_idioms": [
+      "picture (imagine)",
+      "seek treatment",
+      "career paths",
+      "setting (context)",
+      "reach (populations)"
+    ]
+  },
+  {
+    "id": "BENCH-21",
+    "discipline": "Behavioral Economics",
+    "source_text": "Traditional economic theory assumes that people evaluate gains and losses in a balanced and rational way. According to this view, losing fifty euros should feel roughly as significant as finding fifty euros in the street. Experiments conducted since the late 1970s, however, have repeatedly shown that this assumption does not describe how most people actually behave when money is at stake.\n\nIn practice, losses tend to hurt about twice as much as equivalent gains please us. Economists call this pattern loss aversion. This asymmetry helps explain why investors often hold on to falling shares for too long, hoping to avoid the pain of confirming a loss. It also clarifies why people demand a higher price to sell an object they own than they would pay to acquire it in the first place. Simply possessing something, even briefly, seems to increase its perceived value considerably.\n\nMarketers and policymakers have learned to exploit this tendency in subtle ways. Free trial subscriptions, for example, encourage customers to treat a service as already theirs, making cancellation feel like a sacrifice rather than a neutral decision. Some energy companies frame messages around money households are losing by wasting electricity instead of money they could save, which appears to motivate stronger responses. Critics worry that such techniques can manipulate consumers. Supporters reply that they simply present information in a form that suits human psychology. Either way, the evidence suggests that how a choice is described can be almost as important as the choice itself.",
+    "target_keywords": [
+      "aversion",
+      "asymmetry",
+      "manipulate"
+    ],
+    "expected_polysemes_or_idioms": [
+      "at stake",
+      "hold on to",
+      "in the first place",
+      "frame (verb)",
+      "shares (stock)"
+    ]
+  },
+  {
+    "id": "BENCH-22",
+    "discipline": "Behavioral Economics",
+    "source_text": "When people join a new company, they are often asked whether they want to contribute part of their salary to a pension plan. In many countries, employees used to make this choice actively by filling in a form, and participation rates remained disappointingly low. Behavioural economists suspected that the problem was not a lack of interest but the simple effort required to act.\n\nTo test this idea, several employers changed the default option so that new workers were enrolled automatically unless they chose to leave the plan. The results were striking: participation rose from around half of employees to more than ninety percent in some firms. Nothing about the financial incentives had changed, and every worker remained free to opt out at any time. The only difference was which option required action and which happened by doing nothing at all.\n\nThis kind of intervention, often described as a nudge, has since been applied to organ donation, energy contracts, and healthy eating in school canteens. Supporters praise nudges because they are inexpensive and preserve freedom of choice while steering people towards decisions they would probably endorse on reflection. Sceptics, however, question who decides which outcomes are desirable and whether citizens are always aware of being influenced. There are also concerns that automatic enrolment may lock people into contribution rates that are too low for a comfortable retirement. Designing defaults responsibly therefore requires transparency, regular review, and careful attention to the long-term interests of the people affected.",
+    "target_keywords": [
+      "default",
+      "enrol",
+      "transparency"
+    ],
+    "expected_polysemes_or_idioms": [
+      "opt out",
+      "filling in",
+      "lock into",
+      "on reflection",
+      "steering towards"
+    ]
+  },
+  {
+    "id": "BENCH-23",
+    "discipline": "Behavioral Economics",
+    "source_text": "Most people sincerely intend to save money, exercise regularly, and eat more healthily, yet many repeatedly fail to follow through on these plans. Economists have traditionally explained such behaviour as a stable preference for present enjoyment over future benefits. Behavioural research suggests a more complicated picture, in which our preferences themselves seem to change depending on how close a reward is.\n\nWhen asked to choose between receiving one hundred euros in a year or one hundred and ten euros in a year and a week, most people prefer to wait the extra week. Yet when the same choice is moved to the present, many switch and take the smaller amount immediately. This inconsistency, known as present bias, means that the self who makes plans and the self who must carry them out frequently disagree. Credit card debt, unused gym memberships, and delayed retirement saving all reflect this internal conflict.\n\nUnderstanding present bias has inspired practical tools that help people bind their future selves to good intentions. Some savings accounts allow customers to commit in advance to increasing their contributions whenever their salary rises, so the extra saving never feels like a loss. Online services let users pledge money that will be donated to a cause they dislike if they fail to reach an exercise goal. Such commitment devices work best when people recognise their own weaknesses honestly. They demonstrate that self-control is not purely a matter of character but can be strengthened through carefully designed arrangements.",
+    "target_keywords": [
+      "inconsistency",
+      "commitment",
+      "pledge"
+    ],
+    "expected_polysemes_or_idioms": [
+      "follow through",
+      "carry out",
+      "bind (oneself)",
+      "a matter of character",
+      "picture (view)"
+    ]
+  },
+  {
+    "id": "BENCH-24",
+    "discipline": "Behavioral Economics",
+    "source_text": "Standard economic models describe people as primarily self-interested, maximising their own benefit whenever they make a decision. Laboratory games, however, reveal that many individuals care deeply about fairness, even when it costs them money. One of the most famous of these experiments, the ultimatum game, offers a simple but powerful illustration of this tendency.\n\nIn the game, one player receives a sum of money and must propose how to divide it with a second player. If the second player accepts the offer, both keep their shares; if the offer is rejected, neither receives anything. A purely rational responder should accept any positive amount, since something is better than nothing. In reality, offers below roughly a third of the total are frequently rejected, as responders prefer to punish unfairness rather than accept a small gain. Proposers seem to anticipate this reaction, and most offer close to an equal split.\n\nInterestingly, the size of typical offers varies across societies, reflecting local norms about sharing and cooperation. Studies in small-scale communities have found that groups more integrated into market exchange tend to make more generous offers. These findings suggest that fairness is not a fixed human trait but is shaped by cultural experience and institutions. For businesses and governments, the lesson is practical as well as theoretical. Wage policies, prices, and taxes that are widely perceived as unfair may provoke resistance that outweighs any narrow economic advantage they were designed to secure.",
+    "target_keywords": [
+      "maximise",
+      "anticipate",
+      "provoke"
+    ],
+    "expected_polysemes_or_idioms": [
+      "split (noun)",
+      "shares (portions)",
+      "outweighs",
+      "fixed trait",
+      "better than nothing"
+    ]
+  },
+  {
+    "id": "BENCH-25",
+    "discipline": "Behavioral Economics",
+    "source_text": "Imagine walking into a shop and seeing two coffee machines, one priced at eighty euros and another at two hundred. Many shoppers would consider the cheaper model reasonable. Now imagine that a third machine priced at six hundred euros stands beside them. Suddenly the two-hundred-euro model appears moderate and sensible, and its sales tend to rise even though nothing about it has changed.\n\nThis phenomenon illustrates how people judge value relative to the options available rather than in absolute terms. Retailers frequently introduce premium products that few customers buy, simply to make mid-range alternatives look attractive. Restaurants employ a similar strategy by placing an expensive dish at the top of the menu, which makes other meals seem affordable by comparison. Researchers describe these effects as forms of anchoring and decoy pricing, and they have documented them in contexts ranging from wine lists to software subscriptions.\n\nConsumers can partly protect themselves by deciding in advance how much a product is worth to them before looking at the alternatives. Comparing prices across different shops and waiting a day before major purchases can also weaken the influence of carefully arranged options. Regulators in some countries have started examining whether certain pricing displays mislead customers, particularly online, where layouts can be tested and adjusted continuously. Meanwhile, economists continue to debate whether these techniques merely exploit predictable biases or provide useful reference points in markets that would otherwise be confusing. The answer may depend largely on how transparently the information is presented.",
+    "target_keywords": [
+      "premium",
+      "decoy",
+      "regulator"
+    ],
+    "expected_polysemes_or_idioms": [
+      "by comparison",
+      "anchoring",
+      "reference points",
+      "in advance",
+      "stands beside"
+    ]
+  },
+  {
+    "id": "BENCH-26",
+    "discipline": "Renewable Energy",
+    "source_text": "Solar panels and wind turbines now generate electricity more cheaply than new coal or gas plants in many parts of the world. Their main weakness is that they depend on the weather, producing too much power on sunny, windy days and too little on calm nights. As the share of renewable energy grows, finding ways to store surplus electricity has become one of the most urgent challenges for engineers.\n\nLithium-ion batteries, the same technology used in mobile phones and electric cars, currently dominate grid-scale storage projects. Their costs have fallen dramatically over the past decade, and large installations can now respond to sudden changes in demand within milliseconds. However, these batteries usually store energy for only a few hours, which is insufficient to cover longer periods without sunshine or wind. Their production also relies on minerals whose extraction can damage ecosystems and raise serious human rights concerns.\n\nResearchers are therefore exploring a variety of alternative storage methods. Pumped hydroelectric systems move water uphill when electricity is abundant and release it through turbines when demand rises, a technique that has operated reliably for decades. Other approaches convert surplus power into hydrogen, compress air into underground caverns, or heat large volumes of sand and molten salt. Each option involves trade-offs between efficiency, cost, and the length of time energy can be retained. Experts generally agree that no single technology will solve the problem alone, and that future grids will combine several forms of storage with smarter management of consumer demand.",
+    "target_keywords": [
+      "surplus",
+      "extraction",
+      "retain"
+    ],
+    "expected_polysemes_or_idioms": [
+      "trade-offs",
+      "share (proportion)",
+      "cover (time periods)",
+      "grid",
+      "plants (power)"
+    ]
+  },
+  {
+    "id": "BENCH-27",
+    "discipline": "Renewable Energy",
+    "source_text": "Building wind turbines at sea offers several important advantages over placing them on land. Offshore winds are generally stronger and more consistent, allowing turbines to produce electricity for a greater proportion of the time. Large installations can also be located far from homes, avoiding many of the complaints about noise and visual impact that often delay onshore projects.\n\nThe technology has developed rapidly in recent years. Modern offshore turbines can stand taller than many skyscrapers, with blades longer than a football pitch, and a single machine can supply thousands of households. Most are fixed to the seabed in shallow coastal waters, but engineers are now designing floating platforms anchored by cables, which could open up deeper areas previously considered unsuitable. Countries around the North Sea have invested heavily in this sector, and several Asian economies are rapidly expanding their capacity as well.\n\nOffshore wind is not free of difficulties, however. Construction and maintenance in harsh marine conditions are expensive, and connecting distant farms to the electricity grid requires long underwater cables. Fishing communities have raised concerns about losing access to traditional fishing grounds, while conservationists study the effects on seabirds, marine mammals, and migrating fish. Interestingly, some research suggests that the foundations of turbines can act as artificial reefs, attracting new marine life. Careful planning, early consultation with affected groups, and ongoing environmental monitoring are widely seen as essential if offshore wind is to expand without generating serious conflict.",
+    "target_keywords": [
+      "offshore",
+      "consultation",
+      "foundation"
+    ],
+    "expected_polysemes_or_idioms": [
+      "open up",
+      "farms (wind)",
+      "pitch (football)",
+      "grounds (fishing)",
+      "act as"
+    ]
+  },
+  {
+    "id": "BENCH-28",
+    "discipline": "Renewable Energy",
+    "source_text": "Hydrogen is the most abundant element in the universe, and when it is used as a fuel, its only direct by-product is water. These properties have made it an attractive candidate for reducing emissions in sectors that are difficult to electrify, such as steel production, shipping, and long-distance aviation. Governments in Europe and Asia have announced ambitious strategies to develop a hydrogen economy over the coming decades.\n\nThe environmental benefits of hydrogen depend entirely on how it is produced. At present, most hydrogen is manufactured from natural gas in a process that releases large quantities of carbon dioxide. So-called green hydrogen, by contrast, is produced by using renewable electricity to split water into hydrogen and oxygen through electrolysis. This method is far cleaner, but it remains considerably more expensive and requires vast amounts of renewable power that might otherwise supply homes and businesses directly.\n\nStorage and transport create further complications. Hydrogen is extremely light and must be compressed under high pressure or cooled to very low temperatures, and it can make some metals brittle over time. Converting it into other substances, such as ammonia, may simplify shipping but introduces additional energy losses. Many analysts therefore caution against treating hydrogen as a universal solution. They argue that it should be reserved for applications where direct electrification is impractical, while cars and home heating are better served by batteries and heat pumps. The coming decade will reveal whether costs fall quickly enough to justify the current enthusiasm.",
+    "target_keywords": [
+      "electrolysis",
+      "brittle",
+      "abundant"
+    ],
+    "expected_polysemes_or_idioms": [
+      "by contrast",
+      "split (water)",
+      "better served by",
+      "caution against",
+      "by-product"
+    ]
+  },
+  {
+    "id": "BENCH-29",
+    "discipline": "Renewable Energy",
+    "source_text": "Traditional electricity systems were designed around large power stations that sent energy in one direction, from a few central plants to millions of passive consumers. The spread of rooftop solar panels, electric vehicles, and home batteries is gradually transforming this arrangement. Households can now generate, store, and even sell electricity, turning the grid into a complex network with many active participants.\n\nManaging this complexity requires what engineers call a smart grid, which uses sensors, communication technology, and automated controls to balance supply and demand continuously. Smart meters record consumption every few minutes, enabling utilities to offer cheaper prices when renewable generation is plentiful. Appliances such as washing machines and water heaters can be programmed to operate during these periods without inconveniencing their owners. Electric cars, meanwhile, could function as a vast distributed battery, charging when power is cheap and returning energy to the grid during peak hours.\n\nThese developments promise greater efficiency and lower emissions, but they also raise new concerns. Detailed consumption data can reveal when residents are at home, what devices they use, and even their daily routines, creating significant privacy risks. A highly connected grid is also more exposed to cyberattacks that could disrupt supply across entire regions. Furthermore, households that cannot afford solar panels or batteries may end up paying a larger share of the costs of maintaining the network. Policymakers must therefore ensure that the transition to smarter systems remains secure, fair, and accountable to the public it is meant to serve.",
+    "target_keywords": [
+      "utility",
+      "peak",
+      "accountable"
+    ],
+    "expected_polysemes_or_idioms": [
+      "end up",
+      "grid",
+      "plants (power)",
+      "plentiful",
+      "meters"
+    ]
+  },
+  {
+    "id": "BENCH-30",
+    "discipline": "Renewable Energy",
+    "source_text": "Solar farms usually occupy large areas of open land, and as they multiply, they increasingly compete with agriculture for space. In regions where fertile soil is scarce, converting fields into arrays of panels can provoke strong local opposition. A growing field of research known as agrivoltaics explores whether the same land can produce both food and electricity at the same time.\n\nIn agrivoltaic systems, panels are mounted high above the ground or spaced widely apart, allowing crops to grow underneath or between the rows. Early trials have produced encouraging results. The partial shade reduces evaporation from the soil, which can be valuable in hot, dry climates where water is limited. Some crops, including lettuce, tomatoes, and certain berries, appear to tolerate or even benefit from the reduced sunlight. At the same time, vegetation beneath the panels keeps them cooler, slightly improving their efficiency during intense summer heat.\n\nNevertheless, agrivoltaics is not suitable for every situation. Tall structures can complicate the use of large farm machinery, and crops that require full sunlight may yield considerably less under partial cover. Installation costs are typically higher than those of conventional solar farms because of the elevated frames and wider spacing. Farmers also need reliable agreements guaranteeing that energy companies will respect their agricultural priorities over the long term. Despite these limitations, several countries now offer incentives for dual-use projects, recognising their potential to ease tensions between food security and the expansion of renewable energy.",
+    "target_keywords": [
+      "evaporation",
+      "tolerate",
+      "yield"
+    ],
+    "expected_polysemes_or_idioms": [
+      "field (research)",
+      "arrays",
+      "ease tensions",
+      "cover (shade)",
+      "farms (solar)"
+    ]
+  },
+  {
+    "id": "BENCH-31",
+    "discipline": "Cultural Anthropology",
+    "source_text": "In many societies, giving a present is never a simple act of generosity. Anthropologists studying communities in the Pacific Islands during the early twentieth century noticed that gifts created lasting obligations between the giver and the receiver. Accepting a gift meant accepting a relationship, and failing to return it in an appropriate form could damage a person's reputation for years.\n\nThese observations led scholars to argue that gift exchange performs important social functions beyond the transfer of objects. Through cycles of giving, receiving, and repaying, families build alliances, express status, and maintain peace between neighbouring groups. In some ceremonies, leaders deliberately gave away enormous quantities of food and valuables, gaining prestige precisely by impoverishing themselves. What appeared wasteful to outside observers was in fact a sophisticated system for distributing resources and negotiating power.\n\nThe principle of reciprocity remains visible in modern industrial societies, even if it is less formally organised. Many people feel uneasy when they receive an expensive birthday present from a casual acquaintance, sensing an unspoken expectation to respond in kind. Businesses send free samples and holiday cards to clients, hoping to cultivate loyalty through a similar sense of obligation. Online communities rely on informal exchanges of advice, software, and favours that are rarely paid for but carefully remembered. Anthropologists argue that recognising these patterns helps us understand why economic transactions are rarely purely economic. Behind many exchanges lie expectations about trust, respect, and belonging that money alone cannot capture.",
+    "target_keywords": [
+      "obligation",
+      "reciprocity",
+      "prestige"
+    ],
+    "expected_polysemes_or_idioms": [
+      "in kind",
+      "give away",
+      "cultivate loyalty",
+      "cycles",
+      "capture (meaning)"
+    ]
+  },
+  {
+    "id": "BENCH-32",
+    "discipline": "Cultural Anthropology",
+    "source_text": "Every culture marks important transitions in a person's life with special ceremonies. Births, the passage into adulthood, marriage, and death are commonly accompanied by rituals that involve particular clothing, words, food, and gestures. Early in the twentieth century, a French ethnographer proposed that these ceremonies, which he called rites of passage, share a remarkably similar structure across very different societies.\n\nAccording to his model, such rituals typically unfold in three stages. First, individuals are separated from their previous social role, sometimes physically leaving their community or changing their appearance. They then enter a transitional phase in which they belong fully to neither the old status nor the new one. Finally, a ceremony of incorporation welcomes them back as members with new rights and responsibilities. Later anthropologists paid particular attention to the middle stage, describing it as a liminal period of ambiguity that often produces intense feelings of equality and solidarity among participants.\n\nThis framework has proven useful for analysing contemporary practices that might not seem religious or traditional at first glance. University graduation ceremonies, military training, and even the first weeks of a demanding job can be understood as rites of passage. Researchers have also noted that modern societies sometimes lack clear rituals for certain transitions, such as divorce, retirement, or migration. Without shared ceremonies, individuals may struggle to know when a change is complete or how others expect them to behave. Studying rituals thus reveals how communities help their members navigate uncertainty and redefine their identities at critical moments.",
+    "target_keywords": [
+      "ritual",
+      "ambiguity",
+      "solidarity"
+    ],
+    "expected_polysemes_or_idioms": [
+      "at first glance",
+      "rites of passage",
+      "unfold",
+      "navigate (uncertainty)",
+      "welcomes back"
+    ]
+  },
+  {
+    "id": "BENCH-33",
+    "discipline": "Cultural Anthropology",
+    "source_text": "What we choose to eat, and how we eat it, often says as much about our identity as about our hunger. Anthropologists have long observed that food practices express membership in families, religious communities, regions, and social classes. Sharing a meal can confirm a relationship, while refusing certain dishes may signal loyalty to a particular group or set of beliefs.\n\nFood taboos offer a striking illustration of this symbolic dimension. Many cultures forbid the consumption of specific animals, sometimes permanently and sometimes only during particular seasons or ceremonies. Early explanations focused on practical reasons, suggesting that such rules protected people from disease or preserved scarce resources. Later scholars argued that taboos also help communities define their boundaries, distinguishing insiders who follow the rules from outsiders who do not. Both kinds of explanation may apply simultaneously, and few anthropologists now believe that a single theory can account for every case.\n\nIn an age of global trade and migration, food identities are constantly being reshaped. Immigrant families often maintain traditional recipes as a way of preserving memories of home, even as their children adopt new eating habits. Dishes that were once considered humble peasant food have become expensive delicacies in fashionable urban restaurants. At the same time, concerns about health, climate change, and animal welfare have encouraged many people to adopt vegetarian or plant-based diets, creating new forms of community and new moral debates. Studying these changes allows anthropologists to trace how societies negotiate continuity and change through something as ordinary as dinner.",
+    "target_keywords": [
+      "taboo",
+      "symbolic",
+      "delicacy"
+    ],
+    "expected_polysemes_or_idioms": [
+      "account for",
+      "set of beliefs",
+      "boundaries (social)",
+      "trace (verb)",
+      "humble"
+    ]
+  },
+  {
+    "id": "BENCH-34",
+    "discipline": "Cultural Anthropology",
+    "source_text": "For most of its history, anthropology was practised by scholars from wealthy nations who travelled to distant places to study societies very different from their own. Their research produced valuable knowledge, but it also reflected unequal relationships of power. Communities were frequently described without being consulted, and objects were removed for museum collections with little concern for the wishes of their original owners.\n\nIn recent decades, anthropologists have critically re-examined these practices and the assumptions behind them. Many now insist that research should be collaborative. Community members should help to design questions, interpret results, and decide how findings are shared. Ethical guidelines require informed consent, which means that participants must understand the purpose of a study and agree freely to take part. Some researchers return copies of recordings and photographs to the families they documented, helping to revive languages and ceremonies that were in danger of being forgotten.\n\nMuseums face particularly difficult questions about their collections. Indigenous groups in several countries have requested the return of sacred objects and ancestral remains taken during the colonial era. Some institutions have responded by repatriating these items, while others have developed partnerships that allow communities to decide how their heritage is displayed and interpreted. Critics of repatriation sometimes argue that objects are safer in large museums. Supporters reply that ownership involves questions of dignity and identity, not merely physical preservation. These debates show that anthropology is not only a method for studying culture but also a practice that must continually reflect on its own responsibilities.",
+    "target_keywords": [
+      "collaborative",
+      "consent",
+      "repatriate"
+    ],
+    "expected_polysemes_or_idioms": [
+      "take part",
+      "in danger of",
+      "reflect on",
+      "remains (human)",
+      "behind them"
+    ]
+  },
+  {
+    "id": "BENCH-35",
+    "discipline": "Cultural Anthropology",
+    "source_text": "Traditional ethnography required researchers to live for long periods within a single community, observing daily life and gradually earning the trust of local people. As social life increasingly moves online, anthropologists have begun to apply these same methods to digital spaces. Online gaming worlds, social media platforms, and discussion forums are now treated as genuine field sites with their own customs, hierarchies, and shared values.\n\nStudying virtual communities presents distinctive methodological challenges. Participants may use pseudonyms, change identities, or interact across several platforms simultaneously, making it difficult to define the boundaries of a group. Researchers must decide whether public posts can be quoted without permission and how to protect individuals who might be identified through search engines. Anthropologists also debate whether observation alone is sufficient or whether they should participate actively, for example by joining a game guild or contributing to discussions.\n\nDespite these difficulties, digital ethnography has produced fascinating insights into contemporary culture. Studies of online fan communities have revealed elaborate systems of etiquette, reputation, and creative collaboration that closely resemble traditional village economies. Research on migrant families has shown how video calls and messaging applications allow relatives separated by thousands of kilometres to maintain intimate daily contact. Other projects examine how misinformation spreads within closed groups and why certain rumours become widely believed. By combining patient observation with attention to technology, anthropologists demonstrate that online interaction is not a pale imitation of real social life but an increasingly central part of it.",
+    "target_keywords": [
+      "ethnography",
+      "pseudonym",
+      "etiquette"
+    ],
+    "expected_polysemes_or_idioms": [
+      "field sites",
+      "pale imitation",
+      "guild",
+      "earning trust",
+      "spreads"
+    ]
+  },
+  {
+    "id": "BENCH-36",
+    "discipline": "Digital Ethics",
+    "source_text": "Computer programs increasingly help organisations make decisions that affect people's lives, from screening job applications to approving loans and predicting crime. These systems are often presented as objective, since they apply the same rules to everyone without emotion or personal prejudice. However, a growing body of evidence shows that automated decisions can reproduce and even amplify existing social inequalities.\n\nThe problem usually begins with the data used to train these systems. If a company's past hiring decisions favoured men, for instance, an algorithm that learns from those records may conclude that male candidates are more suitable and rank women lower. Similarly, facial recognition software trained mainly on images of lighter-skinned faces has been found to make significantly more errors when identifying people with darker skin. Such bias is rarely intentional, but its effects can be serious when decisions are made at enormous scale and with little human oversight.\n\nAddressing algorithmic bias requires action at several stages. Developers can test their systems for unequal outcomes before deployment and collect more representative training data. Organisations can document how their models work and allow individuals to challenge decisions that affect them. Some governments are introducing regulations that require high-risk systems to undergo independent audits. Critics warn, however, that technical fixes alone cannot solve problems rooted in historical discrimination. Ultimately, deciding which outcomes count as fair is a moral and political question, not merely a mathematical one, and it should involve the communities most affected by these technologies.",
+    "target_keywords": [
+      "algorithm",
+      "amplify",
+      "oversight"
+    ],
+    "expected_polysemes_or_idioms": [
+      "body of evidence",
+      "at scale",
+      "rooted in",
+      "count as",
+      "train (data)"
+    ]
+  },
+  {
+    "id": "BENCH-37",
+    "discipline": "Digital Ethics",
+    "source_text": "Every time we search for information, buy something online, or carry a smartphone through a city, we leave behind traces of data. Companies collect these traces in enormous quantities, combining them to build detailed profiles of our interests, habits, and relationships. Much of the internet is financed through this process, since targeted advertising allows firms to offer services that appear free of charge.\n\nMost platforms ask users to accept privacy policies before they can use a service, and in principle this procedure gives individuals control over their information. In practice, however, the system of consent is deeply flawed. Policies are often thousands of words long and written in complex legal language that few people read or understand. Refusing consent may mean losing access to services that have become essential for work, education, or social life. As a result, clicking agree has become a ritual rather than a meaningful choice.\n\nSome scholars therefore argue that privacy should not depend entirely on individual decisions. They propose stronger rules that limit what data companies may collect in the first place, regardless of whether users click agree. Data protection laws in several regions now require organisations to justify their data practices and to delete information that is no longer necessary. Other proposals include giving users the right to move their data between services or to receive a share of the profits it generates. These debates reflect a broader question about whether personal data should be treated as a commodity, a form of property, or an extension of human dignity.",
+    "target_keywords": [
+      "profile",
+      "flawed",
+      "commodity"
+    ],
+    "expected_polysemes_or_idioms": [
+      "leave behind",
+      "free of charge",
+      "in the first place",
+      "ritual (habit)",
+      "share of the profits"
+    ]
+  },
+  {
+    "id": "BENCH-38",
+    "discipline": "Digital Ethics",
+    "source_text": "Social media platforms host billions of messages, photographs, and videos every day, and some of this material is violent, hateful, or deliberately false. Companies employ a combination of automated filters and human reviewers to identify and remove content that breaks their rules. This activity, known as content moderation, has become one of the most controversial aspects of the digital economy.\n\nModeration involves difficult judgements about where acceptable speech ends and harmful speech begins. A post that seems offensive in one culture may be considered ordinary political criticism in another, and satire can easily be mistaken for genuine hostility. Automated systems struggle with context, irony, and minority languages, so they sometimes remove legitimate material while allowing harmful posts to remain visible. Human reviewers, meanwhile, often work under intense time pressure and are repeatedly exposed to disturbing images, which can cause lasting psychological harm.\n\nCritics from different directions accuse platforms of either censoring too much or acting too slowly against abuse and misinformation. Because a handful of private companies control spaces where much public debate now takes place, their decisions can influence elections and social movements. Several governments have introduced laws requiring platforms to remove illegal content quickly and to explain their moderation decisions more transparently. Civil liberties groups warn that such rules may encourage excessive removal and threaten freedom of expression. Finding a balance between protecting users and preserving open discussion remains one of the defining challenges for democratic societies in the digital age.",
+    "target_keywords": [
+      "moderation",
+      "satire",
+      "censor"
+    ],
+    "expected_polysemes_or_idioms": [
+      "takes place",
+      "handful",
+      "mistaken for",
+      "civil liberties",
+      "breaks their rules"
+    ]
+  },
+  {
+    "id": "BENCH-39",
+    "discipline": "Digital Ethics",
+    "source_text": "Many popular apps and websites are designed to capture as much of our time and attention as possible. Features such as endless scrolling, automatic video playback, and frequent notifications encourage users to keep returning, often for longer than they intended. Because advertising revenue depends on engagement, companies have strong financial incentives to make their products difficult to put down.\n\nDesigners draw on findings from psychology to achieve these effects. Unpredictable rewards, such as the uncertain arrival of new likes or messages, resemble the mechanisms that make gambling machines so compelling. Interface choices may also steer users towards decisions that benefit the company, for example by hiding the option to cancel a subscription or presenting privacy-friendly settings in faint grey text. Researchers describe such techniques as dark patterns, and they argue that they exploit cognitive weaknesses rather than respecting users' autonomy.\n\nConcerns are especially acute for children and teenagers, whose capacity for self-regulation is still developing. Some studies associate heavy social media use with anxiety, poor sleep, and lower self-esteem among adolescents, although the direction of cause and effect remains debated. In response, several countries have proposed rules that prohibit manipulative design in services aimed at young people. Some technology workers have also called for an ethical approach that measures success by user wellbeing rather than time spent on screen. Whether such principles can survive in a highly competitive market remains uncertain, but public pressure on the industry is steadily growing.",
+    "target_keywords": [
+      "engagement",
+      "compelling",
+      "autonomy"
+    ],
+    "expected_polysemes_or_idioms": [
+      "put down",
+      "draw on",
+      "dark patterns",
+      "steer towards",
+      "cause and effect"
+    ]
+  },
+  {
+    "id": "BENCH-40",
+    "discipline": "Digital Ethics",
+    "source_text": "Imagine a car travelling at speed when a child suddenly runs into the road. A human driver must react instantly, with little opportunity for reflection. An autonomous vehicle, by contrast, follows instructions written long in advance by engineers who must decide how the car should behave in such emergencies. This shift from instinctive reaction to deliberate programming raises unprecedented ethical questions.\n\nPhilosophers have long discussed thought experiments in which a person must choose between harming one individual or several others. Self-driving cars have given these abstract puzzles practical significance. A large international survey asked millions of participants how vehicles should prioritise lives in unavoidable accidents, and the responses varied considerably between countries. Some cultures placed greater emphasis on protecting the young, while others showed more concern for obeying traffic laws or sparing pedestrians. These differences suggest that no universal set of rules will satisfy everyone.\n\nMany engineers argue, however, that dramatic dilemmas distract attention from more ordinary but important issues. Most accidents involve poor visibility, sensor failures, or unexpected behaviour by other road users rather than tragic choices between victims. Questions of liability may prove more pressing in practice: when an automated car causes harm, it is unclear whether responsibility lies with the manufacturer, the software developer, or the owner. Insurance systems and legal frameworks designed for human drivers will require substantial revision. Ultimately, public acceptance will depend not only on statistical safety but also on whether people believe these machines reflect values they can recognise and trust.",
+    "target_keywords": [
+      "dilemma",
+      "liability",
+      "unprecedented"
+    ],
+    "expected_polysemes_or_idioms": [
+      "runs into",
+      "by contrast",
+      "thought experiments",
+      "lies with",
+      "at speed"
+    ]
+  },
+  {
+    "id": "BENCH-41",
+    "discipline": "Agricultural Science",
+    "source_text": "Healthy soil is far more than a layer of dirt in which plants happen to grow. A single handful can contain billions of microorganisms, along with fungi, insects, and earthworms that recycle nutrients and give soil its structure. Yet modern farming, with its repeated ploughing and heavy use of chemical fertilisers, has damaged soils across large areas of the world.\n\nWhen soil is ploughed frequently, its organic matter breaks down more quickly and releases carbon into the atmosphere. The surface also becomes more vulnerable to erosion, as wind and rain carry away the most fertile layers. In some regions, scientists estimate that topsoil is being lost many times faster than natural processes can replace it. Declining soil quality eventually reduces harvests, forcing farmers to apply even more fertiliser to maintain the same yields.\n\nA growing movement known as regenerative agriculture aims to reverse this trend by rebuilding soil health. Its practices include reducing or stopping ploughing, keeping the ground covered with plants throughout the year, and rotating a diverse range of crops. Some farmers also keep grazing animals, whose manure returns nutrients to the land. Supporters claim that these methods can store significant amounts of carbon while improving resilience to drought. Researchers caution, however, that results vary considerably depending on climate and soil type, and that long-term measurements are still limited. Nevertheless, interest is expanding rapidly, as farmers search for approaches that remain productive without exhausting the land on which their livelihoods depend.",
+    "target_keywords": [
+      "erosion",
+      "fertile",
+      "resilience"
+    ],
+    "expected_polysemes_or_idioms": [
+      "breaks down",
+      "carry away",
+      "handful",
+      "matter (organic)",
+      "covered (ground)"
+    ]
+  },
+  {
+    "id": "BENCH-42",
+    "discipline": "Agricultural Science",
+    "source_text": "Agriculture consumes around seventy percent of the fresh water withdrawn from rivers, lakes, and underground sources worldwide. In many dry regions, farmers pump groundwater faster than rainfall can replenish it, causing water tables to fall year after year. As climate change makes droughts more frequent and severe, using irrigation water more efficiently has become a pressing concern for food security.\n\nTraditional flood irrigation, in which water simply flows across entire fields, is cheap and simple but highly wasteful. Much of the water evaporates or drains beyond the reach of plant roots. Drip irrigation systems, by contrast, deliver small amounts of water directly to each plant through networks of thin pipes. Studies show that this approach can reduce water use substantially while maintaining or even increasing yields. Sensors buried in the soil can further improve efficiency by indicating exactly when crops need watering.\n\nHowever, more efficient technology does not always lead to lower total water consumption. When irrigation becomes cheaper and more effective, farmers may expand the area they cultivate or switch to thirstier, more profitable crops. Economists describe this unexpected outcome as a rebound effect, and it has been observed in several countries that subsidised modern irrigation equipment. For this reason, experts argue that technical improvements must be combined with clear limits on how much water can be extracted from each basin. Fair allocation rules, reliable monitoring, and cooperation between neighbouring farmers are therefore as important as new hardware.",
+    "target_keywords": [
+      "irrigation",
+      "replenish",
+      "allocation"
+    ],
+    "expected_polysemes_or_idioms": [
+      "year after year",
+      "water tables",
+      "beyond the reach of",
+      "rebound effect",
+      "basin"
+    ]
+  },
+  {
+    "id": "BENCH-43",
+    "discipline": "Agricultural Science",
+    "source_text": "Roughly one third of the food crops people eat depend, at least partly, on animals that carry pollen from one flower to another. Bees are the most familiar of these pollinators, but butterflies, moths, beetles, and even some bats and birds also play an important role. Without them, harvests of fruits, nuts, and many vegetables would decline sharply, and diets would become far less varied.\n\nOver recent decades, scientists have recorded worrying declines in many pollinator populations. The causes are complex and often interact with one another. The loss of wildflower meadows and hedgerows deprives insects of food and nesting sites, while certain pesticides can impair their ability to navigate and reproduce. Parasites and diseases spread more easily among weakened colonies, and changes in climate can disrupt the timing between flowering plants and the insects that visit them. Commercial beekeepers in some countries have reported unusually high winter losses for several consecutive years.\n\nFarmers and policymakers are experimenting with a variety of measures to support pollinators. Planting strips of wildflowers along field margins provides insects with food and shelter without taking much land out of production. Some governments have restricted the use of particular pesticides linked to harm in bees, although the evidence and the restrictions remain controversial. Research suggests that diverse landscapes, containing a mixture of crops, woodland, and natural vegetation, tend to support healthier pollinator communities. Protecting these insects is increasingly understood not as a purely environmental concern but as an investment in the long-term stability of agriculture itself.",
+    "target_keywords": [
+      "pesticide",
+      "deprive",
+      "consecutive"
+    ],
+    "expected_polysemes_or_idioms": [
+      "play an important role",
+      "out of production",
+      "margins (field)",
+      "strips",
+      "navigate"
+    ]
+  },
+  {
+    "id": "BENCH-44",
+    "discipline": "Agricultural Science",
+    "source_text": "For thousands of years, farmers improved their crops by selecting seeds from the strongest plants and cross-breeding varieties with desirable traits. This slow process produced the wheat, rice, and maize that feed most of humanity today. Modern science now allows researchers to modify the genetic material of plants directly, achieving in a few years changes that might once have taken generations.\n\nGenetically modified crops have been grown commercially since the mid-1990s, particularly in the Americas and parts of Asia. Some varieties resist insect pests and so need fewer chemical sprays. Others survive the sprays that farmers use to control weeds. More recent techniques, such as gene editing, can make very precise changes without introducing genes from other species. Researchers are using these methods to develop crops that withstand drought, resist diseases, or contain additional vitamins for populations suffering from nutritional deficiencies.\n\nDespite these potential benefits, genetic modification remains highly controversial in many countries. Critics express concerns about effects on biodiversity, the spread of modified genes to wild plants, and the growing power of a few large seed companies that hold patents on new varieties. Some consumers distrust the technology for cultural or ethical reasons, regardless of scientific assessments of safety. Rules differ greatly between regions, with some governments approving new crops quickly and others imposing strict labelling requirements or outright bans. Many agricultural scientists argue that each product should be evaluated individually on the basis of its own qualities rather than according to the method used to create it.",
+    "target_keywords": [
+      "modify",
+      "withstand",
+      "patent"
+    ],
+    "expected_polysemes_or_idioms": [
+      "cross-breeding",
+      "outright bans",
+      "on the basis of",
+      "hold patents",
+      "traits"
+    ]
+  },
+  {
+    "id": "BENCH-45",
+    "discipline": "Agricultural Science",
+    "source_text": "Growing vegetables inside multi-storey buildings may sound like science fiction, but vertical farms are already operating in many cities around the world. Instead of soil and sunlight, these facilities use nutrient solutions and carefully controlled LED lighting. Crops are stacked in layers on tall shelves, allowing a small warehouse to produce as much lettuce as several hectares of conventional farmland.\n\nSupporters highlight several advantages of this approach. Because the environment is sealed and monitored by computers, vertical farms require very little water and almost no pesticides. Production continues throughout the year regardless of weather, and crops can be harvested close to the consumers who will eat them, reducing transport distances and food waste. Some companies argue that indoor farming could help densely populated regions become less dependent on imports, especially as climate change makes outdoor harvests less predictable.\n\nThe main obstacle is energy. Replacing free sunlight with artificial lighting and climate control demands large amounts of electricity, which can make produce expensive and, depending on the energy source, environmentally costly. For this reason, most vertical farms currently grow leafy greens and herbs that mature quickly and sell at high prices, rather than staple crops such as wheat or potatoes. Several prominent companies in the sector have struggled financially or closed in recent years. Researchers believe that cheaper renewable electricity and more efficient lighting could improve the economics of indoor farming. Even so, most experts expect it to complement traditional agriculture rather than replace it on a large scale.",
+    "target_keywords": [
+      "facility",
+      "staple",
+      "complement"
+    ],
+    "expected_polysemes_or_idioms": [
+      "sound like",
+      "produce (noun)",
+      "greens (vegetables)",
+      "on a large scale",
+      "sealed"
+    ]
+  },
+  {
+    "id": "BENCH-46",
+    "discipline": "Sociolinguistics",
+    "source_text": "Many people who speak more than one language move between them within a single conversation, sometimes even within a single sentence. A teenager in a bilingual family might begin a story in English, insert a phrase in Spanish, and finish in English again without hesitation. Linguists call this practice code-switching, and it is extremely common in multilingual communities around the world.\n\nFor a long time, code-switching was viewed negatively as evidence that speakers had not fully mastered either language. Teachers and parents sometimes discouraged children from mixing languages, fearing it would damage their education. Research over the past fifty years has challenged this view convincingly. Studies show that switching usually follows consistent grammatical patterns and requires considerable knowledge of both systems. Speakers rarely switch at random; instead, they choose specific points in a sentence where the structures of the two languages are compatible.\n\nCode-switching also performs important social functions. Speakers may switch to signal solidarity with listeners who share their background, to quote someone accurately, or to express emotions that feel more natural in one language. In workplaces, a shift into a different language can mark a change from formal business to friendly conversation. Some people adjust their speech depending on who is present, a strategy that allows them to belong to several communities simultaneously. Educators increasingly recognise that bilingual pupils can draw on all their languages as resources for learning. Rather than a sign of confusion, code-switching is now widely understood as a sophisticated skill that reflects flexible and creative linguistic competence.",
+    "target_keywords": [
+      "bilingual",
+      "compatible",
+      "competence"
+    ],
+    "expected_polysemes_or_idioms": [
+      "at random",
+      "draw on",
+      "mark (signal)",
+      "code-switching",
+      "mastered"
+    ]
+  },
+  {
+    "id": "BENCH-47",
+    "discipline": "Sociolinguistics",
+    "source_text": "Of the roughly seven thousand languages spoken today, linguists estimate that nearly half may disappear by the end of this century. Most of these languages have relatively few speakers, and many are used mainly by elderly people. When children grow up speaking a dominant national or global language instead, the transmission between generations breaks down, and the community language gradually falls out of use.\n\nLanguage loss rarely happens by accident. Historically, many governments actively suppressed minority languages, punishing children for speaking them at school and promoting a single official language as a symbol of national unity. Economic pressures also play a role, as parents may believe that their children will have better opportunities if they speak the language of employment and higher education. Urbanisation and migration further weaken traditional communities, separating young people from the settings in which their heritage language was spoken.\n\nThe disappearance of a language involves more than the loss of words. Each language contains unique knowledge about local plants, animals, landscapes, and social relationships, as well as songs, stories, and ways of expressing humour. In response, many communities have launched revitalisation projects, often in collaboration with linguists. These initiatives include immersion schools, where children are taught entirely in the endangered language, and digital dictionaries and apps that make learning materials widely accessible. Some languages that were once considered almost extinct now have growing numbers of young speakers. Such successes demonstrate that decline is not inevitable when communities receive adequate support and recognition.",
+    "target_keywords": [
+      "transmission",
+      "suppress",
+      "revitalisation"
+    ],
+    "expected_polysemes_or_idioms": [
+      "breaks down",
+      "falls out of use",
+      "by accident",
+      "play a role",
+      "settings"
+    ]
+  },
+  {
+    "id": "BENCH-48",
+    "discipline": "Sociolinguistics",
+    "source_text": "Most people form rapid impressions of strangers based on how they speak. Within seconds, listeners make assumptions about a speaker's origin, education, social class, and even personality, often without realising that they are doing so. Sociolinguists have studied these reactions for decades, revealing that accents carry powerful social meanings that extend far beyond pronunciation.\n\nIn a common research method, participants listen to recordings of the same person reading a passage in different accents and then rate the speaker on qualities such as intelligence and friendliness. Because the speaker and content remain identical, any differences in ratings reflect attitudes towards the accents themselves. These studies consistently find that standard or prestigious accents are associated with competence and authority, while regional or working-class varieties are often judged as less intelligent but sometimes warmer and more trustworthy. Accents associated with immigrant communities may attract particularly negative evaluations.\n\nSuch attitudes have real consequences in education, employment, and the legal system. Job applicants with stigmatised accents may receive fewer interview invitations, and some speakers report modifying their pronunciation to avoid discrimination at work. Teachers may unconsciously hold lower expectations for pupils who speak non-standard varieties. In response, some organisations now include accent bias in their diversity training, and researchers encourage greater representation of regional voices in broadcasting. Linguists emphasise that no accent is inherently more correct or logical than another. The prestige attached to particular ways of speaking reflects historical patterns of power rather than any intrinsic linguistic superiority.",
+    "target_keywords": [
+      "stigmatised",
+      "inherently",
+      "intrinsic"
+    ],
+    "expected_polysemes_or_idioms": [
+      "carry meanings",
+      "varieties (language)",
+      "rate (verb)",
+      "attached to",
+      "warmer"
+    ]
+  },
+  {
+    "id": "BENCH-49",
+    "discipline": "Sociolinguistics",
+    "source_text": "Every generation of young people seems to invent new words that puzzle their parents and teachers. Expressions that circulate among teenagers today may sound strange to adults, just as the slang of previous decades now seems old-fashioned. Rather than evidence of declining standards, sociolinguists see this constant innovation as a normal and revealing aspect of how languages evolve.\n\nSlang serves several social purposes for the people who use it. By adopting particular expressions, speakers signal membership in a peer group and distinguish themselves from outsiders, including older generations. Because slang depends on being fresh, terms often lose their appeal once they are adopted by mainstream media or by parents trying to appear fashionable. Some expressions disappear quickly, while others gradually lose their informal associations and enter standard dictionaries. Many words that are now completely ordinary began their lives as youthful slang.\n\nSocial media has dramatically accelerated this process. New terms can spread across continents within weeks, carried by viral videos and online communities rather than face-to-face contact. Researchers can now track the emergence and spread of individual words by analysing millions of public posts, providing detailed evidence that was impossible to collect only a few decades ago. These studies show that innovation frequently begins in specific communities, such as urban minority groups or online subcultures, before spreading more widely. Recognising these origins raises questions about credit and appropriation, particularly when expressions from marginalised groups become fashionable without acknowledgement of where they came from.",
+    "target_keywords": [
+      "innovation",
+      "accelerate",
+      "appropriation"
+    ],
+    "expected_polysemes_or_idioms": [
+      "face-to-face",
+      "began their lives",
+      "lose their appeal",
+      "credit (recognition)",
+      "peer group"
+    ]
+  },
+  {
+    "id": "BENCH-50",
+    "discipline": "Sociolinguistics",
+    "source_text": "Human beings constantly adjust the way they speak according to their audience. When talking to a young child, most adults raise the pitch of their voice and choose simpler words. In conversation with a respected colleague, they may speak more formally, while among close friends they relax into casual expressions. Sociolinguists describe these shifts as accommodation, and they occur in almost every interaction, usually without conscious awareness.\n\nAccording to communication accommodation theory, speakers often converge towards their listener's style to show friendliness, gain approval, or make communication smoother. They might adopt similar vocabulary, match their speed of talking, or even imitate aspects of the other person's accent. Conversely, speakers sometimes deliberately diverge, emphasising differences in order to express distance, independence, or pride in a separate identity. A traveller abroad, for example, might exaggerate a regional accent to stress where they come from. Both strategies show that speech is not only a means of conveying information but also a tool for managing relationships.\n\nAccommodation can have practical benefits, but it may also produce misunderstandings. Speakers who simplify their language excessively when addressing elderly people or non-native speakers can appear patronising, even when their intentions are kind. In healthcare settings, research suggests that doctors who adapt their explanations to patients' communication styles achieve greater trust and better adherence to treatment. Call centres and international companies increasingly train employees in these skills. Understanding accommodation helps explain why successful communication depends not just on accurate grammar but also on sensitivity to the social context in which words are exchanged.",
+    "target_keywords": [
+      "converge",
+      "patronising",
+      "adherence"
+    ],
+    "expected_polysemes_or_idioms": [
+      "relax into",
+      "settings (healthcare)",
+      "pitch (voice)",
+      "diverge",
+      "come from"
+    ]
+  }
+]
