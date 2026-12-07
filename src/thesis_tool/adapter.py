@@ -55,9 +55,26 @@ CONDITIONS = (CONTROL, EXPERIMENTAL, EXPERIMENTAL_I_PLUS_1)
 MAX_COMMA_GLOSSES = 3  # per passage: appositives must not break the word-count parity
 GLOSS_GAP_BANDS = 2  # CEFR bands above the target before a gloss is allowed
 GLOSS_MIN_BAND = 2  # B1: nothing below it is ever explained in commas
-# Instruction text that a model may copy into the passage instead of a definition.
+# Instruction text that a model may copy into the passage instead of a definition,
+# including the wording of the keyword repair (see instruction_leak).
 PROMPT_LEAK = re.compile(
-    r"3-6 word explanation|brief explanation|confirmed meaning", re.IGNORECASE
+    r"3-6 word explanation|brief explanation|confirmed meaning"
+    r"|followed directly by|between commas|never dictionary wording"
+    r"|in your own words|A1\s*[-–]\s*A2 words|target keywords?"
+    r"|here is the (?:adapted|simplified|rewritten) text|then a comma",
+    re.IGNORECASE,
+)
+# A comma-bounded span of more than LEAK_SPAN_WORDS words that pairs an instruction
+# verb with an instruction noun reads as a copied directive, not as an explanation:
+# "followed directly by an explanation of 3 to 6 simple words".
+LEAK_SPAN_WORDS = 8
+META_VERB = re.compile(
+    r"\b(?:follow\w*|explain\w*|replac\w*|keep\w*|kept|includ\w*|never)\b",
+    re.IGNORECASE,
+)
+META_NOUN = re.compile(
+    r"\b(?:explanations?|keywords?|wording|gloss\w*|rewrite|sentences?|words?)\b",
+    re.IGNORECASE,
 )
 MAX_SOURCE_WORDS = 1500
 # A longer block (paragraphs are never cut) and its rewrite would overflow num_ctx,
@@ -68,6 +85,10 @@ MAX_ATTEMPTS = 2
 COPY_OVERLAP = 0.70  # a rewrite above this 4-gram Jaccard overlap is a copy
 LOWERING_COPY_OVERLAP = 0.55  # the ceiling when lowering by a full CEFR band or more
 MIN_COPY_WORDS = 8  # shorter paragraphs, such as headings, may be kept as they are
+# Share of the copy ceiling above which a rewrite still counts as a near copy: 0.41
+# when lowering a full band. Delivered texts in the 50-passage run had a median
+# overlap of 0.05; the two above 0.41 were near copies left at B1+.
+NEAR_COPY_SHARE = 0.75
 MAX_SUGGESTIONS = 8
 MAX_DEPTH_SUGGESTIONS = 6  # secondary-sense words offered as vocabulary-depth targets
 MAX_BACKGROUND_SENSES = 8  # contextual words whose sense is pinned in one prompt
@@ -147,6 +168,20 @@ MAX_LISTED_WORDS = 8  # words named per list in the change summary
 # Hardest first: a long list in reading order made the model rewrite everything and
 # drop keywords, while one C2 word weighs as much on the score as four B1 words.
 MAX_FEEDBACK_WORDS = 15
+MAX_SENTENCE_OFFENDERS = 5  # words above the target named in one sentence repair
+GLOSS_ALLOWANCE = 12  # words a repair may add: a keyword and its comma phrase
+PLAIN_ALLOWANCE = 4  # words a repair may add: a keyword in place of its paraphrase
+MIN_MATCH_WORDS = 2  # shared content words before a sentence match beats position
+REPAIR_TRIES = 2  # a rejected sentence repair is retried once, naming the reason
+MALFORMED_MARKS = re.compile(r"[,;:][.!?]|[.!?][,;:]|[,;:]{2}|[.!?]{2}")  # ".,."
+TRAILING_MARKS = re.compile(r"[\s,;:.!?\-–—]+$")
+BANDS = ("A1", "A2", "B1", "B2", "C1", "C2")
+# A finite verb turns a gloss into a clause: "conservators are people who ...".
+CLAUSE_VERB = re.compile(r"\b(?:is|are|was|were|means?)\b", re.IGNORECASE)
+# A repaired sentence is rejected if it adds a clause that repeats a neighbour.
+CLAUSE_BREAKS = frozenset(",;:.!?")
+ECHO_OVERLAP = 0.6  # share of the shorter clause's content words found in the other
+ECHO_MIN_WORDS = 3  # content words each clause needs before overlap is compared
 
 
 def _is_wrapped(text: str) -> bool:
@@ -354,9 +389,12 @@ class BlockRewrite(NamedTuple):
         """Checks passed, compared from the most to the least important."""
         failed = self.failures
         return (
+            "leak" not in failed,  # copied instructions are never delivered
             "copy" not in failed,
+            # Below the copy ceiling but still mostly source wording (BENCH-11: 0.48
+            # against 0.55): never delivered over a genuinely simplified attempt.
+            "near_copy" not in failed,
             -len(self.missing),
-            "leak" not in failed,
             -len(self.above),
             "long" not in failed,
             "sense" not in failed,
@@ -543,6 +581,108 @@ def _undershoot(
         f"it {' and '.join(problems)}, so combine choppy micro-sentences with natural "
         "conjunctions (and, but, so, because, when)"
     )
+
+
+def instruction_leak(text: str, source: str = "") -> str | None:
+    """Prompt wording copied into a rewrite, or None.
+
+    A phrase or span that the source itself contains is the author's, not a leak:
+    "the storm was followed directly by floods".
+    """
+    original = " ".join(source.lower().split())
+    for leak in PROMPT_LEAK.finditer(text):
+        if leak.group().lower() not in original:
+            return leak.group()
+    for span in re.split(r"[,;:.!?\n]", text):
+        span = " ".join(span.split())
+        if (
+            len(WORD.findall(span)) > LEAK_SPAN_WORDS
+            and META_VERB.search(span)
+            and META_NOUN.search(span)
+            and span.lower() not in original
+        ):
+            return span
+    return None
+
+
+def _gloss_of(form: str, text: str) -> str | None:
+    """The comma phrase right after a keyword, "thrive, grow well," -> "grow well"."""
+    match = re.search(
+        rf"\b{re.escape(form)}\w*\s*,\s*([^,.;:!?]+?)\s*(?:,|[.!?]|$)", text,
+        re.IGNORECASE,
+    )
+    return match.group(1) if match else None
+
+
+def _gloss_ceiling(target: str) -> str:
+    """The hardest level a gloss word may have: one band above the target (B1 for
+    A2+), since a plain explanation often needs a word such as "protect"."""
+    base = target.removesuffix("+")
+    return BANDS[min(BANDS.index(base) + 1, len(BANDS) - 1)]
+
+
+def _repair_shape(old: str, new: str, items: list) -> str | None:
+    """Why a repaired sentence is malformed, or None.
+
+    The sentence must keep its closing punctuation, and each glossed keyword may add
+    one comma phrase of at most MAX_GLOSS_WORDS words, not a stacked list: "thrive,
+    grow well, be healthy, do good," was spliced over a sentence end.
+    """
+    end = re.compile(r"[.!?][\"'”’)]*$")
+    if end.search(old) and not end.search(new):
+        return "lost its closing punctuation"
+    if MALFORMED_MARKS.search(new) and not MALFORMED_MARKS.search(old):
+        return "malformed punctuation"
+    glossed = [form for report, form, _ in items if report.glossed]
+    if new.count(",") - old.count(",") > 2 * len(glossed) + 1:
+        return "stacked comma phrases"
+    segments = re.split(r"[,;]", new)
+    for form in glossed:
+        keyword = re.compile(rf"\b{re.escape(form)}\w*", re.IGNORECASE)
+        gloss = _gloss_of(form, new)
+        if gloss and CLAUSE_VERB.search(gloss):
+            return "gloss is a full clause"
+        if gloss and len(WORD.findall(gloss)) > MAX_GLOSS_WORDS:
+            return "gloss too long"
+        # An inserted parenthetical that starts with the keyword and a finite verb:
+        # "shrink and break, conservators are people who protect things, if ..."
+        for segment in segments[1:-1]:
+            found = keyword.search(segment)
+            if found and CLAUSE_VERB.match(segment[found.end() :].lstrip()):
+                return "gloss is a full clause"
+    return None
+
+
+def _repair_advice(reason: str, items: list) -> str:
+    """Retry feedback for a rejected sentence repair."""
+    forms = ", ".join(f'"{form}"' for _, form, _ in items)
+    if reason.startswith("leaked"):
+        return "it copied the instructions; write only the sentence itself"
+    if reason.startswith("gloss uses hard words"):
+        return (
+            "explain the keyword with simple everyday words; do not use "
+            + reason.partition(": ")[2]
+        )
+    if reason.startswith("changed the number of sentences"):
+        expected = reason.rpartition(" ")[2].rstrip(")")
+        return f"return exactly {expected} sentence(s), keeping every one of them"
+    return {
+        "no keyword restored": f"it did not contain {forms}; put it back in place of "
+        "the word or phrase that replaced it",
+        "dropped another keyword": "keep every keyword the sentence already had",
+        "stacked comma phrases": "after the keyword write one short phrase between "
+        "two commas, not a list",
+        "gloss too long": "after the keyword write one short phrase of 3 to 6 words "
+        "between two commas",
+        "gloss is a full clause": "after the keyword write one short phrase between "
+        "two commas, without is, are, was, were or means",
+        "lost its closing punctuation": "end the sentence with its original mark",
+        "malformed punctuation": "use one punctuation mark at a time, never two "
+        "together",
+        "too long": "add only the keyword and its short explanation, nothing else",
+        "repeated clause": "do not repeat any part of the sentence",
+        "invalid reply": "return valid JSON with adapted_text",
+    }.get(reason, reason)
 
 
 def _dictionary_copy(gloss: str, definition: str) -> bool:
@@ -1285,7 +1425,7 @@ class Adapter:
             check: [n for n, r in enumerate(rewrites, 1) if check in r.failures]
             for check in (
                 "copy", "cefr", "undershoot", "negation", "sense", "leak", "long",
-                "dictionary",
+                "dictionary", "near_copy",
             )  # fmt: skip
         }
         copied = failed["copy"]
@@ -1305,6 +1445,12 @@ class Adapter:
                 f"The model returned {what} nearly verbatim (4-gram overlap above "
                 f"{' / '.join(f'{c:.2f}' for c in ceilings)}); do not use it as an "
                 "adapted stimulus."
+            )
+        if failed["near_copy"]:
+            warnings.append(
+                "Long stretches of the source wording were kept"
+                f"{_in_blocks(failed['near_copy'], len(blocks))} (4-gram overlap above "
+                f"{NEAR_COPY_SHARE:.0%} of the copy ceiling); check that it is adapted."
             )
         if failed["cefr"]:
             warnings.append(
@@ -1473,8 +1619,16 @@ class Adapter:
         """Every check on one rewritten block, with feedback for each failure."""
         failures: dict[str, str] = {}
         ceiling = _copy_ceiling(before.overall_level, target)
-        if _overlap(source, adapted) > ceiling:
+        overlap = _overlap(source, adapted)
+        if overlap > ceiling:
             failures["copy"] = "it copied the source nearly verbatim, so paraphrase"
+        elif _steps_down(before.overall_level, target) and overlap > (
+            ceiling * NEAR_COPY_SHARE
+        ):  # only a text being lowered must move away from the source wording
+            failures["near_copy"] = (
+                "it kept long stretches of the source wording, so paraphrase them in "
+                "simpler words"
+            )
         tokens = self._profiler.tokens(adapted)
         missing = [
             r.keyword for r in reports if not self._profiler.occurrences(r.keyword, tokens)
@@ -1508,9 +1662,9 @@ class Adapter:
                 "write a 3-6 word explanation between commas right after: "
                 f"{', '.join(unglossed)}"
             )
-        if leak := PROMPT_LEAK.search(adapted):
+        if leak := instruction_leak(adapted, source):
             failures["leak"] = (
-                f"it contains the instruction text “{leak.group()}”, so write the "
+                f"it contains the instruction text “{leak}”, so write the "
                 "actual definition between commas instead"
             )
         # No form of a protected word, nor any part of a dropped expression, may be
@@ -1543,10 +1697,17 @@ class Adapter:
                 word: [h for h in found if not NEGATION.search(h)]
                 for word, found in hints.items()
             }
+            # Named as written in the rewrite ("Excavating", not "excavate") so the
+            # model can find each one; protected keywords and names are never listed.
+            written: dict[str, str] = {}
+            for token in tokens:
+                written.setdefault(token.lemma_.lower(), token.text)
+            offenders = {written.get(word, word): level for word, level in above.items()}
+            hints = {written.get(word, word): found for word, found in hints.items()}
             failures["lexis"] = (
                 f"Replace these non-target words above {target} with simpler words "
                 f"at or below {target}: "
-                f"{_banded(above, MAX_FEEDBACK_WORDS, hints)}"
+                f"{_banded(offenders, MAX_FEEDBACK_WORDS, hints)}"
             )
             if any(hints.values()):
                 failures["lexis"] += (
@@ -1682,26 +1843,29 @@ class Adapter:
         attempt, limit = 0, MAX_ATTEMPTS
         while attempt < limit:
             attempt += 1
-            if attempt > MAX_ATTEMPTS:  # the recovery attempt repairs the last rewrite
-                prompt, feedback = self._repair_prompt(
-                    text, candidates[-1].text, target, current, candidates[-1].missing
-                ), ""
+            repairs: list[dict] | None = None
+            if attempt > MAX_ATTEMPTS:  # the recovery attempt repairs single sentences
+                adapted, repairs = self._repair_sentences(
+                    text, candidates[-1], target, current, protected, model
+                )
             else:
                 prompt = self._rewrite_prompt(
                     text, target, current, lowering, before.proper_nouns, background,
                     idioms,
                 )
-            try:
-                reply = self._ask(
-                    REWRITE_SYSTEM_PROMPT, prompt + feedback, Rewrite, original, model
-                )
-            except InvalidModelOutput:
-                if attempt == limit and not candidates:
-                    raise
-                log.append({"attempt": attempt, "invalid_reply": True})
-                feedback = "\nYour previous reply was not valid JSON. Return adapted_text."
-                continue
-            adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
+                try:
+                    reply = self._ask(
+                        REWRITE_SYSTEM_PROMPT, prompt + feedback, Rewrite, original, model
+                    )
+                except InvalidModelOutput:
+                    if attempt == limit and not candidates:
+                        raise
+                    log.append({"attempt": attempt, "invalid_reply": True})
+                    feedback = (
+                        "\nYour previous reply was not valid JSON. Return adapted_text."
+                    )
+                    continue
+                adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
             checked = self._verify(text, before, adapted, target, current, protected)
             restored = tuple(k for k in asked if k not in checked.missing)
             candidates.append(checked._replace(recovered=restored))
@@ -1713,6 +1877,8 @@ class Adapter:
                 "recovered": list(restored),
                 "above_target": len(checked.above),
             }
+            if repairs is not None:
+                entry["sentence_repairs"] = repairs
             log.append(entry)
             failures = {k: v for k, v in checked.failures.items() if k != "negation"}
             if not failures:
@@ -1748,54 +1914,276 @@ class Adapter:
         best = max(candidates, key=lambda candidate: candidate.score)
         return best._replace(attempts=attempt, log=tuple(log))
 
-    def _repair_prompt(
+    @staticmethod
+    def _content(tokens) -> set[str]:
+        """Lemmas of the content words among `tokens`."""
+        return {t.lemma_.lower() for t in tokens if t.is_alpha and not t.is_stop}
+
+    def _echoes(self, text: str) -> int:
+        """Clause pairs, adjacent or one clause apart, that repeat each other.
+
+        A pair repeats when at least ECHO_OVERLAP of the shorter clause's content
+        words recur in the other (each having at least ECHO_MIN_WORDS), or when both
+        end in the same four words. "One apart" catches a clause restated after a
+        gloss: "conservators put finds in tanks, meaning ..., keepers put finds in
+        tanks".
+        """
+        clauses, clause = [], []
+        for token in self._profiler.tokens(text):
+            if token.text in CLAUSE_BREAKS:
+                clauses.append(clause)
+                clause = []
+            else:
+                clause.append(token)
+        clauses = [c for c in [*clauses, clause] if c]
+        found = 0
+        for i, first in enumerate(clauses):
+            for second in clauses[i + 1 : i + 3]:
+                a, b = self._content(first), self._content(second)
+                tails = [[t.lower_ for t in c if t.is_alpha][-4:] for c in (first, second)]
+                if (
+                    min(len(a), len(b)) >= ECHO_MIN_WORDS
+                    and len(a & b) / min(len(a), len(b)) >= ECHO_OVERLAP
+                ) or (len(tails[0]) == 4 and tails[0] == tails[1]):
+                    found += 1
+        return found
+
+    def _repair_sentences(
         self,
         text: str,
-        draft: str,
+        last: BlockRewrite,
         target: str,
         reports: list[KeywordReport],
-        missing: list[str],
-    ) -> str:
-        """Put dropped keywords back into a simplified rewrite, changing nothing else.
+        protected: list[str],
+        model: str,
+    ) -> tuple[str, list[dict]]:
+        """The last rewrite with dropped keywords put back, one sentence at a time.
 
-        Rewriting the source again restored the keywords but undid the simplification
-        (and was often a copy), so the draft is repaired instead. The source shows
-        where each keyword belongs, which keeps its sense without a dictionary
-        definition that the model would copy into the gloss.
+        Sending the whole rewrite back made the model copy the repair instructions
+        into the passage and restate whole clauses around a gloss. Only the rewritten
+        sentence that best matches the source sentence holding the keyword is sent,
+        with that source sentence to show where the keyword belongs; the reply must
+        swap the paraphrase for the keyword (and a gloss where one was requested).
+        A reply that leaks instructions, restores no keyword, drops another, grows
+        too long or repeats a clause is rejected, leaving the sentence unchanged.
         """
-        tokens = self._profiler.tokens(text)
-        simple = "A1" if target.startswith("A1") else "A1-A2"
-        steps = []
+        draft = last.text
+        sentences = list(self._profiler.parse(draft).sents)
+        if not sentences:
+            return draft, []
+        contents = [self._content(sentence) for sentence in sentences]
+        source_tokens = self._profiler.tokens(text)
+        groups: dict[int, list[tuple[KeywordReport, str, str]]] = {}
         for report in reports:
-            if report.keyword not in missing:
+            found = self._profiler.occurrences(report.keyword, source_tokens)
+            if report.keyword not in last.missing or not found:
                 continue
-            window = self._profiler.occurrences(report.keyword, tokens)[0]
+            window = found[0]
             form = text[window[0].idx : window[-1].idx + len(window[-1])]
-            steps.append(
-                f'"{form}", followed directly by an explanation of 3 to 6 simple '
-                f"{simple} words between commas, in your own words, never dictionary "
-                "wording"
-                if report.glossed
-                else f'"{form}", with no explanation'
+            origin = window[0].sent
+            wanted = self._content(origin)
+            # The sentence sharing most content words, if it shares at least
+            # MIN_MATCH_WORDS: a paraphrase may share none ("species thrive" ->
+            # "animals grow very well") and one shared word is often chance ("land"),
+            # so otherwise the sentence at the source sentence's relative position.
+            starts = [s.start for s in origin.doc.sents]
+            share = starts.index(origin.start) / max(len(starts) - 1, 1)
+            expected = share * (len(sentences) - 1)
+
+            def rank(i: int) -> tuple[int, float]:
+                shared = len(wanted & contents[i])
+                return (shared if shared >= MIN_MATCH_WORDS else 0, -abs(i - expected))
+
+            best = max(range(len(sentences)), key=rank)
+            # The rewrite split the source sentence in two when it has more sentences
+            # and the match is weak, or a neighbour carries the rest of the source
+            # sentence ("..., so conservators keep finds in tanks" -> "So, keepers
+            # put finds in big tanks."): both sentences are then sent, the next one
+            # first, since the keyword may sit in either half.
+            first = end = best
+            if len(sentences) > len(starts):
+                weak = len(wanted & contents[best]) < MIN_MATCH_WORDS
+                rest = wanted - contents[best]
+                if best + 1 < len(sentences) and (
+                    weak or len(rest & contents[best + 1]) >= MIN_MATCH_WORDS
+                ):
+                    end = best + 1
+                elif best > 0 and len(rest & contents[best - 1]) >= MIN_MATCH_WORDS:
+                    first = best - 1
+            groups.setdefault(first, [end, []])
+            groups[first][0] = max(groups[first][0], end)
+            groups[first][1].append((report, form, origin.text.strip()))
+        merged: list[tuple[int, int, list]] = []  # overlapping windows become one
+        for first in sorted(groups):
+            end, items = groups[first]
+            if merged and first <= merged[-1][1]:
+                start, last_end, held = merged.pop()
+                merged.append((start, max(last_end, end), held + items))
+            else:
+                merged.append((first, end, items))
+        repairs = []
+        for first, end, items in reversed(merged):  # later splices keep offsets
+            # spaCy keeps a following paragraph break inside a sentence span, so
+            # only the sentences' own text is replaced.
+            raw = sentences[first].text
+            start = sentences[first].start_char + len(raw) - len(raw.lstrip())
+            stop = sentences[end].start_char + len(sentences[end].text.rstrip())
+            old = draft[start:stop]
+            offenders = list(
+                dict.fromkeys(
+                    t.text
+                    for s in sentences[first : end + 1]
+                    for t in s
+                    if t.lemma_.lower() in last.above
+                )
+            )[:MAX_SENTENCE_OFFENDERS]
+            prompt = self._sentence_repair_prompt(
+                old, items, target, offenders, end - first + 1
             )
-        kept = [r.keyword for r in reports if r.keyword not in missing]
+            context = " ".join(
+                s.text.strip() for s in sentences[max(0, first - 1) : end + 2]
+            )
+            record = {
+                "sentence": first + 1,
+                "keywords": [report.keyword for report, _, _ in items],
+                "accepted": False,
+                "reason": None,
+                "retried": False,
+            }
+            if end > first:
+                record["window"] = end - first + 1
+            repairs.append(record)
+            feedback = ""
+            for tries in range(REPAIR_TRIES):
+                try:
+                    reply = self._ask(
+                        REWRITE_SYSTEM_PROMPT, prompt + feedback, Rewrite,
+                        word_count(old) + 10 * len(items), model,
+                    )
+                except InvalidModelOutput:
+                    new, reason = "", "invalid reply"
+                else:
+                    new, reason = self._check_repair(
+                        text, old, " ".join(reply.adapted_text.split()), items,
+                        protected, context, target, end - first + 1,
+                    )
+                record["reason"], record["retried"] = reason, tries > 0
+                if reason is None:
+                    record["accepted"] = True
+                    draft = draft[:start] + new + draft[stop:]
+                    break
+                advice = _repair_advice(reason, items)
+                feedback = f"\nYour previous reply was rejected: {advice}."
+        return draft, repairs[::-1]
+
+    def _check_repair(
+        self,
+        text: str,
+        old: str,
+        new: str,
+        items: list[tuple[KeywordReport, str, str]],
+        protected: list[str],
+        context: str,
+        target: str,
+        count: int,
+    ) -> tuple[str, str | None]:
+        """A repaired sentence and why it is rejected, or None.
+
+        A dropped or garbled closing mark (".,") is restored without another model
+        call: it was the most common rejection, and the source sentence's mark is
+        the right one. A window of `count` sentences must come back as as many: one
+        reply merged two and lost a whole sentence. A gloss may use no word more
+        than one band above the target ("thrive, flourish and prosper").
+        """
+        ending = re.search(r"([.!?])[\"'”’)]*$", old)
+        tail = TRAILING_MARKS.search(new)
+        if ending and not re.search(r"[\"'”’)]$", new) and (
+            not tail or tail.group().strip() != ending.group(1)
+        ):
+            new = (new[: tail.start()] if tail else new) + ending.group(1)
+        if len(list(self._profiler.parse(new).sents)) != count:
+            return new, f"changed the number of sentences (expected {count})"
+        ceiling = _gloss_ceiling(target)
+        for report, form, _ in items:
+            gloss = _gloss_of(form, new) if report.glossed else None
+            hard = gloss and self._profiler.words_above(gloss, ceiling, protected)
+            if hard:
+                return new, f"gloss uses hard words: {', '.join(hard)}"
+        tokens = self._profiler.tokens(new)
+        old_tokens = self._profiler.tokens(old)
+        if leak := instruction_leak(new, text):
+            return new, f"leaked instructions: {leak}"
+        if not any(
+            self._profiler.occurrences(report.keyword, tokens) for report, _, _ in items
+        ):
+            return new, "no keyword restored"
+        if any(
+            self._profiler.occurrences(keyword, old_tokens)
+            and not self._profiler.occurrences(keyword, tokens)
+            for keyword in protected
+        ):
+            return new, "dropped another keyword"
+        if shape := _repair_shape(old, new, items):
+            return new, shape
+        if word_count(new) > word_count(old) + sum(
+            GLOSS_ALLOWANCE if report.glossed else PLAIN_ALLOWANCE
+            for report, _, _ in items
+        ):
+            return new, "too long"
+        if self._echoes(context.replace(old, new, 1)) > self._echoes(context):
+            return new, "repeated clause"
+        return new, None
+
+    def _sentence_repair_prompt(
+        self,
+        sentence: str,
+        items: list[tuple[KeywordReport, str, str]],
+        target: str,
+        offenders: list[str],
+        count: int = 1,
+    ) -> str:
+        """Ask for keywords to replace their paraphrases inside one sentence (or two,
+        where the rewrite split the source sentence).
+
+        The gloss is described, not templated, so that no instruction wording reads
+        like text to insert; the instruction-leak check still screens the reply.
+        """
+        simple = "A1" if target.startswith("A1") else "A1-A2"
+        what = "one simplified sentence" if count == 1 else "two simplified sentences"
+        label = "sentence" if count == 1 else "sentences"
+        steps = [
+            f'Put "{form}" back in place of the simpler word or phrase that replaced '
+            f"it. After it, add a comma, 3 to 6 simple {simple} words that say what "
+            f'"{form}" means here, and another comma.'
+            if report.glossed
+            else f'Put "{form}" back in place of the simpler word or phrase that '
+            "replaced it, with no explanation."
+            for report, form, _ in items
+        ]
+        origins = list(dict.fromkeys(origin for _, _, origin in items))
         return "\n".join(
             [
-                "Repair your simplified rewrite of the source text.",
-                f"Target CEFR level: {target}. Keep the rewrite as it is: its words, "
-                "sentences, length and paragraph breaks.",
-                "Change only this: put back each keyword below where the source uses "
-                "it, in place of the simpler word or phrase the rewrite used there: "
-                + "; ".join(steps)
-                + ".",
+                f"Put a keyword back into {what}.",
+                *steps,
+                "Do not add a new clause and do not repeat any part of the sentence. "
+                + (
+                    f"Also replace these words above {target} with simpler words: "
+                    f"{', '.join(offenders)}. Change nothing else."
+                    if offenders
+                    else "Change nothing else."
+                ),
                 *(
-                    [f"Keep these keywords, already in the rewrite: {', '.join(kept)}."]
-                    if kept
+                    [
+                        "Keep the sentence's ending punctuation: end it with "
+                        f'"{ending.group()}" as before.'
+                    ]
+                    if (ending := re.search(r"[.!?]", sentence[-3:]))
                     else []
                 ),
-                "Source text (only to see where each keyword belongs):",
-                _wrap_source(text),
-                f"Rewrite to repair:\n<rewrite>{draft}</rewrite>",
+                f"Return only the edited simplified {label} as adapted_text.",
+                "Original sentence (for meaning only, do not copy it):",
+                _wrap_source(" ".join(origins)),
+                f"Simplified {label} to edit:\n<sentence>{sentence}</sentence>",
             ]
         )
 

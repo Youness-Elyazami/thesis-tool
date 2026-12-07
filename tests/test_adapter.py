@@ -15,13 +15,16 @@ from thesis_tool.adapter import (
     MODELS,
     NEGATION,
     Adapter,
+    BlockRewrite,
     ItemTreatment,
     InvalidModelOutput,
     ModelOpinion,
     OllamaUnavailable,
     OpenAIChat,
     PROMPT_LEAK,
+    instruction_leak,
     Rewrite,
+    _repair_shape,
     parse_keywords,
     split_blocks,
     within_parity,
@@ -2067,8 +2070,9 @@ def test_a_kept_keyword_outranks_fewer_words_above_target(profiler):
 
     result, _ = run(
         profiler,
-        # The third reply is the recovery attempt for the keyword the second dropped.
-        [reply(OVER.replace("likely", "plausible")), reply(lost), reply(lost)],
+        # The third and fourth replies are the sentence repair and its one retry.
+        [reply(OVER.replace("likely", "plausible")), reply(lost), reply(lost),
+         reply(lost)],
         level="A2+", keywords=["plausible"],
     )
 
@@ -2441,12 +2445,13 @@ def test_keywords_kept_then_paraphrased_away_get_one_recovery_attempt(profiler):
     )  # fmt: skip
 
     assert len(client.calls) == result.attempts == 3
-    # The recovery attempt repairs the simplified rewrite instead of starting over.
+    # The recovery attempt repairs only the sentence that lost the keyword.
     repair = client.prompt(2)
-    assert "Repair your simplified rewrite" in repair
-    assert f"<rewrite>{DROPPED}</rewrite>" in repair
-    assert '"meticulous", followed directly by an explanation of 3 to 6' in repair
-    assert "never dictionary wording" in repair
+    assert "Put a keyword back into one simplified sentence." in repair
+    assert f"<sentence>{DROPPED}</sentence>" in repair
+    assert 'Put "meticulous" back in place of the simpler word or phrase' in repair
+    assert "3 to 6 simple A1-A2 words" in repair
+    assert "Do not add a new clause and do not repeat any part" in repair
     assert "Correct your previous rewrite" not in repair
     sense = result.keywords[0].sense
     assert sense is None or sense.definition not in repair  # nothing to copy
@@ -2457,6 +2462,12 @@ def test_keywords_kept_then_paraphrased_away_get_one_recovery_attempt(profiler):
         [], ["meticulous"], []
     ]
     assert result.attempt_log[2]["recovered"] == ["meticulous"]
+    assert result.attempt_log[2]["sentence_repairs"] == [
+        {
+            "sentence": 1, "keywords": ["meticulous"], "accepted": True,
+            "reason": None, "retried": False,
+        }
+    ]  # fmt: skip
 
 
 def test_a_repair_names_keywords_without_a_gloss_plainly(profiler):
@@ -2468,8 +2479,354 @@ def test_a_repair_names_keywords_without_a_gloss_plainly(profiler):
     )  # fmt: skip
 
     repair = client.prompt(2)
-    assert '"plausible", with no explanation' in repair  # C1 at a C1 target
-    assert "Keep these keywords, already in the rewrite: meticulous." in repair
+    assert (  # C1 at a C1 target
+        'Put "plausible" back in place of the simpler word or phrase that replaced '
+        "it, with no explanation."
+    ) in repair
+
+
+def test_a_sentence_repair_is_spliced_into_the_rest_of_the_rewrite(profiler):
+    first = "The team met at dawn near the old harbour wall."
+    text = f"{first} {SOURCE}"
+
+    result, client = run(
+        profiler, [reply(f"{first} {SOURCE}"), reply(f"{first} {DROPPED}"),
+                   reply(RECOVERED)],
+        text=text, keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert first not in client.prompt(2)  # only the sentence that lost it is sent
+    assert result.adapted_text == f"{first} {RECOVERED}"
+
+
+def test_a_sentence_repair_that_leaks_instructions_is_rejected(profiler):
+    leaked = RECOVERED.replace("very careful", "followed directly by an explanation")
+
+    result, _ = run(
+        profiler, [reply(SOURCE), reply(DROPPED), reply(leaked), reply(leaked)],
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    repair = result.attempt_log[2]["sentence_repairs"][0]
+    assert repair["accepted"] is False
+    assert repair["retried"] is True
+    assert repair["reason"].startswith("leaked instructions")
+    assert "followed directly" not in result.adapted_text
+
+
+def test_a_sentence_repair_that_repeats_a_clause_is_rejected(profiler):
+    echoed = (
+        RECOVERED.removesuffix(".")
+        + ", the researchers chose to abandon the plausible plan."
+    )
+
+    result, _ = run(
+        profiler, [reply(SOURCE), reply(DROPPED), reply(echoed), reply(echoed)],
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    repair = result.attempt_log[2]["sentence_repairs"][0]
+    assert repair == {
+        "sentence": 1, "keywords": ["meticulous"], "accepted": False,
+        "reason": "repeated clause", "retried": True,
+    }  # fmt: skip
+    assert echoed != result.adapted_text
+
+
+def test_a_rejected_repair_is_retried_once_with_the_reason(profiler):
+    result, client = run(
+        profiler, [reply(SOURCE), reply(DROPPED), reply(DROPPED), reply(RECOVERED)],
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert len(client.calls) == 4
+    assert (
+        'Your previous reply was rejected: it did not contain "meticulous"'
+    ) in client.prompt(3)
+    assert result.adapted_text == RECOVERED
+    repair = result.attempt_log[2]["sentence_repairs"][0]
+    assert (repair["accepted"], repair["retried"]) == (True, True)
+
+
+def test_a_garbled_closing_mark_is_cleaned_without_another_call(profiler):
+    result, client = run(
+        profiler,
+        [reply(SOURCE), reply(DROPPED), reply(RECOVERED.removesuffix(".") + ".,")],
+        keywords=["meticulous"],
+    )
+
+    assert len(client.calls) == 3
+    assert result.adapted_text == RECOVERED
+
+
+def test_doubled_marks_inside_a_repair_are_rejected(profiler):
+    garbled = RECOVERED.replace("researchers chose", "researchers,. chose")
+
+    result, _ = run(
+        profiler, [reply(SOURCE), reply(DROPPED), reply(garbled), reply(garbled)],
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert result.attempt_log[2]["sentence_repairs"][0]["reason"] == (
+        "malformed punctuation"
+    )
+    assert ",." not in result.adapted_text
+
+
+def test_a_window_repair_that_merges_its_sentences_is_rejected(profiler):
+    halves = (
+        "The very careful researchers chose to give up the likely plan.",
+        "Their dog was sick and the weather was bad.",
+    )
+    merged = halves[0].replace("very careful", "meticulous, very careful,")
+
+    result, client = run(
+        profiler,
+        [reply(SOURCE), reply(" ".join(halves)), reply(merged), reply(merged)],
+        keywords=["meticulous"],
+    )
+
+    repair = result.attempt_log[2]["sentence_repairs"][0]
+    assert repair["reason"] == "changed the number of sentences (expected 2)"
+    assert "return exactly 2 sentence(s)" in client.prompt(3)
+    assert halves[1] in result.adapted_text
+
+
+def test_a_gloss_with_words_far_above_the_target_is_rejected(profiler):
+    hard = RECOVERED.replace("very careful", "plausible and exact")
+
+    result, client = run(
+        profiler, [reply(SOURCE), reply(DROPPED), reply(hard), reply(RECOVERED)],
+        level="A2+", keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert "do not use plausible" in client.prompt(3)
+    assert result.adapted_text == RECOVERED
+
+
+def test_a_dropped_closing_mark_is_restored_without_another_call(profiler):
+    result, client = run(
+        profiler,
+        [reply(SOURCE), reply(DROPPED), reply(RECOVERED.removesuffix("."))],
+        keywords=["meticulous"],
+    )
+
+    assert len(client.calls) == 3
+    assert result.adapted_text == RECOVERED
+
+
+def test_a_source_sentence_split_in_two_is_repaired_as_a_pair(profiler):
+    halves = (
+        "The very careful researchers chose to give up the likely plan.",
+        "Their dog was sick and the weather was bad.",
+    )
+    repaired = halves[0].replace("very careful", "meticulous, very careful,")
+
+    result, client = run(
+        profiler,
+        [reply(SOURCE), reply(" ".join(halves)), reply(f"{repaired} {halves[1]}")],
+        keywords=["meticulous"],
+    )
+
+    repair = client.prompt(2)
+    assert "Put a keyword back into two simplified sentences." in repair
+    assert f"<sentence>{' '.join(halves)}</sentence>" in repair
+    assert result.adapted_text == f"{repaired} {halves[1]}"
+    assert result.attempt_log[2]["sentence_repairs"][0]["window"] == 2
+
+
+def test_a_sentence_repair_names_the_words_above_the_target_in_it(profiler):
+    _, client = run(
+        profiler, [reply(SOURCE), reply(DROPPED), reply(RECOVERED)], level="A2+",
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    line = next(
+        x for x in client.prompt(2).splitlines() if "Also replace these words" in x
+    )
+    assert "above A2+ with simpler words:" in line
+    assert "abandon" in line
+    assert "meticulous" not in line  # a protected keyword is never listed
+
+
+def test_retry_names_words_above_the_target_as_written(profiler):
+    over = WITHIN.replace("chose to leave", "abandoned")
+
+    _, client = run(profiler, [reply(over), reply(WITHIN)], level="A2+")
+
+    assert "simpler words at or below A2+: abandoned (B1)" in client.prompt(1)
+
+
+def test_a_repair_shows_the_original_sentence_for_meaning_only(profiler):
+    _, client = run(
+        profiler, [reply(SOURCE), reply(DROPPED), reply(RECOVERED)],
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    repair = client.prompt(2)
+    original = repair.index("Original sentence (for meaning only")
+    assert original < repair.index("Simplified sentence to edit:")
+    assert SOURCE in repair[original:]
+
+
+def test_a_gloss_written_as_a_clause_after_the_keyword_is_rejected():
+    glossed = SimpleNamespace(glossed=True)
+    old = "Wood can shrink and break if it dries too fast."
+    new = (  # BENCH-11
+        "Wood can shrink and break, conservators are people who protect things, "
+        "if it dries too fast."
+    )
+
+    assert _repair_shape(old, new, [(glossed, "conservators", "")]) == (
+        "gloss is a full clause"
+    )
+
+
+def test_a_repair_asks_to_keep_the_ending_punctuation(profiler):
+    _, client = run(
+        profiler, [reply(SOURCE), reply(DROPPED), reply(RECOVERED)],
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    expected = """Keep the sentence's ending punctuation: end it with "." as before."""
+    assert expected in client.prompt(2)
+
+
+def test_one_shared_word_does_not_outweigh_position(profiler):
+    first, last = (
+        "The team met at dawn near the old harbour wall.",
+        "Later that night the rain finally stopped over the town.",
+    )
+    text = f"{first} {SOURCE} {last}"
+    plain = (  # "dog" is the only content word the first sentence shares
+        "At sunrise the group gathered by the port with a dog.",
+        "The very careful team gave up on the likely idea, since their pet was ill.",
+        "In the evening the storm ended.",
+    )
+    repaired = plain[1].replace("very careful", "meticulous, very careful,")
+
+    _, client = run(
+        profiler, [reply(text), reply(" ".join(plain)), reply(repaired)], text=text,
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert f"<sentence>{plain[1]}</sentence>" in client.prompt(2)
+
+
+def test_a_sentence_repair_keeps_the_paragraph_break_after_it(profiler):
+    second = "Later that night the rain finally stopped over the town."
+    text = f"{SOURCE}\n\n{second}"
+    plain = "In the evening the storm ended."
+
+    result, _ = run(
+        profiler, [reply(text), reply(f"{DROPPED}\n\n{plain}"), reply(RECOVERED)],
+        text=text, keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert result.adapted_text == f"{RECOVERED}\n\n{plain}"
+
+
+def test_a_paraphrase_sharing_no_words_is_matched_by_position(profiler):
+    first, last = (
+        "The team met at dawn near the old harbour wall.",
+        "Later that night the rain finally stopped over the town.",
+    )
+    text = f"{first} {SOURCE} {last}"
+    plain = (
+        "At sunrise the group gathered by the port.",
+        "The very careful team gave up on the likely idea, since their pet was ill.",
+        "In the evening the storm ended.",
+    )
+    repaired = plain[1].replace("very careful", "meticulous, very careful,")
+
+    result, client = run(
+        profiler, [reply(text), reply(" ".join(plain)), reply(repaired)], text=text,
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert f"<sentence>{plain[1]}</sentence>" in client.prompt(2)
+    assert result.adapted_text == f"{plain[0]} {repaired} {plain[2]}"
+
+
+@pytest.mark.parametrize(
+    ("new", "reason"),
+    [
+        (  # BENCH-06: a list of glosses spliced over the sentence end
+            "Cities are dry lands, thrive, grow well, be healthy, do good, be happy,",
+            "lost its closing punctuation",
+        ),
+        (
+            "Cities are dry lands, thrive, grow well, be healthy, do good, be happy.",
+            "stacked comma phrases",
+        ),
+        (
+            "Some birds thrive, grow very well and get much bigger and stronger than "
+            "all the others, there.",
+            "gloss too long",
+        ),
+        ("Some birds thrive, which means grow well, there.", "gloss is a full clause"),
+        ("Some birds thrive, grow very well, there.", None),
+    ],
+)
+def test_a_repaired_sentence_must_keep_a_single_short_gloss(new, reason):
+    glossed = SimpleNamespace(glossed=True)
+    old = "Some birds grow very well there."
+
+    assert _repair_shape(old, new, [(glossed, "thrive", "")]) == reason
+
+
+def test_a_near_copy_never_outranks_an_attempt_that_lost_a_keyword():
+    near = BlockRewrite("a", 0, [], {"near_copy": "."}, 0, 0.55, {"x": "B2"})
+    simplified = BlockRewrite("b", 0, ["thrive"], {"keywords": "."}, 0, 0.55, {})
+
+    assert max([near, simplified], key=lambda c: c.score) is simplified
+
+
+NEAR_SOURCE = (
+    "The meticulous researchers decided to abandon the plausible plan because their "
+    "dog was sick and the weather was very bad. They packed their tents early and "
+    "drove back to the small town before the heavy storm arrived in the valley."
+)
+NEAR_COPY = (
+    "The meticulous researchers decided to abandon the plausible plan because their "
+    "dog was sick and the weather was very bad. They packed their tents early and "
+    "went home before the rain came."
+)
+
+
+def test_a_rewrite_mostly_in_source_wording_is_a_near_copy(profiler):
+    result, _ = run(
+        profiler, [reply(NEAR_COPY), reply(NEAR_COPY)], text=NEAR_SOURCE, level="A2+"
+    )
+
+    assert any(w.startswith("Long stretches of the source") for w in result.warnings)
+
+
+@pytest.mark.parametrize(
+    "leaked",
+    [
+        "They thrive, followed directly by an explanation of simple words, there.",
+        "Small changes, between commas, help.",
+        "It is 3 to 6 simple A1-A2 words long.",
+        "Here is the adapted text: birds sing.",
+        "Use the target keyword here.",
+        "Birds sing, never use any dictionary wording for the explanation here, loudly.",
+    ],
+)
+def test_repair_wording_in_a_rewrite_is_a_leak(leaked):
+    assert instruction_leak(leaked)
+
+
+@pytest.mark.parametrize(
+    "plain",
+    [
+        "But the farmers never keep the seeds for the next dry year, so they buy more.",
+        "The storm was followed directly by floods.",
+    ],
+)
+def test_ordinary_sentences_are_not_leaks(plain):
+    source = "The storm was followed directly by floods."
+    assert instruction_leak(plain, source) is None
 
 
 def test_a_keyword_no_attempt_kept_gets_no_extra_attempt(profiler):
@@ -2617,6 +2974,16 @@ def test_a_recovery_gloss_that_echoes_the_instructions_fails_as_a_leak(profiler)
     leaked = RECOVERED.replace("very careful", "a brief explanation")
 
     result, _ = run(profiler, [reply(DROPPED), reply(leaked)], keywords=["meticulous"])
+
+    # A leak is never delivered, even over an attempt that lost a keyword.
+    assert result.adapted_text == DROPPED
+    assert result.missing_keywords == ["meticulous"]
+
+
+def test_a_leaked_attempt_is_flagged_when_every_attempt_leaks(profiler):
+    leaked = RECOVERED.replace("very careful", "a brief explanation")
+
+    result, _ = run(profiler, [reply(leaked), reply(leaked)], keywords=["meticulous"])
 
     assert any("instruction text" in w for w in result.warnings)
 
