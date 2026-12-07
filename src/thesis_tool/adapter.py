@@ -89,6 +89,10 @@ MIN_COPY_WORDS = 8  # shorter paragraphs, such as headings, may be kept as they 
 # when lowering a full band. Delivered texts in the 50-passage run had a median
 # overlap of 0.05; the two above 0.41 were near copies left at B1+.
 NEAR_COPY_SHARE = 0.75
+# A copy at or above this 4-gram overlap echoed the source, adapting nothing: it ranks
+# below any copy that paraphrased part of it (v10test1: an echo keeping every keyword
+# outranked a real A2+ rewrite that had lost one, and the source was delivered).
+ECHO_COPY_OVERLAP = 0.9
 MAX_SUGGESTIONS = 8
 MAX_DEPTH_SUGGESTIONS = 6  # secondary-sense words offered as vocabulary-depth targets
 MAX_BACKGROUND_SENSES = 8  # contextual words whose sense is pinned in one prompt
@@ -173,6 +177,11 @@ GLOSS_ALLOWANCE = 12  # words a repair may add: a keyword and its comma phrase
 PLAIN_ALLOWANCE = 4  # words a repair may add: a keyword in place of its paraphrase
 MIN_MATCH_WORDS = 2  # shared content words before a sentence match beats position
 REPAIR_TRIES = 2  # a rejected sentence repair is retried once, naming the reason
+# Rejections of the gloss alone: the keyword is then restored once with no gloss.
+GLOSS_REJECTIONS = (
+    "gloss uses hard words", "gloss too long", "gloss is a full clause",
+    "stacked comma phrases",
+)  # fmt: skip
 MALFORMED_MARKS = re.compile(r"[,;:][.!?]|[.!?][,;:]|[,;:]{2}|[.!?]{2}")  # ".,."
 TRAILING_MARKS = re.compile(r"[\s,;:.!?\-–—]+$")
 BANDS = ("A1", "A2", "B1", "B2", "C1", "C2")
@@ -383,6 +392,7 @@ class BlockRewrite(NamedTuple):
     above: dict[str, str]  # non-target lemma above the target -> its level
     recovered: tuple[str, ...] = ()  # dropped keywords this attempt was told to gloss
     log: tuple[dict, ...] = ()  # per attempt: missing keywords, failed checks, recoveries
+    overlap: float = 0.0  # 4-gram Jaccard overlap with the source block
 
     @property
     def score(self) -> tuple:
@@ -391,6 +401,7 @@ class BlockRewrite(NamedTuple):
         return (
             "leak" not in failed,  # copied instructions are never delivered
             "copy" not in failed,
+            not ("copy" in failed and self.overlap >= ECHO_COPY_OVERLAP),
             # Below the copy ceiling but still mostly source wording (BENCH-11: 0.48
             # against 0.55): never delivered over a genuinely simplified attempt.
             "near_copy" not in failed,
@@ -1753,7 +1764,9 @@ class Adapter:
                 else "keep 1 paragraph, with no blank line"
             )
         gap = abs(count - original)
-        return BlockRewrite(adapted, 0, missing, failures, gap, ceiling, above)
+        return BlockRewrite(
+            adapted, 0, missing, failures, gap, ceiling, above, overlap=overlap
+        )
 
     def _recoverable(
         self,
@@ -1867,7 +1880,11 @@ class Adapter:
                     continue
                 adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
             checked = self._verify(text, before, adapted, target, current, protected)
-            restored = tuple(k for k in asked if k not in checked.missing)
+            # A keyword a repair restored without its gloss is kept, not glossed.
+            plain = {k for r in repairs or () if r.get("plain") for k in r["keywords"]}
+            restored = tuple(
+                k for k in asked if k not in checked.missing and k not in plain
+            )
             candidates.append(checked._replace(recovered=restored))
             entry = {
                 "attempt": attempt,
@@ -2074,6 +2091,32 @@ class Adapter:
                     break
                 advice = _repair_advice(reason, items)
                 feedback = f"\nYour previous reply was rejected: {advice}."
+            if record["accepted"] or not (
+                reason.startswith(GLOSS_REJECTIONS) and any(r.glossed for r, _, _ in items)
+            ):
+                continue
+            # Keeping the keyword matters more than explaining it: after its gloss
+            # failed twice, the keyword is restored once more with no explanation.
+            plain = [(r.model_copy(update={"glossed": False}), f, o) for r, f, o in items]
+            record["plain"] = True
+            try:
+                reply = self._ask(
+                    REWRITE_SYSTEM_PROMPT,
+                    self._sentence_repair_prompt(
+                        old, plain, target, offenders, end - first + 1
+                    ),
+                    Rewrite, word_count(old) + 10 * len(items), model,
+                )
+            except InvalidModelOutput:
+                record["reason"] = "invalid reply"
+                continue
+            new, record["reason"] = self._check_repair(
+                text, old, " ".join(reply.adapted_text.split()), plain, protected,
+                context, target, end - first + 1,
+            )
+            if record["reason"] is None:
+                record["accepted"] = True
+                draft = draft[:start] + new + draft[stop:]
         return draft, repairs[::-1]
 
     def _check_repair(

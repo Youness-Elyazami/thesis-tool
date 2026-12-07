@@ -3101,3 +3101,109 @@ def test_a_gloss_in_its_own_words_is_not_a_dictionary_copy(profiler):
     )  # fmt: skip
 
     assert "dictionary definition" not in client.prompt(len(client.calls) - 1)
+
+
+# --- multi-word protected keywords: the v10test1 manual run ---
+# qwen3.5:9b echoed the source on attempt 1, paraphrased "toxic substances" away
+# on attempt 2, and glossed it with words above B1 in both sentence repairs; the
+# verbatim echo then outranked the real adaptation and was delivered unchanged.
+
+POLLUTION_SOURCE = (
+    "If we surf the web looking for pollution and environmental catastrophes, we "
+    "will find out that every country in the world suffers them. This is a natural "
+    "consequence of the struggle between development and environment.\n\n"
+    "If a country decided to live isolated from the rest of the world, living on "
+    "what it can naturally grow and produce, it surely wouldn't be highly polluted. "
+    "But we all want exotic food and technological items from all over the world, "
+    "so we have to pay the price.\n\n"
+    "Investing on electrical transport would benefit the environment a lot. Even "
+    "more if this electricity came from a natural source of energy like wind, "
+    "rivers and solar boards. It's difficult to achieve this because petrol "
+    "companies will fight against these actions.\n\n"
+    "We also have to take care of our rivers and seas. We all have heard about "
+    "factories throwing highly toxic substances to rivers, without minimizing their "
+    "poisoning effects. A really strict law should be applied to fine these "
+    "factories and make them change their policy.\n\n"
+    "But what about ourselves? We also can do a lot! If, when possible, we bought "
+    "larger packs of food, we would be producing less rubbish. And this is only an "
+    "example!"
+)
+POLLUTION_REWRITE = (
+    "If we surf the web looking for pollution and bad things for nature, we will "
+    "find out that every country in the world has them. This is a natural course of "
+    "the fight between making money and keeping nature safe.\n\n"
+    "If a country decided to live alone from the rest of the world, living on what "
+    "it can grow by itself, it would not be very dirty. But we all want exotic food "
+    "and new things from all over the world, so we have to pay the price.\n\n"
+    "Buying electric buses would help nature a lot. Even more if this power came "
+    "from a natural source like wind, rivers and sun panels. It is hard to do this "
+    "because petrol companies will fight against these actions.\n\n"
+    "We also have to take care of our rivers and seas. We all have heard about "
+    "factories throwing very bad chemicals into rivers, without stopping their harm. "
+    "A really strict law should be used to punish these factories and make them "
+    "change their plan.\n\n"
+    "But what about ourselves? We also can do a lot! If, when possible, we bought "
+    "larger packs of food, we would make less rubbish. And this is only an example!"
+)
+POLLUTION_KEYWORDS = ["pollution", "exotic food", "toxic substances"]
+HARD_GLOSS = (
+    "We all have heard about factories throwing toxic substances, dangerous things "
+    "that make water unsafe, into rivers, without stopping their harm."
+)
+PLAIN_RESTORE = (
+    "We all have heard about factories throwing toxic substances into rivers, "
+    "without stopping their harm."
+)
+
+
+def test_a_verbatim_echo_never_outranks_a_rewrite_that_also_failed_the_copy_check():
+    echo = BlockRewrite("a", 0, [], {"copy": "."}, 0, 0.55, {"x": "B2"}, overlap=1.0)
+    partial = BlockRewrite(
+        "b", 0, ["toxic substances"], {"copy": ".", "keywords": "."}, 0, 0.55, {},
+        overlap=0.6,
+    )  # fmt: skip
+
+    assert max([echo, partial], key=lambda c: c.score) is partial
+
+
+def test_a_multi_word_keyword_whose_gloss_fails_is_restored_without_one(profiler):
+    result, client = run(
+        profiler,
+        [reply(POLLUTION_SOURCE), reply(POLLUTION_REWRITE), reply(HARD_GLOSS),
+         reply(HARD_GLOSS), reply(PLAIN_RESTORE)],
+        text=POLLUTION_SOURCE, level="A2", i_plus_1=True, keywords=POLLUTION_KEYWORDS,
+    )  # fmt: skip
+
+    assert len(client.calls) == 5
+    # The last repair asks for the keyword alone, with no explanation.
+    assert 'Put "toxic substances" back' in client.prompt(4)
+    assert "with no explanation" in client.prompt(4)
+    assert result.adapted_text != POLLUTION_SOURCE
+    assert result.adapted_text == POLLUTION_REWRITE.replace(
+        "very bad chemicals into", "toxic substances into"
+    )
+    assert result.missing_keywords == []
+    assert [k.survived for k in result.keywords] == [True, True, True]
+    # Restored plainly, so it is no comma gloss and costs no gloss slot.
+    assert [k.glossed for k in result.keywords] == [False, False, False]
+    repair = result.attempt_log[2]["sentence_repairs"][0]
+    assert repair["keywords"] == ["toxic substances"]
+    assert (repair["accepted"], repair["plain"]) == (True, True)
+    assert result.attempt_log[2]["recovered"] == []
+
+
+def test_a_multi_word_keyword_keeps_its_gloss_when_the_gloss_is_simple(profiler):
+    simple = PLAIN_RESTORE.replace("substances into", "substances, bad chemicals, into")
+
+    result, client = run(
+        profiler,
+        [reply(POLLUTION_SOURCE), reply(POLLUTION_REWRITE), reply(simple)],
+        text=POLLUTION_SOURCE, level="A2", i_plus_1=True, keywords=POLLUTION_KEYWORDS,
+    )  # fmt: skip
+
+    assert len(client.calls) == 3
+    assert "toxic substances, bad chemicals, into rivers" in result.adapted_text
+    assert result.missing_keywords == []
+    toxic = result.keywords[2]
+    assert (toxic.lemma, toxic.glossed) == ("toxic substance", True)
+    assert result.comparison.glosses == {"toxic substance": "bad chemicals"}
