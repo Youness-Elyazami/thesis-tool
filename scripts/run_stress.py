@@ -1,0 +1,107 @@
+"""Stress-test STAT's adaptation pipeline on the 100-passage B2 corpus.
+
+Runs each passage through `run_benchmark.run_passage` (the same `Adapter.analyze`
+then `Adapter.adapt` path as the web UI) and flushes every result as soon as it is
+done: one line appended to results.jsonl and an atomic rewrite of the running
+stress_full_audit.json. An interrupted run resumes by skipping finished ids.
+
+    .venv/Scripts/python scripts/run_stress.py
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+import traceback
+from pathlib import Path
+
+from run_benchmark import (
+    PROJECT_DIR,
+    chat_client,
+    condition_value,
+    run_passage,
+    write_atomic,
+)
+from thesis_tool import ollama_models
+from thesis_tool.adapter import Adapter, OllamaUnavailable
+from thesis_tool.profiler import get_profiler
+
+AUDIT_NAME = "stress_full_audit.json"
+JSONL_NAME = "results.jsonl"
+
+
+def commit() -> str:
+    run = subprocess.run(
+        ["git", "-C", str(PROJECT_DIR), "rev-parse", "--short", "HEAD"],
+        capture_output=True, text=True,
+    )  # fmt: skip
+    return run.stdout.strip()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--corpus", type=Path, default=PROJECT_DIR / "benchmarks" / "data" / "b2_stress_100.json"
+    )
+    parser.add_argument(
+        "--out-dir", type=Path, default=PROJECT_DIR / "benchmarks" / "results" / "stress_v13_100"
+    )
+    parser.add_argument("--condition", type=condition_value, default="Experimental i+1")
+    parser.add_argument("--target-level", default="A2+")
+    parser.add_argument("--model", default="qwen3.5:9b")
+    args = parser.parse_args(argv)
+
+    corpus = json.loads(args.corpus.read_text(encoding="utf-8"))
+    settings = {
+        "condition": args.condition, "target_level": args.target_level,
+        "model": args.model, "corpus": args.corpus.name, "commit": commit(),
+    }  # fmt: skip
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    audit_path, jsonl_path = args.out_dir / AUDIT_NAME, args.out_dir / JSONL_NAME
+    if audit_path.exists():
+        audit = json.loads(audit_path.read_text(encoding="utf-8"))
+        if audit["settings"] != settings:
+            raise SystemExit(f"{audit_path} holds a run with {audit['settings']}.")
+    else:
+        audit = {"settings": settings, "results": [], "failures": {}}
+    done = {r["id"] for r in audit["results"]}
+    profiler = get_profiler()
+    adapter = Adapter(profiler, chat_client(ollama_models.OLLAMA_URL))
+    pending = [p for p in corpus["passages"] if p["id"] not in done]
+    print(f"{len(done)} done, {len(pending)} to run at commit {settings['commit']}.")
+    for number, passage in enumerate(pending, 1):
+        print(f"[{number}/{len(pending)}] {passage['id']} ...", end=" ", flush=True)
+        started = time.perf_counter()
+        try:
+            result = run_passage(profiler, adapter, passage, settings)
+        except OllamaUnavailable as error:
+            print(f"stopped: {error}")
+            return 2
+        except Exception as error:  # a crash is a finding: record it and go on
+            audit["failures"][passage["id"]] = {
+                "error": f"{type(error).__name__}: {error}",
+                "traceback": traceback.format_exc(),
+                "elapsed_ms": round((time.perf_counter() - started) * 1000),
+            }
+            write_atomic(audit_path, lambda f: json.dump(audit, f, ensure_ascii=False, indent=2))
+            print(f"failed: {error}")
+            continue
+        result["keyword_meta"] = passage["keywords"]
+        result["settings"] = settings
+        with jsonl_path.open("a", encoding="utf-8") as handle:
+            handle.write(json.dumps(result, ensure_ascii=False) + "\n")
+            handle.flush()
+        audit["failures"].pop(passage["id"], None)
+        audit["results"].append(result)
+        write_atomic(audit_path, lambda f: json.dump(audit, f, ensure_ascii=False, indent=2))
+        row = result["summary_row"]
+        print(
+            f"{row['source_level']} -> {row['adapted_level']}, missing "
+            f"{row['missing_keywords']}, {row['elapsed_ms']} ms", flush=True,
+        )  # fmt: skip
+    return 1 if audit["failures"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

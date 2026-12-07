@@ -1,0 +1,101 @@
+0 done, 100 to run at commit c8c4c3d.
+[1/100] STRESS-001 ... B1+ -> A2, missing [], 36244 ms
+[2/100] STRESS-002 ... B2 -> B1, missing [], 29520 ms
+[3/100] STRESS-003 ... B1+ -> B1, missing [], 25535 ms
+[4/100] STRESS-004 ... B1+ -> B1, missing [], 30163 ms
+[5/100] STRESS-005 ... B2 -> A2+, missing [], 27961 ms
+[6/100] STRESS-006 ... B2 -> B1, missing ["renewable energy"], 25872 ms
+[7/100] STRESS-007 ... B2 -> B1, missing [], 30361 ms
+[8/100] STRESS-008 ... B1+ -> B1, missing [], 25227 ms
+[9/100] STRESS-009 ... B2 -> B1, missing [], 23489 ms
+[10/100] STRESS-010 ... B1+ -> B1, missing [], 23117 ms
+[11/100] STRESS-011 ... B2 -> B1, missing [], 24369 ms
+[12/100] STRESS-012 ... B2 -> B1, missing [], 22355 ms
+[13/100] STRESS-013 ... B2 -> B1+, missing [], 23426 ms
+[14/100] STRESS-014 ... B2 -> B1, missing [], 24889 ms
+[15/100] STRESS-015 ... B2 -> B1, missing [], 26328 ms
+[16/100] STRESS-016 ... B1+ -> B1, missing [], 22303 ms
+[17/100] STRESS-017 ... B1+ -> A2+, missing [], 21838 ms
+[18/100] STRESS-018 ... B2 -> B1, missing ["ethical concerns"], 24162 ms
+[19/100] STRESS-019 ... B2 -> A2+, missing [], 25222 ms
+[20/100] STRESS-020 ... B2 -> A2+, missing ["eruptions"], 24133 ms
+[21/100] STRESS-021 ... B1+ -> B1, missing [], 22507 ms
+[22/100] STRESS-022 ... B2 -> B1, missing [], 23058 ms
+[23/100] STRESS-023 ... B2 -> B1, missing [], 24218 ms
+[24/100] STRESS-024 ... B2 -> A2+, missing [], 20793 ms
+[25/100] STRESS-025 ... B2 -> B1, missing [], 24363 ms
+[26/100] STRESS-026 ... B2 -> B1, missing [], 27497 ms
+[27/100] STRESS-027 ... B1+ -> B1, missing ["fossil fuels"], 25602 ms
+[28/100] STRESS-028 ... B2 -> B1, missing [], 24484 ms
+[29/100] STRESS-029 ... B2 -> B1, missing [], 23304 ms
+[30/100] STRESS-030 ... B2 -> A2+, missing [], 24389 ms
+[31/100] STRESS-031 ... B1+ -> A2+, missing ["Reformation"], 24812 ms
+[32/100] STRESS-032 ... B1+ -> A2+, missing ["trade routes"], 25269 ms
+[33/100] STRESS-033 ... B1+ -> A2+, missing [], 23402 ms
+[34/100] STRESS-034 ... B2 -> A2+, missing [], 24600 ms
+[35/100] STRESS-035 ... B2 -> B1, missing [], 24738 ms
+[36/100] STRESS-036 ... B1+ -> B1, missing [], 23067 ms
+[37/100] STRESS-037 ... B1+ -> A2+, missing ["diseases"], 26097 ms
+[38/100] STRESS-038 ... B1+ -> B1, missing [], 23925 ms
+[39/100] STRESS-039 ... B2 -> B1, missing [], 25873 ms
+[40/100] STRESS-040 ... B1+ -> B1+, missing [], 24074 ms
+[41/100] STRESS-041 ... B2 -> A2+, missing [], 24327 ms
+[42/100] STRESS-042 ... B2 -> A2+, missing [], 28758 ms
+[43/100] STRESS-043 ... B1+ -> B1, missing ["intelligence"], 27005 ms
+[44/100] STRESS-044 ... B2 -> B1, missing [], 24935 ms
+[45/100] STRESS-045 ... B1+ -> A2+, missing [], 22056 ms
+[46/100] STRESS-046 ... B2 -> A2+, missing [], 26589 ms
+[47/100] STRESS-047 ... B2 -> B1, missing [], 37536 ms
+[48/100] STRESS-048 ... B1+ -> B1, missing ["intrinsic motivation"], 28178 ms
+[49/100] STRESS-049 ... B2 -> A2+, missing [], 24115 ms
+[50/100] STRESS-050 ... B1+ -> A2, missing [], 22069 ms
+[51/100] STRESS-051 ... B1+ -> A2+, missing [], 23957 ms
+[52/100] STRESS-052 ... B2 -> A2+, missing [], 24868 ms
+[53/100] STRESS-053 ... B2 -> A2+, missing [], 23663 ms
+[54/100] STRESS-054 ... B1+ -> B1, missing [], 22230 ms
+[55/100] STRESS-055 ... B2 -> A2+, missing [], 21870 ms
+[56/100] STRESS-056 ... B1+ -> A2+, missing [], 22265 ms
+[57/100] STRESS-057 ... B2 -> B1, missing [], 23357 ms
+[58/100] STRESS-058 ... B2 -> B1, missing ["housing supply"], 22173 ms
+[59/100] STRESS-059 ... B2 -> B1, missing [], 21010 ms
+[60/100] STRESS-060 ... B2 -> B1, missing [], 23958 ms
+[61/100] STRESS-061 ... B1+ -> B1, missing [], 22211 ms
+[62/100] STRESS-062 ... B2 -> B1+, missing [], 25297 ms
+[63/100] STRESS-063 ... B2 -> A2+, missing [], 22744 ms
+[64/100] STRESS-064 ... B1+ -> A2+, missing [], 23914 ms
+[65/100] STRESS-065 ... B2 -> A2, missing [], 20748 ms
+[66/100] STRESS-066 ... B1+ -> A2+, missing ["community identity"], 26475 ms
+[67/100] STRESS-067 ... B1+ -> A2+, missing [], 20097 ms
+[68/100] STRESS-068 ... B1+ -> A2+, missing ["architecture", "climate"], 25392 ms
+[69/100] STRESS-069 ... B1+ -> B1, missing [], 24423 ms
+[70/100] STRESS-070 ... B2 -> A2+, missing [], 22233 ms
+[71/100] STRESS-071 ... B2 -> B1, missing ["lifestyle changes"], 26941 ms
+[72/100] STRESS-072 ... B1+ -> B1, missing [], 24701 ms
+[73/100] STRESS-073 ... B2 -> A2+, missing [], 21185 ms
+[74/100] STRESS-074 ... B2 -> A2+, missing ["heart disease"], 23664 ms
+[75/100] STRESS-075 ... B2 -> B1, missing ["obesity"], 23629 ms
+[76/100] STRESS-076 ... B2 -> B1, missing [], 20422 ms
+[77/100] STRESS-077 ... B2 -> B1, missing [], 22242 ms
+[78/100] STRESS-078 ... B1+ -> A2+, missing [], 22407 ms
+[79/100] STRESS-079 ... B1+ -> B1, missing [], 23039 ms
+[80/100] STRESS-080 ... B1+ -> B1, missing [], 22136 ms
+[81/100] STRESS-081 ... B2 -> B1, missing [], 23053 ms
+[82/100] STRESS-082 ... B2 -> A2+, missing ["resistant bacteria"], 23894 ms
+[83/100] STRESS-083 ... B2 -> B1, missing [], 21747 ms
+[84/100] STRESS-084 ... B2 -> A2+, missing [], 21756 ms
+[85/100] STRESS-085 ... B2 -> B1, missing [], 22196 ms
+[86/100] STRESS-086 ... B2 -> A2+, missing [], 22723 ms
+[87/100] STRESS-087 ... B2 -> B1, missing [], 24718 ms
+[88/100] STRESS-088 ... B2 -> A2+, missing [], 24157 ms
+[89/100] STRESS-089 ... B2 -> B1, missing [], 22725 ms
+[90/100] STRESS-090 ... B2 -> B1, missing ["regulation"], 25677 ms
+[91/100] STRESS-091 ... B2 -> A2+, missing [], 19695 ms
+[92/100] STRESS-092 ... B2 -> A2+, missing ["invasive species", "ecosystems"], 31698 ms
+[93/100] STRESS-093 ... B1+ -> B1, missing [], 22504 ms
+[94/100] STRESS-094 ... B2 -> A2+, missing [], 22981 ms
+[95/100] STRESS-095 ... B2 -> B1, missing [], 25861 ms
+[96/100] STRESS-096 ... B2 -> B1, missing [], 22637 ms
+[97/100] STRESS-097 ... B2 -> A2+, missing [], 20535 ms
+[98/100] STRESS-098 ... B1+ -> B1, missing [], 21230 ms
+[99/100] STRESS-099 ... B2 -> B1, missing [], 22572 ms
+[100/100] STRESS-100 ... B1+ -> B1, missing [], 21044 ms

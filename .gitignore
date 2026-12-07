@@ -12,4 +12,7 @@ Thumbs.db
 .claude/settings.local.json
 
 # Benchmark run outputs (the corpus and runner stay versioned)
-benchmarks/results/
+benchmarks/results/*
+# The 100-passage stress test at c8c4c3d is kept as the frozen evaluation record
+!benchmarks/results/stress_v13_100/
+!benchmarks/results/stress_v13_100_targetB1/
