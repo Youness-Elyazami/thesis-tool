@@ -75,7 +75,7 @@ This division of labour mirrors established practice in materials development, w
 
 ## 3. Heuristic Calibration of the Continuous CEFR Composite Index
 
-STAT reports text difficulty as a continuous composite score from 1.0 (`A1`) to 6.0 (`C2`) and maps it onto 11 levels at intervals of 0.5. The composite combines a lexical score with weight `0.6` (mean `cefrpy` level and mean `wordfreq` Zipf frequency) and a syntactic score with weight `0.4` (sentence length, clause density, parse-tree depth, complex nominals and passives). Because the weighted score was observed to underrate texts above `A1`, an upward shift of up to `+0.5` is phased in linearly between weighted scores of `1.25` and `2.25`. The CEFR's own plus levels (`A2+`, `B1+`, `B2+`) are extended symmetrically with `A1+` and `C1+`, which are STAT's additions and not CEFR categories.
+STAT reports text difficulty as a continuous composite score from 1.0 (`A1`) to 6.0 (`C2`) and maps it onto 11 levels at intervals of 0.5. The composite combines a lexical score with weight `0.6` (mean `cefrpy` level and mean `wordfreq` Zipf frequency) and a syntactic score with weight `0.4` (sentence length, clause density, parse-tree depth, complex nominals and passives). Because the weighted score was observed to underrate texts above `A1`, an upward shift of up to `+0.5` is phased in linearly between weighted scores of `1.25` and `2.25`. The CEFR's own plus levels (`A2+`, `B1+`, `B2+`) (Council of Europe, 2001, 2020; North, 2000) are extended symmetrically with `A1+` and `C1+`, which are STAT's additions and not CEFR categories.
 
 As documented in [`methodology_rationale.md`](methodology_rationale.md), these weights, scaling anchors and the calibration shift are a theoretically motivated heuristic operationalisation. They follow the lexical-syntactic logic of L2 readability research (Crossley, Greenfield & McNamara, 2008; François & Fairon, 2012; Xia, Kochmar & Briscoe, 2016), but they were chosen by design judgement and adjusted against a small set of author-written samples. They are not regression or classifier weights estimated from Moroccan EFL learners' difficulty ratings or reading-comprehension scores on graded texts. Neither the formula nor its half-band cut-offs (`A1+` through `C1+`) has yet been psychometrically validated against empirical comprehension data or eye-tracking norms from Moroccan Baccalaureate learners. The composite therefore cannot claim to reproduce how this learner population experiences text difficulty, and its levels are estimates rather than measurements.
 
@@ -164,6 +164,7 @@ These boundaries do not undermine the use of STAT in the study, but they define 
 ## References
 
 - Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2nd ed.). Lawrence Erlbaum.
+- Council of Europe. (2001). *Common European Framework of Reference for Languages: Learning, teaching, assessment*. Cambridge University Press.
 - Council of Europe. (2020). *Common European Framework of Reference for Languages: Learning, teaching, assessment. Companion volume*. Council of Europe Publishing.
 - Crossley, S. A., Greenfield, J., & McNamara, D. S. (2008). Assessing text readability using cognitively based indices. *TESOL Quarterly*, 42(3), 475-493.
 - François, T., & Fairon, C. (2012). An "AI readability" formula for French as a foreign language. *Proceedings of the 2012 Joint Conference on Empirical Methods in Natural Language Processing and Computational Natural Language Learning (EMNLP-CoNLL)*, 466-477.
@@ -171,6 +172,7 @@ These boundaries do not undermine the use of STAT in the study, but they define 
 - Lesk, M. (1986). Automatic sense disambiguation using machine readable dictionaries. *Proceedings of SIGDOC '86*, 24-26.
 - Miller, G. A. (1995). WordNet: A lexical database for English. *Communications of the ACM*, 38(11), 39-41.
 - Nation, I. S. P. (2001). *Learning Vocabulary in Another Language*. Cambridge University Press.
+- North, B. (2000). *The Development of a Common Framework Scale of Language Proficiency*. Peter Lang.
 - Ringbom, H. (2007). *Cross-linguistic Similarity in Foreign Language Learning*. Multilingual Matters.
 - Shadish, W. R., Cook, T. D., & Campbell, D. T. (2002). *Experimental and Quasi-Experimental Designs for Generalized Causal Inference*. Houghton Mifflin.
 - Xia, M., Kochmar, E., & Briscoe, T. (2016). Text readability assessment for second language learners. *Proceedings of the 11th Workshop on Innovative Use of NLP for Building Educational Applications (BEA)*, 12-22.
