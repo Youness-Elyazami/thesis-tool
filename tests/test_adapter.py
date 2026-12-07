@@ -18,6 +18,7 @@ from thesis_tool.adapter import (
     BlockRewrite,
     ItemTreatment,
     InvalidModelOutput,
+    KeywordReport,
     ModelOpinion,
     OllamaUnavailable,
     OpenAIChat,
@@ -25,6 +26,7 @@ from thesis_tool.adapter import (
     instruction_leak,
     Rewrite,
     _repair_shape,
+    _restore_breaks,
     parse_keywords,
     split_blocks,
     within_parity,
@@ -233,7 +235,9 @@ def test_comma_gloss_needs_two_bands_above_the_target(
         treatments=[comma(keyword)],
     )  # fmt: skip
 
-    assert result.keywords[0].glossed is allowed
+    # The gate decides what is requested; REWRITE writes no gloss, so nothing is
+    # logged as glossed either way.
+    assert result.keywords[0].glossed is False
     assert (keyword in prompt_line(client, "GLOSS")) is allowed
     assert any("left untouched" in w for w in result.warnings) is not allowed
 
@@ -1971,12 +1975,13 @@ def test_drawer_choices_must_be_valid_json():
             parse_treatments(bad)
 
 
-def test_feedback_for_an_unwanted_paragraph_break_is_singular(profiler):
+def test_an_unwanted_paragraph_break_in_a_one_paragraph_text_is_removed(profiler):
     split = REWRITE.replace(" because ", "\n\nbecause ")
 
-    _, client = run(profiler, [reply(split), reply(REWRITE)])
+    result, client = run(profiler, [reply(split), reply(REWRITE)])
 
-    assert "keep 1 paragraph, with no blank line" in client.prompt(1)
+    assert "\n" not in result.adapted_text
+    assert "keep 1 paragraph" not in client.prompt(len(client.calls) - 1)
 
 
 # --- non-target lexical ceiling ---
@@ -2335,13 +2340,13 @@ def test_an_idiom_below_b1_unlocks_a_comma_gloss_only_when_simplified_down(profi
 
     same, _ = run(profiler, [reply(REWRITE)] * 2, text=INTRO_CLAUSE, level=level,
                   treatments=[item])  # fmt: skip
-    lower, _ = run(profiler, [reply(REWRITE)] * 2, text=INTRO_CLAUSE, level="A1",
-                   treatments=[item])  # fmt: skip
+    lower, client = run(profiler, [reply(REWRITE)] * 2, text=INTRO_CLAUSE,
+                        level="A1", treatments=[item])  # fmt: skip
 
     assert same.keywords[0].glossed is False
     assert any("not explained in commas" in w for w in same.warnings)
     assert lower.keywords[0].cefr_level in {"A1", "A2"}
-    assert lower.keywords[0].glossed is True
+    assert "heavy metal" in prompt_line(client, "GLOSS")
 
 
 def test_single_words_below_b1_stay_locked_but_idioms_are_exempt(profiler):
@@ -2946,7 +2951,8 @@ def test_recovery_glosses_respect_the_passage_ceiling(profiler, treatments, expe
         keywords=HARD, treatments=[comma(item) for item in treatments],
     )
 
-    assert [k.keyword for k in result.keywords if k.glossed] == expected
+    asked = [k for e in result.attempt_log for k in e["recovery_requested"]]
+    assert sorted([*treatments, *asked]) == sorted(expected)
     assert set(prompt_line_of(client.prompt(1), "GLOSS")) == set(expected)
 
 
@@ -2966,7 +2972,7 @@ def test_the_ceiling_is_shared_by_all_blocks(profiler):
     result, client = run(profiler, [lost, first, lost, second],
                          text=text, level="A2", keywords=HARD)  # fmt: skip
 
-    assert sum(k.glossed for k in result.keywords) == 3
+    assert sum(len(e["recovery_requested"]) for e in result.attempt_log) == 3
     assert prompt_line_of(client.prompt(3), "GLOSS") == ["abandon"]
 
 
@@ -3207,3 +3213,150 @@ def test_a_multi_word_keyword_keeps_its_gloss_when_the_gloss_is_simple(profiler)
     toxic = result.keywords[2]
     assert (toxic.lemma, toxic.glossed) == ("toxic substance", True)
     assert result.comparison.glosses == {"toxic substance": "bad chemicals"}
+
+
+# --- stress_v13_100 integrity fixes (100-passage stress test at c8c4c3d) ---
+
+
+def test_a_repair_that_skips_the_requested_gloss_is_not_logged_as_glossed(profiler):
+    # STRESS-025: the repair restored the keyword with no gloss and was accepted,
+    # yet the keyword was logged in comma_glossed_items.
+    from thesis_tool.app import _adaptation_record
+
+    result, client = run(
+        profiler,
+        [reply(POLLUTION_SOURCE), reply(POLLUTION_REWRITE), reply(PLAIN_RESTORE)],
+        text=POLLUTION_SOURCE, level="A2", i_plus_1=True, keywords=POLLUTION_KEYWORDS,
+    )  # fmt: skip
+
+    assert len(client.calls) == 3
+    assert result.attempt_log[2]["recovered"] == ["toxic substances"]  # requested
+    toxic = result.keywords[2]
+    assert (toxic.survived, toxic.glossed) == (True, False)
+    assert result.comparison.glosses == {}
+    record = _adaptation_record(result, "P001")
+    assert record["comma_glossed_items"] == record["glossed_keywords"] == "[]"
+    assert any(
+        "restored without the requested explanation: toxic substances" in w
+        for w in result.warnings
+    )
+    assert not any("restored with an explanation" in w for w in result.warnings)
+
+
+@pytest.mark.parametrize(
+    ("gloss", "check", "reason"),
+    [
+        # STRESS-040: a relative clause after the keyword.
+        ("plausible, something that is easy to believe,", "gloss_shape", "full clause"),
+        # STRESS-090: spaced doubled marks after the gloss.
+        ("plausible, easy to believe, .", "gloss_shape", "malformed punctuation"),
+        # STRESS-047: gloss words above the B2 ceiling of a B1 target.
+        ("plausible, a meticulous idea,", "gloss_shape", "hard words: meticulous"),
+    ],
+)
+def test_a_malformed_gloss_in_a_full_rewrite_is_retried_and_flagged(
+    profiler, gloss, check, reason
+):
+    bad = GLOSSED_REWRITE.replace("plausible, easy to believe,", gloss)
+
+    result, client = run(
+        profiler, [reply(bad), reply(GLOSSED_REWRITE)], treatments=[comma("plausible")]
+    )  # fmt: skip
+
+    assert check in result.attempt_log[0]["failed_checks"]
+    assert check not in result.attempt_log[1]["failed_checks"]
+    assert reason in retry_line(client)
+    assert result.adapted_text == GLOSSED_REWRITE
+    assert result.keywords[0].glossed is True
+
+
+def test_a_malformed_gloss_left_in_every_attempt_is_warned_about(profiler):
+    bad = GLOSSED_REWRITE.replace("easy to believe,", "easy to believe, .")
+
+    result, _ = run(profiler, [reply(bad)] * 2, treatments=[comma("plausible")])
+
+    assert any("A comma gloss is malformed" in w for w in result.warnings)
+
+
+def test_a_dictionary_gloss_in_a_full_rewrite_still_fails_the_dictionary_check(
+    profiler,
+):
+    copied = GLOSSED_REWRITE.replace("easy to believe", "likely to be true here")
+
+    result, _ = run(
+        profiler, [reply(copied), reply(GLOSSED_REWRITE)],
+        treatments=[comma("plausible", "likely to be true here and now")],
+    )  # fmt: skip
+
+    assert "dictionary" in result.attempt_log[0]["failed_checks"]
+    assert result.adapted_text == GLOSSED_REWRITE
+
+
+def test_a_malformed_gloss_ranks_below_a_clean_one():
+    clean = BlockRewrite("a", 0, [], {"lexis": "."}, 0, 0.55, {"x": "B2"})
+    malformed = clean._replace(text="b", failures={"lexis": ".", "gloss_shape": "."})
+
+    assert max([malformed, clean], key=lambda c: c.score) is clean
+
+
+BREAKS_SOURCE = "One a b c. Two d e f.\n\nThree g h i. Four j k l.\n\nFive m n. Six o p."
+
+
+@pytest.mark.parametrize(
+    "reply_text",
+    [
+        "One a b c. Two d e f. Three g h i. Four j k l. Five m n. Six o p.",  # merged
+        "One a b c.\nTwo d e f.\nThree g h i. Four j k l.\nFive m n. Six o p.",
+        "One a b c. Two d e f.\n\nThree g h i. Four j k l. Five m n. Six o p.",
+    ],
+)
+def test_paragraph_breaks_are_restored_whatever_the_reply_layout(reply_text):
+    assert _restore_breaks(BREAKS_SOURCE, reply_text) == BREAKS_SOURCE
+
+
+def test_a_reply_with_its_own_paragraphs_keeps_them_with_the_source_breaks():
+    own = "A b c d e f.\n\nG h i\nj k l.\n\nM n o p."
+
+    assert _restore_breaks(BREAKS_SOURCE, own) == "A b c d e f.\n\nG h i j k l.\n\nM n o p."
+
+
+def test_a_rewrite_that_merges_paragraphs_keeps_the_source_breaks(profiler):
+    flat = " ".join(POLLUTION_REWRITE.split())
+
+    result, _ = run(profiler, [reply(flat)] * 2, text=POLLUTION_SOURCE, level="A2")
+
+    assert result.adapted_text.count("\n\n") == POLLUTION_SOURCE.count("\n\n")
+    assert not any("Paragraph breaks differ" in w for w in result.warnings)
+
+
+def _keyword(profiler, keyword):
+    return KeywordReport(
+        keyword=keyword, lemma=keyword, cefr_level="B2", in_source=True,
+        glossed=False, survived=None,
+    )  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("new", "reason"),
+    [
+        # STRESS-092: one of the window's two keywords restored was accepted.
+        ("Invasive species push out the animals that live there.",
+         "not every keyword restored: native species"),
+        ("Animals from far away push out the animals that live there.",
+         "no keyword restored"),
+        ("Invasive species push out native species.", None),
+    ],
+)  # fmt: skip
+def test_a_repair_must_restore_every_keyword_it_targets(profiler, new, reason):
+    adapter = Adapter(profiler, FakeOllama())
+    old = "Animals from far away push out the animals that live there."
+    keywords = ["invasive species", "native species"]
+    items = [(_keyword(profiler, k), k, k) for k in keywords]
+
+    found = adapter._check_repair(
+        "Invasive species push out native species.", old, new, items, keywords, old,
+        "A2+", 1,
+    )  # fmt: skip
+
+    assert found[1] == reason
+
