@@ -24,6 +24,7 @@ from thesis_tool.learner_glosses import short_definition
 from thesis_tool.ollama_models import DIRECT
 from thesis_tool.profiler import (
     CAPTURED_BREAK,
+    LINE_WRAP,
     CONTENT_POS,
     GRANULAR_LEVELS,
     LexicalProfiler,
@@ -182,8 +183,12 @@ GLOSS_REJECTIONS = (
     "gloss uses hard words", "gloss too long", "gloss is a full clause",
     "stacked comma phrases",
 )  # fmt: skip
-MALFORMED_MARKS = re.compile(r"[,;:][.!?]|[.!?][,;:]|[,;:]{2}|[.!?]{2}")  # ".,."
+# ".,." and its spaced form "price, . The" (STRESS-090), which slipped past the
+# unspaced pattern into a delivered gloss.
+MALFORMED_MARKS = re.compile(r"[,;:]\s*[.!?]|[.!?]\s*[,;:]|[,;:]\s*[,;:]|[.!?]{2}")
 TRAILING_MARKS = re.compile(r"[\s,;:.!?\-–—]+$")
+# A sentence end followed by the next sentence: where a paragraph break may go.
+SENTENCE_START = re.compile(r"[.!?][\"'”’)]*\s+(?=[\"“‘(]?[A-Z0-9])")
 BANDS = ("A1", "A2", "B1", "B2", "C1", "C2")
 # A finite verb turns a gloss into a clause: "conservators are people who ...".
 CLAUSE_VERB = re.compile(r"\b(?:is|are|was|were|means?)\b", re.IGNORECASE)
@@ -410,6 +415,7 @@ class BlockRewrite(NamedTuple):
             "long" not in failed,
             "sense" not in failed,
             "gloss" not in failed,
+            "gloss_shape" not in failed,
             "dictionary" not in failed,
             "negation" not in failed,
             "cefr" not in failed,
@@ -674,6 +680,12 @@ def _repair_advice(reason: str, items: list) -> str:
             "explain the keyword with simple everyday words; do not use "
             + reason.partition(": ")[2]
         )
+    if reason.startswith("not every keyword restored"):
+        return (
+            f"it must contain every one of {forms}; put back "
+            + reason.partition(": ")[2]
+            + " as well, in place of the words that replaced it"
+        )
     if reason.startswith("changed the number of sentences"):
         expected = reason.rpartition(" ")[2].rstrip(")")
         return f"return exactly {expected} sentence(s), keeping every one of them"
@@ -796,10 +808,39 @@ def split_blocks(text: str) -> tuple[list[str], list[str]]:
 
 
 def _restore_breaks(source: str, adapted: str) -> str:
-    """Reapply the source's paragraph breaks if each paragraph came back as a line."""
-    breaks = _split_paragraphs(source)[1]
+    """The rewrite with the source's paragraph breaks, exactly as written.
+
+    A reply that kept one blank-line paragraph, or one line, per source paragraph
+    keeps its own split. Any other reply (paragraphs merged, or one split over
+    extra lines) gets each break at the sentence end nearest to the same share of
+    the words as in the source: only an exact line count used to be restored, and
+    45/100 stress-test passages lost breaks.
+    """
+    paragraphs, breaks = _split_paragraphs(source.strip())
+    adapted = adapted.strip()
+    blocks = [LINE_WRAP.sub(" ", p.strip()) for p in _split_paragraphs(adapted)[0]]
     lines = [line.strip() for line in adapted.splitlines() if line.strip()]
-    return _join(lines, breaks) if len(lines) == len(breaks) + 1 else adapted
+    for pieces in (blocks, lines):
+        if len(pieces) == len(paragraphs):
+            return _join(pieces, breaks)
+    flat = " ".join(lines)
+    starts = [match.end() for match in SENTENCE_START.finditer(flat)]
+    if len(starts) < len(breaks):
+        return adapted  # too few sentences to hold every break
+    total, words = word_count(source), word_count(flat)
+    shares, done = [], 0
+    for paragraph in paragraphs[:-1]:
+        done += word_count(paragraph)
+        shares.append(done / total)
+    cuts, low = [], 0
+    for number, share in enumerate(shares):
+        # Leave a sentence end for each break still to place.
+        options = range(low, len(starts) - (len(shares) - number - 1))
+        best = min(options, key=lambda i: abs(word_count(flat[: starts[i]]) / words - share))
+        cuts.append(starts[best])
+        low = best + 1
+    pieces = [flat[a:b].strip() for a, b in zip([0, *cuts], [*cuts, len(flat)])]
+    return _join(pieces, breaks)
 
 
 def _in_blocks(numbers: list[int], total: int) -> str:
@@ -1017,6 +1058,13 @@ class Adapter:
         self, keyword: str, tokens: list[Token], adapted: str, source: str
     ) -> str | None:
         """Appositive directly after the keyword that the source does not contain."""
+        found = self._gloss_window(keyword, tokens, adapted, source)
+        return found and found[1]
+
+    def _gloss_window(
+        self, keyword: str, tokens: list[Token], adapted: str, source: str
+    ) -> tuple[list[Token], str] | None:
+        """The keyword occurrence that carries a gloss, and the gloss."""
         for window in self._profiler.occurrences(keyword, tokens):
             last = window[-1]
             if match := APPOSITIVE.match(adapted, last.idx + len(last)):
@@ -1027,8 +1075,39 @@ class Adapter:
                     and words[0] not in NOT_GLOSS_OPENERS
                     and gloss.casefold() not in source.casefold()
                 ):
-                    return gloss
+                    return window, gloss
         return None
+
+    def _gloss_faults(
+        self,
+        report: KeywordReport,
+        window: list[Token],
+        gloss: str,
+        adapted: str,
+        source: str,
+        target: str,
+        protected: list[str],
+    ) -> tuple[str | None, bool]:
+        """Why a gloss written in a full rewrite is malformed, and whether it copies
+        the dictionary.
+
+        The same checks as a sentence repair (_check_repair, _repair_shape): the
+        rewritten sentence holding the gloss is compared with the source sentence
+        holding the keyword. Full rewrites were checked only for gloss presence and
+        dictionary copies, so a clause gloss, a gloss above the ceiling and ", ."
+        reached the stress-test output (STRESS-030, -040, -047, -090).
+        """
+        form = adapted[window[0].idx : window[-1].idx + len(window[-1])]
+        new = window[0].sent.text.strip()
+        origin = self._profiler.occurrences(report.keyword, self._profiler.tokens(source))
+        old = origin[0][0].sent.text.strip() if origin else ""
+        definition = report.meaning or (report.sense and report.sense.definition) or ""
+        copied = _dictionary_copy(gloss, definition)
+        if shape := _repair_shape(old, new, [(report, form, old)]):
+            return shape, copied
+        if hard := self._profiler.words_above(gloss, _gloss_ceiling(target), protected):
+            return f"gloss uses hard words: {', '.join(hard)}", copied
+        return None, copied
 
     # --- necessity gate for comma glosses ---
 
@@ -1414,16 +1493,36 @@ class Adapter:
         # A keyword must survive in every block that contained it.
         lost = {keyword for rewrite in rewrites for keyword in rewrite.missing}
         missing = [r.keyword for r in reports if r.keyword in lost]
-        recovered = [keyword for rewrite in rewrites for keyword in rewrite.recovered]
+        recovered = list(
+            dict.fromkeys(k for rewrite in rewrites for k in rewrite.recovered)
+        )
+        # A keyword counts as glossed only if the delivered text explains it: a
+        # repair could restore a keyword without its requested gloss and still be
+        # logged in comma_glossed_items (STRESS-025 "manufacturing").
+        final_tokens = self._profiler.tokens(adapted)
+        requested = []
         for report in reports:
             if report.in_source:
                 report.survived = report.keyword not in lost
-            report.glossed = report.glossed or report.keyword in recovered
-        if recovered:
+            if report.glossed or report.keyword in recovered:
+                if report.in_source:
+                    requested.append(report.lemma)
+                report.glossed = bool(
+                    self._find_gloss(report.keyword, final_tokens, adapted, text)
+                )
+        explained = [k for k in recovered if any(
+            r.keyword == k and r.glossed for r in reports
+        )]  # fmt: skip
+        unexplained = [k for k in recovered if k not in explained]
+        if explained:
             warnings.append(
-                f"Dropped above-target keywords: {', '.join(recovered)}. Each was "
-                "requested to be restored with an explanation in commas; check it by "
-                "reading."
+                f"Dropped above-target keywords: {', '.join(explained)}. Each was "
+                "restored with an explanation in commas; check it by reading."
+            )
+        if unexplained:
+            warnings.append(
+                f"Dropped above-target keywords restored without the requested "
+                f"explanation: {', '.join(unexplained)}."
             )
         count = word_count(adapted)
         pairs = list(enumerate(zip(blocks, outputs), 1))
@@ -1436,7 +1535,7 @@ class Adapter:
             check: [n for n, r in enumerate(rewrites, 1) if check in r.failures]
             for check in (
                 "copy", "cefr", "undershoot", "negation", "sense", "leak", "long",
-                "dictionary", "near_copy",
+                "dictionary", "near_copy", "gloss_shape",
             )  # fmt: skip
         }
         copied = failed["copy"]
@@ -1479,6 +1578,12 @@ class Adapter:
             warnings.append(
                 "A comma gloss copies the WordNet definition word for word"
                 f"{_in_blocks(failed['dictionary'], len(blocks))}; reword it before use."
+            )
+        if failed["gloss_shape"]:
+            warnings.append(
+                "A comma gloss is malformed (a full clause, too long, stacked, above "
+                f"the {_gloss_ceiling(target)} ceiling or broken punctuation)"
+                f"{_in_blocks(failed['gloss_shape'], len(blocks))}; reword it before use."
             )
         if failed["undershoot"]:
             warnings.append(
@@ -1558,7 +1663,7 @@ class Adapter:
                 text,
                 adapted,
                 [r.lemma for r in present],
-                [r.lemma for r in present if r.glossed],
+                requested,  # a requested gloss the text lacks is named as missing
                 condition,
             ),
             validation_metrics=_validation_metrics(
@@ -1651,24 +1756,31 @@ class Adapter:
         if drift := self._sense_drift(reports, tokens, missing):
             failures["sense"] = drift
         wanted = [r for r in reports if r.glossed and r.keyword not in missing]
-        glosses = {
-            r.keyword: self._find_gloss(r.keyword, tokens, adapted, source)
+        windows = {
+            r.keyword: self._gloss_window(r.keyword, tokens, adapted, source)
             for r in wanted
         }
-        if copied := [
-            r.keyword
-            for r in wanted
-            if glosses[r.keyword]
-            and _dictionary_copy(
-                glosses[r.keyword], r.meaning or (r.sense and r.sense.definition) or ""
-            )
-        ]:
+        copied, malformed = [], []
+        for r in wanted:
+            if found := windows[r.keyword]:
+                fault, copy = self._gloss_faults(
+                    r, *found, adapted, source, target, protected
+                )
+                if copy:
+                    copied.append(r.keyword)
+                if fault:
+                    form = adapted[found[0][0].idx : found[0][-1].idx + len(found[0][-1])]
+                    advice = _repair_advice(fault, [(r, form, "")])
+                    malformed.append(f"after {r.keyword} {fault}, so {advice}")
+        if copied:
             failures["dictionary"] = (
                 "the explanation after "
                 f"{', '.join(copied)} copies the dictionary definition, so explain it "
                 f"in 3 to 6 simple words of your own"
             )
-        if unglossed := [keyword for keyword, gloss in glosses.items() if not gloss]:
+        if malformed:
+            failures["gloss_shape"] = "the explanation " + "; ".join(malformed)
+        if unglossed := [keyword for keyword, found in windows.items() if not found]:
             failures["gloss"] = (
                 "write a 3-6 word explanation between commas right after: "
                 f"{', '.join(unglossed)}"
@@ -1861,6 +1973,9 @@ class Adapter:
                 adapted, repairs = self._repair_sentences(
                     text, candidates[-1], target, current, protected, model
                 )
+                # A two-sentence window can span a paragraph break, which the
+                # one-line repair would otherwise swallow.
+                adapted = _restore_breaks(text, adapted)
             else:
                 prompt = self._rewrite_prompt(
                     text, target, current, lowering, before.proper_nouns, background,
@@ -2156,10 +2271,18 @@ class Adapter:
         old_tokens = self._profiler.tokens(old)
         if leak := instruction_leak(new, text):
             return new, f"leaked instructions: {leak}"
-        if not any(
-            self._profiler.occurrences(report.keyword, tokens) for report, _, _ in items
-        ):
+        # Every keyword the repair targets must come back: a window repair that
+        # restored "native species" but not "invasive species" was accepted
+        # (STRESS-092).
+        absent = [
+            report.keyword
+            for report, _, _ in items
+            if not self._profiler.occurrences(report.keyword, tokens)
+        ]
+        if len(absent) == len(items):
             return new, "no keyword restored"
+        if absent:
+            return new, f"not every keyword restored: {', '.join(absent)}"
         if any(
             self._profiler.occurrences(keyword, old_tokens)
             and not self._profiler.occurrences(keyword, tokens)
