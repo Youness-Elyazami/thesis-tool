@@ -23,7 +23,7 @@ from thesis_tool import ollama_models
 from thesis_tool.adapter import (
     EXPERIMENTAL,
     EXPERIMENTAL_I_PLUS_1,
-    PROMPT_LEAK,
+    instruction_leak,
     Adapter,
     AdapterError,
     Analysis,
@@ -163,7 +163,9 @@ def run_passage(
         "detected_mwe_count": sum(i["kind"] == "Idiom / MWE" for i in items),
         "comma_glosses_requested": len(requested),
         "comma_glosses_detected": len(result.comparison.glosses),
-        "leaked_instructions": bool(PROMPT_LEAK.search(result.adapted_text)),
+        "leaked_instructions": bool(
+            instruction_leak(result.adapted_text, entry["source_text"])
+        ),
         "elapsed_ms": elapsed_ms,
     }
     return {
