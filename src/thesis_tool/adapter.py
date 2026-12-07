@@ -102,6 +102,9 @@ SYNTAX_TARGETS = {
 }
 # Shortest average sentence accepted, where the source's sentences reached it.
 MIN_SENTENCE_LENGTH = {"A2+": 9.5, "B1": 11.5, "B1+": 11.5}
+# Longest average accepted, where the source's sentences exceeded it: in the benchmark,
+# sentence length, not vocabulary, kept A2+ rewrites at B1.
+MAX_SENTENCE_LENGTH = {"A2": 12.0, "A2+": 12.0}
 # Vocabulary that replaces harder words when lowering; higher targets use their own band.
 PLAIN_WORDS = {"A1": "simple A1", "A2": "simple A1-A2", "B1": "A1-B1"}
 DEFAULT_DISCIPLINE = "General"
@@ -141,7 +144,9 @@ APPOSITIVE = re.compile(
 MAX_GLOSS_WORDS = 10
 MAX_LISTED_WORDS = 8  # words named per list in the change summary
 # Words above the target named in one retry; a longer list could overflow num_ctx.
-MAX_FEEDBACK_WORDS = 40
+# Hardest first: a long list in reading order made the model rewrite everything and
+# drop keywords, while one C2 word weighs as much on the score as four B1 words.
+MAX_FEEDBACK_WORDS = 15
 
 
 def _is_wrapped(text: str) -> bool:
@@ -353,8 +358,10 @@ class BlockRewrite(NamedTuple):
             -len(self.missing),
             "leak" not in failed,
             -len(self.above),
+            "long" not in failed,
             "sense" not in failed,
             "gloss" not in failed,
+            "dictionary" not in failed,
             "negation" not in failed,
             "cefr" not in failed,
             "undershoot" not in failed,
@@ -536,6 +543,13 @@ def _undershoot(
         f"it {' and '.join(problems)}, so combine choppy micro-sentences with natural "
         "conjunctions (and, but, so, because, when)"
     )
+
+
+def _dictionary_copy(gloss: str, definition: str) -> bool:
+    """Whether a gloss shares a run of four words with the dictionary definition."""
+    if min(word_count(gloss), word_count(definition)) < 4:
+        return False  # shorter texts give a single, partial 4-gram
+    return bool(_four_grams(gloss) & _four_grams(definition))
 
 
 def _word_range(original: int) -> tuple[int, int]:
@@ -1269,7 +1283,10 @@ class Adapter:
         ]
         failed = {
             check: [n for n, r in enumerate(rewrites, 1) if check in r.failures]
-            for check in ("copy", "cefr", "undershoot", "negation", "sense", "leak")
+            for check in (
+                "copy", "cefr", "undershoot", "negation", "sense", "leak", "long",
+                "dictionary",
+            )  # fmt: skip
         }
         copied = failed["copy"]
         reflowed = [
@@ -1294,6 +1311,17 @@ class Adapter:
                 "The measured CEFR score did not fall below the source's"
                 f"{_in_blocks(failed['cefr'], len(blocks))}, although the target "
                 "level is lower; review before use."
+            )
+        if failed["long"]:
+            warnings.append(
+                "Sentences are longer than the target allows"
+                f"{_in_blocks(failed['long'], len(blocks))}: they average more than "
+                f"{MAX_SENTENCE_LENGTH.get(target)} words; review before use."
+            )
+        if failed["dictionary"]:
+            warnings.append(
+                "A comma gloss copies the WordNet definition word for word"
+                f"{_in_blocks(failed['dictionary'], len(blocks))}; reword it before use."
             )
         if failed["undershoot"]:
             warnings.append(
@@ -1457,13 +1485,25 @@ class Adapter:
             )
         if drift := self._sense_drift(reports, tokens, missing):
             failures["sense"] = drift
-        if unglossed := [
+        wanted = [r for r in reports if r.glossed and r.keyword not in missing]
+        glosses = {
+            r.keyword: self._find_gloss(r.keyword, tokens, adapted, source)
+            for r in wanted
+        }
+        if copied := [
             r.keyword
-            for r in reports
-            if r.glossed
-            and r.keyword not in missing
-            and not self._find_gloss(r.keyword, tokens, adapted, source)
+            for r in wanted
+            if glosses[r.keyword]
+            and _dictionary_copy(
+                glosses[r.keyword], r.meaning or (r.sense and r.sense.definition) or ""
+            )
         ]:
+            failures["dictionary"] = (
+                "the explanation after "
+                f"{', '.join(copied)} copies the dictionary definition, so explain it "
+                f"in 3 to 6 simple words of your own"
+            )
+        if unglossed := [keyword for keyword, gloss in glosses.items() if not gloss]:
             failures["gloss"] = (
                 "write a 3-6 word explanation between commas right after: "
                 f"{', '.join(unglossed)}"
@@ -1483,13 +1523,18 @@ class Adapter:
             for token in tokens_
             for form in (token.lower_, token.lemma_.lower(), token.lower_.removesuffix("s"))
         }
-        above = {
-            word: level
-            for word, level in self._profiler.words_above(
-                adapted, target, protected, source
-            ).items()
-            if american_spelling(word) not in kept
-        }
+        above = dict(
+            sorted(
+                (
+                    (word, level)
+                    for word, level in self._profiler.words_above(
+                        adapted, target, protected, source
+                    ).items()
+                    if american_spelling(word) not in kept
+                ),
+                key=lambda pair: -GRANULAR_LEVELS.index(pair[1]),
+            )
+        )  # hardest first; sorted() keeps reading order within a level
         if above:
             listed = list(above)[:MAX_FEEDBACK_WORDS]
             hints = self._profiler.synonym_hints(adapted, listed, target)
@@ -1516,6 +1561,13 @@ class Adapter:
         after = self._profiler.diagnose(adapted)
         if undershoot := _undershoot(before, after, target):
             failures["undershoot"] = undershoot
+        longest = MAX_SENTENCE_LENGTH.get(target)
+        length = after.syntactic.mean_sentence_length
+        if longest and length > longest and before.syntactic.mean_sentence_length > longest:
+            failures["long"] = (
+                f"its sentences averaged {length:.1f} words (at most {longest:g}), so "
+                "split each sentence with more than one clause into two short sentences"
+            )
         if _steps_down(before.overall_level, target):
             score = after.composite_score
             if score is None or score >= before.composite_score:
@@ -1630,9 +1682,15 @@ class Adapter:
         attempt, limit = 0, MAX_ATTEMPTS
         while attempt < limit:
             attempt += 1
-            prompt = self._rewrite_prompt(
-                text, target, current, lowering, before.proper_nouns, background, idioms
-            )
+            if attempt > MAX_ATTEMPTS:  # the recovery attempt repairs the last rewrite
+                prompt, feedback = self._repair_prompt(
+                    text, candidates[-1].text, target, current, candidates[-1].missing
+                ), ""
+            else:
+                prompt = self._rewrite_prompt(
+                    text, target, current, lowering, before.proper_nouns, background,
+                    idioms,
+                )
             try:
                 reply = self._ask(
                     REWRITE_SYSTEM_PROMPT, prompt + feedback, Rewrite, original, model
@@ -1653,6 +1711,7 @@ class Adapter:
                 "failed_checks": sorted(checked.failures),
                 "recovery_requested": [],
                 "recovered": list(restored),
+                "above_target": len(checked.above),
             }
             log.append(entry)
             failures = {k: v for k, v in checked.failures.items() if k != "negation"}
@@ -1688,6 +1747,57 @@ class Adapter:
             feedback = f"\nCorrect your previous rewrite: {'; '.join(failures.values())}."
         best = max(candidates, key=lambda candidate: candidate.score)
         return best._replace(attempts=attempt, log=tuple(log))
+
+    def _repair_prompt(
+        self,
+        text: str,
+        draft: str,
+        target: str,
+        reports: list[KeywordReport],
+        missing: list[str],
+    ) -> str:
+        """Put dropped keywords back into a simplified rewrite, changing nothing else.
+
+        Rewriting the source again restored the keywords but undid the simplification
+        (and was often a copy), so the draft is repaired instead. The source shows
+        where each keyword belongs, which keeps its sense without a dictionary
+        definition that the model would copy into the gloss.
+        """
+        tokens = self._profiler.tokens(text)
+        simple = "A1" if target.startswith("A1") else "A1-A2"
+        steps = []
+        for report in reports:
+            if report.keyword not in missing:
+                continue
+            window = self._profiler.occurrences(report.keyword, tokens)[0]
+            form = text[window[0].idx : window[-1].idx + len(window[-1])]
+            steps.append(
+                f'"{form}", followed directly by an explanation of 3 to 6 simple '
+                f"{simple} words between commas, in your own words, never dictionary "
+                "wording"
+                if report.glossed
+                else f'"{form}", with no explanation'
+            )
+        kept = [r.keyword for r in reports if r.keyword not in missing]
+        return "\n".join(
+            [
+                "Repair your simplified rewrite of the source text.",
+                f"Target CEFR level: {target}. Keep the rewrite as it is: its words, "
+                "sentences, length and paragraph breaks.",
+                "Change only this: put back each keyword below where the source uses "
+                "it, in place of the simpler word or phrase the rewrite used there: "
+                + "; ".join(steps)
+                + ".",
+                *(
+                    [f"Keep these keywords, already in the rewrite: {', '.join(kept)}."]
+                    if kept
+                    else []
+                ),
+                "Source text (only to see where each keyword belongs):",
+                _wrap_source(text),
+                f"Rewrite to repair:\n<rewrite>{draft}</rewrite>",
+            ]
+        )
 
     def _rewrite_prompt(
         self,

@@ -414,7 +414,7 @@ def test_prompt_demands_paraphrase_instead_of_copying(profiler):
 
 
 def test_adaptation_within_parity_uses_one_call(profiler):
-    adapted = words(22)
+    adapted = f"{words(11)} {words(11)}"  # two sentences: within the A2 length cap
 
     # The filler measures A2, so a higher target would call it an undershoot.
     result, client = run(profiler, [reply(adapted)], level="A2")
@@ -432,7 +432,7 @@ def test_adaptation_within_parity_uses_one_call(profiler):
 
 
 def test_prompt_states_the_word_range(profiler):
-    _, client = run(profiler, [reply(words(20))], level="A2")
+    _, client = run(profiler, [reply(words(20))] * 2, level="A2")
 
     assert "18" in client.prompt() and "22" in client.prompt()
 
@@ -1767,9 +1767,9 @@ def test_kept_negation_passes_without_a_warning(profiler, kept):
 def test_a_negation_mismatch_is_reported_but_never_sent_to_the_model(profiler):
     # Most mismatches are paraphrases ("rarely" -> "does not"); retrying distracted
     # the model, so the researcher judges them instead.
-    result, client = run(profiler, [reply(FLIPPED)], text=NEGATED, level=None)
+    result, client = run(profiler, [reply(FLIPPED)] * 2, text=NEGATED, level=None)
 
-    assert len(client.calls) == 1
+    assert not any("negation mismatch" in client.prompt(i) for i in range(len(client.calls)))
     assert result.adapted_text == FLIPPED
     assert any("negation" in w for w in result.warnings)
 
@@ -2009,7 +2009,8 @@ def test_words_that_remain_above_target_are_reported(profiler):
 
 
 def test_protected_keyword_may_exceed_the_target(profiler):
-    result, client = run(profiler, [reply(OVER)], level="A2+", keywords=["abandon"])
+    split = OVER.replace(", because the", ". The")  # within the A2+ sentence cap
+    result, client = run(profiler, [reply(split)], level="A2+", keywords=["abandon"])
 
     assert len(client.calls) == 1
     assert result.above_target == {}
@@ -2440,8 +2441,15 @@ def test_keywords_kept_then_paraphrased_away_get_one_recovery_attempt(profiler):
     )  # fmt: skip
 
     assert len(client.calls) == result.attempts == 3
-    assert 'restore "meticulous" exactly' in client.prompt(2).splitlines()[-1]
-    assert "\nGLOSS: meticulous" in client.prompt(2)
+    # The recovery attempt repairs the simplified rewrite instead of starting over.
+    repair = client.prompt(2)
+    assert "Repair your simplified rewrite" in repair
+    assert f"<rewrite>{DROPPED}</rewrite>" in repair
+    assert '"meticulous", followed directly by an explanation of 3 to 6' in repair
+    assert "never dictionary wording" in repair
+    assert "Correct your previous rewrite" not in repair
+    sense = result.keywords[0].sense
+    assert sense is None or sense.definition not in repair  # nothing to copy
     assert result.adapted_text == RECOVERED
     assert result.missing_keywords == []
     assert result.keywords[0].glossed is True
@@ -2449,6 +2457,19 @@ def test_keywords_kept_then_paraphrased_away_get_one_recovery_attempt(profiler):
         [], ["meticulous"], []
     ]
     assert result.attempt_log[2]["recovered"] == ["meticulous"]
+
+
+def test_a_repair_names_keywords_without_a_gloss_plainly(profiler):
+    dropped = REWRITE.replace("plausible", "likely")
+
+    _, client = run(
+        profiler, [reply(SOURCE), reply(dropped), reply(REWRITE)], level="C1",
+        keywords=["plausible", "meticulous"],
+    )  # fmt: skip
+
+    repair = client.prompt(2)
+    assert '"plausible", with no explanation' in repair  # C1 at a C1 target
+    assert "Keep these keywords, already in the rewrite: meticulous." in repair
 
 
 def test_a_keyword_no_attempt_kept_gets_no_extra_attempt(profiler):
@@ -2648,3 +2669,68 @@ def test_retry_never_lists_a_protected_word_in_another_inflection(profiler):
 
     listed = retry_line(client).partition("Replace these non-target words")[2]
     assert "ambiguous" in listed and "hydrologist" not in listed
+
+
+# --- A2+ calibration: long sentences, hardest-first feedback, dictionary glosses ---
+
+
+def test_long_sentences_at_an_a2_target_are_retried_and_flagged(profiler):
+    result, client = run(profiler, [reply(REWRITE)] * 2, level="A2+")
+
+    assert "averaged 20.0 words (at most 12)" in retry_line(client)
+    assert "split each sentence with more than one clause" in retry_line(client)
+    assert any("Sentences are longer than the target allows" in w for w in result.warnings)
+    assert all("long" in e["failed_checks"] for e in result.attempt_log)
+
+
+def test_the_sentence_ceiling_applies_only_to_a2_targets(profiler):
+    _, client = run(profiler, [reply(REWRITE)] * 2, level="B1")
+
+    assert "(at most 12)" not in client.prompt(len(client.calls) - 1)
+
+
+def test_fewer_hard_words_beat_shorter_sentences_when_ranking_attempts(profiler):
+    # Pilot v4: ranking sentence length first delivered a 54-hard-word attempt over a
+    # 12-hard-word repair that was slightly over the sentence cap.
+    long_easy = REWRITE.replace("meticulous ", "").replace("plausible ", "")
+    short_hard = (
+        "The meticulous researchers left the plausible plan. "
+        "The weather was truly awful. Their dog was sick too."
+    )
+
+    result, _ = run(profiler, [reply(long_easy), reply(short_hard)], level="A2+")
+
+    assert result.above_target == {"abandon": "B1"}  # short_hard: meticulous, plausible
+    assert result.adapted_text == long_easy
+    assert any("Sentences are longer" in w for w in result.warnings)
+
+
+def test_feedback_names_the_hardest_words_first(profiler):
+    # Reading order is abandon (B1), then meticulous (C2).
+    over = "The team chose to abandon the likely plan of the meticulous dog and cat."
+
+    _, client = run(profiler, [reply(over)] * 2, level="A2+")
+
+    listed = retry_line(client).partition("Replace these non-target words")[2]
+    assert listed.index("meticulous (C2)") < listed.index("abandon (B1)")
+
+
+def test_a_gloss_copying_the_dictionary_definition_is_retried_and_flagged(profiler):
+    copied = GLOSSED_REWRITE.replace("easy to believe", "likely to be true here")
+
+    result, client = run(
+        profiler, [reply(copied)] * 2,
+        treatments=[comma("plausible", "likely to be true here and now")],
+    )  # fmt: skip
+
+    assert "copies the dictionary definition" in retry_line(client)
+    assert any("copies the WordNet definition" in w for w in result.warnings)
+
+
+def test_a_gloss_in_its_own_words_is_not_a_dictionary_copy(profiler):
+    _, client = run(
+        profiler, [reply(GLOSSED_REWRITE)] * 2,
+        treatments=[comma("plausible", "seeming reasonable or probable")],
+    )  # fmt: skip
+
+    assert "dictionary definition" not in client.prompt(len(client.calls) - 1)
