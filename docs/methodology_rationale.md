@@ -227,3 +227,6 @@
 - Parker, K., & Chaudron, C. (1987). The effects of linguistic simplifications and elaborative modifications on L2 comprehension. *University of Hawai'i Working Papers in ESL*, 6(2), 107-133.
 - Xia, M., Kochmar, E., & Briscoe, T. (2016). Text readability assessment for second language learners. *Proceedings of the 11th Workshop on Innovative Use of NLP for Building Educational Applications (BEA)*, 12-22.
 - Watanabe, Y. (1997). Input, intake, and retention: Effects of increased processing on incidental learning of foreign language vocabulary. *Studies in Second Language Acquisition*, 19(3), 287-307.
+
+## See Also
+- [Methodological, Technical, and Operational Limitations of STAT](limitations.md): researcher positionality, local 9B model constraints and human-in-the-loop verification, heuristic calibration of the composite index, lexical-resource blind spots, and the stimulus standardisation protocol.
