@@ -3360,3 +3360,23 @@ def test_a_repair_must_restore_every_keyword_it_targets(profiler, new, reason):
 
     assert found[1] == reason
 
+
+
+# --- proper-noun coverage and region-neutral glosses ---
+
+
+def test_sentence_initial_name_and_cities_are_listed_for_preservation(profiler):
+    text = "Youness presented the research in Rabat and Tokyo."
+
+    _, client = run(profiler, [reply(text)] * 3, text=text, level="A2")
+
+    listed = prompt_line(client, "PROPER NAMES AND BRANDS")
+    assert all(name in listed for name in ("Youness", "Rabat", "Tokyo"))
+
+
+def test_gloss_instruction_asks_for_regionally_neutral_glosses(profiler):
+    text = f"{words(20, 'meticulous')}"
+    _, client = run(profiler, [reply(text)] * 3, text=text, level="B2+",
+                    treatments=[comma("meticulous")])
+
+    assert "culturally and regionally neutral" in client.prompt(0)

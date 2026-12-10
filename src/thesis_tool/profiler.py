@@ -16,7 +16,8 @@ from spacy.tokens import Doc, Token
 from spacy.util import filter_spans
 from wordfreq import zipf_frequency
 
-from thesis_tool.learner_glosses import short_definition
+from thesis_tool.learner_glosses import neutral_definition, short_definition
+from thesis_tool.proper_nouns import extended_names, place_names
 
 # "X+" sits halfway between X and the next level. Index i is score 1.0 + i / 2.
 GRANULAR_LEVELS = (
@@ -88,6 +89,8 @@ WORDLIST_SEPARATOR = re.compile(r"[,;\s]+")
 
 # Marks entities found by STAT's own patterns, as opposed to the statistical model.
 GAZETTEER_ID = "gazetteer"
+# Listed names that are also English words ("Time", "Reading"): not in title-case headings.
+GAZETTEER_WORD_ID = "gazetteer-word"
 NAME_ENTITIES = {"PERSON", "NORP", "ORG", "GPE", "LOC", "FAC", "PRODUCT"}
 BRANDS = (
     "Adidas", "Airbnb", "Big Mac", "Burger King", "Coca-Cola", "Coke", "Disney",
@@ -108,6 +111,9 @@ DEMONYMS = (
     "Scottish", "Spanish", "Swedish", "Swiss", "Thai", "Tunisian", "Turkish",
     "Vietnamese", "Welsh",
 )
+# A capitalised word that opens a sentence is a name when spaCy tags it PROPN, no
+# lexicon lists it and it is rarer than this as a lowercase word.
+NAME_MAX_ZIPF = 2.5
 # Commercial spellings: an inner capital (McMuffin, iPhone) or a trademark sign.
 BRAND_SHAPES = (
     [{"TEXT": {"REGEX": r"^(?:[a-z]+[A-Z]|[A-Z][a-z]+[A-Z])[A-Za-z]*$"}}],
@@ -432,6 +438,11 @@ def _opens_clause(token: Token) -> bool:
     return previous.is_space or previous.text[-1] in CAPITALISERS
 
 
+def _is_heading(doc: Doc) -> bool:
+    """Whether a paragraph is a title-case heading, whose capitals mark no names."""
+    return all(t.is_title for t in doc if t.is_alpha and not t.is_stop)
+
+
 @lru_cache(maxsize=None)
 def _corpus(name: str):
     """A loaded NLTK corpus reader, or None if NLTK or its data cannot be used."""
@@ -701,25 +712,70 @@ class LexicalProfiler:
         self._add_gazetteer()
 
     def _add_gazetteer(self) -> None:
-        """Brand, demonym and first-name patterns, which take priority over `ner`."""
+        """Brand, demonym, place, first-name and acronym patterns, ahead of `ner`."""
         patterns = [
-            (label, [{"ORTH": token.text} for token in self._nlp.make_doc(name)])
+            (label, [{"ORTH": token.text} for token in self._nlp.make_doc(name)], GAZETTEER_ID)
             for label, group in (("PRODUCT", BRANDS), ("NORP", DEMONYMS))
             for name in group
         ]
-        patterns += [("PRODUCT", shape) for shape in BRAND_SHAPES]
+        patterns += [("PRODUCT", shape, GAZETTEER_ID) for shape in BRAND_SHAPES]
+        patterns += self._listed_name_patterns()
         if corpus := _corpus("names"):
             # Many names are also words ("Will", "Rose"), so only unlisted ones count.
             unlisted = sorted(
                 {name for name in corpus.words() if not self._in_lexicon(name.lower())}
             )
-            patterns.append(("PERSON", [{"ORTH": {"IN": unlisted}}]))
+            patterns.append(("PERSON", [{"ORTH": {"IN": unlisted}}], GAZETTEER_ID))
         self._nlp.add_pipe("entity_ruler", before="ner").add_patterns(
             [
-                {"label": label, "pattern": pattern, "id": GAZETTEER_ID}
-                for label, pattern in patterns
+                {"label": label, "pattern": pattern, "id": pattern_id}
+                for label, pattern, pattern_id in patterns
             ]
         )
+
+    def _listed_name_patterns(self) -> list[tuple[str, str | list[dict], str]]:
+        """Places, curated given names and acronyms, matched in this capitalisation only.
+
+        A one-word entry that is also an English word ("Reading", "Nice", "Mark",
+        "WHO") counts inside a sentence, or at its start where spaCy tags it PROPN,
+        and never in a title-case heading. Places that are stop words ("Of", a
+        Turkish town) are left out.
+        """
+        stop_words = self._nlp.Defaults.stop_words
+        patterns: list[tuple[str, str | list[dict], str]] = []
+        groups = [*place_names().items(), *extended_names().items()]
+        for label, names in groups:
+            curated = label in {"PERSON", "ORG"}
+            common: set[str] = set()
+            for name in sorted(names):
+                if len(name) < 2:
+                    continue
+                if " " in name or "-" in name or not self._is_common_word(name.lower()):
+                    patterns.append((label, name, GAZETTEER_ID))
+                elif curated or name.lower() not in stop_words:
+                    common.add(name)
+            if common:
+                listed = {"ORTH": {"IN": sorted(common)}}
+                patterns += [
+                    (label, [{**listed, "IS_SENT_START": False}], GAZETTEER_WORD_ID),
+                    (label, [{**listed, "POS": "PROPN"}], GAZETTEER_WORD_ID),
+                ]
+        return patterns
+
+    def _is_common_word(self, word: str) -> bool:
+        """Whether a lowercase word is a stop word or a lowercase WordNet lemma.
+
+        cefrpy is no test here: it lists many place names ("paris", "rabat").
+        """
+        if word in self._nlp.Defaults.stop_words:
+            return True
+        if (wordnet := _corpus("wordnet")) is None:
+            return False
+        try:
+            with WORDNET_LOCK:
+                return any(lemma.name() == word for lemma in wordnet.lemmas(word))
+        except Exception:  # offline fakes and a damaged corpus list no lemmas
+            return bool(wordnet.synsets(word))
 
     def _in_lexicon(self, word: str) -> bool:
         """Whether cefrpy or WordNet knows the lowercase word."""
@@ -734,16 +790,22 @@ class LexicalProfiler:
             return bool(wordnet.synsets(word))
 
     def is_name(self, token: Token) -> bool:
-        """Whether a capitalised token is a brand, demonym or other name.
+        """Whether a capitalised token is a brand, demonym, place or other name.
 
-        Listed names count anywhere; an unlisted word must be inside a sentence.
+        Listed names count anywhere. A word no lexicon lists counts inside a sentence,
+        and at its start where spaCy tags it PROPN and it is rare in lowercase.
         """
         if token.is_lower or not any(char.isalpha() for char in token.text):
             return False
         if token.ent_id_ == GAZETTEER_ID:
             return True
-        return not (_opens_clause(token) or self._in_lexicon(token.lower_)
-                    or self._in_lexicon(token.lemma_.lower()))
+        if token.ent_id_ == GAZETTEER_WORD_ID:
+            return not _is_heading(token.doc)
+        if self._in_lexicon(token.lower_) or self._in_lexicon(token.lemma_.lower()):
+            return False
+        return not _opens_clause(token) or (
+            token.pos_ == "PROPN" and zipf_frequency(token.lower_, "en") < NAME_MAX_ZIPF
+        )
 
     def _name_forms(self, tokens: Iterable[Token]) -> set[str]:
         return {token.lower_ for token in tokens if self.is_name(token)}
@@ -754,11 +816,7 @@ class LexicalProfiler:
         A dictionary word tagged PROPN counts only inside a named entity of a
         paragraph that is not a title-case heading: the model mislabels those.
         """
-        headings = {
-            doc
-            for doc in {token.doc for token in tokens}
-            if all(t.is_title for t in doc if t.is_alpha and not t.is_stop)
-        }
+        headings = {doc for doc in {token.doc for token in tokens} if _is_heading(doc)}
         spans: list[list[Token]] = []
         for token in tokens:
             entity = (
@@ -912,7 +970,7 @@ class LexicalProfiler:
                 return Sense(
                     pos=token.pos_,
                     synset=chosen.name(),
-                    definition=chosen.definition(),
+                    definition=neutral_definition(chosen),
                     rank=senses.index(chosen) + 1,
                     synsets=len(senses),
                     cross_pos=cross_pos,
@@ -965,7 +1023,7 @@ class LexicalProfiler:
                 return Sense(
                     pos=WORDNET_POS_NAMES[chosen.pos()],
                     synset=chosen.name(),
-                    definition=chosen.definition(),
+                    definition=neutral_definition(chosen),
                     rank=senses.index(chosen) + 1,
                     synsets=len(senses),
                     multiword=True,
@@ -1028,7 +1086,7 @@ class LexicalProfiler:
             return EXTRA_MWES[phrase]
         with WORDNET_LOCK:
             senses = wordnet.synsets(phrase.replace(" ", "_"), pos=pos)
-            return (senses[0].pos(), senses[0].definition()) if senses else None
+            return (senses[0].pos(), neutral_definition(senses[0])) if senses else None
 
     def mwe_profile(self, text: str) -> MweProfile:
         """Idioms, compounds and phrasal verbs of a text, with their density per 100 words.

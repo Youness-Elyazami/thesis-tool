@@ -1,0 +1,15 @@
+{
+  "_comment": "Names and acronyms that STAT must keep as written. Matched only with this exact capitalisation; entries that are also English words (Mark, Grace, WHO) count at the start of a sentence only where spaCy tags them PROPN.",
+  "names": [
+    "Aicha", "Amal", "Amina", "Amine", "Anas", "Asmae", "Ayoub", "Bilal", "Fatima",
+    "Fatima-Zahra", "Ghita", "Grace", "Hamza", "Hassan", "Hicham", "Hiba", "Houda",
+    "Ilyas", "Imane", "Ismail", "Jamal", "Karim", "Khadija", "Mark", "Meryem",
+    "Mohamed", "Mohammed", "Mustapha", "Nada", "Nadia", "Noura", "Omar", "Othmane",
+    "Oumaima", "Rachid", "Salma", "Sami", "Sara", "Soufiane", "Yassine", "Younes",
+    "Youness", "Youssef", "Zakaria", "Zineb"
+  ],
+  "acronyms": [
+    "ENS", "ENSET", "FLSH", "FSE", "IELTS", "OECD", "SLO", "TOEFL", "UM5", "UN",
+    "UNESCO", "UNICEF", "WHO"
+  ]
+}

@@ -2539,6 +2539,9 @@ class Adapter:
                 "between commas, using its confirmed meaning in your own words, e.g., "
                 '"Near the eastern bank, the sloping land beside a river, ...". '
                 "Write the real definition itself, never these instructions.",
+                "Keep each gloss culturally and regionally neutral: never tie it to "
+                "one country's institutions or customs unless the source text refers "
+                "to that country.",
                 *(
                     [f"Confirmed meanings (put them in your own words, never copy "
                      f"dictionary wording): {meanings}"]
