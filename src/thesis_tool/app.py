@@ -33,6 +33,7 @@ from thesis_tool.adapter import (
     OllamaUnavailable,
     OpenAIChat,
     parse_keywords,
+    parse_titles,
     parse_treatments,
 )
 from thesis_tool.profiler import GRANULAR_LEVELS, LexicalProfiler, get_profiler
@@ -296,6 +297,7 @@ def create_app(
         target_level: Annotated[str, Form()] = "",
         protected_keywords: Annotated[str, Form()] = "",
         item_treatments: Annotated[str, Form()] = "",
+        preserved_titles: Annotated[str, Form()] = "",
         participant_id: Annotated[str, Form()] = "",
         condition_group: Annotated[str, Form()] = "",
         model: Annotated[str, Form()] = "",
@@ -317,6 +319,7 @@ def create_app(
                 condition_group,
                 model.strip() or custom_model.strip() or MODEL,  # Custom card: no preset
                 parse_treatments(item_treatments),
+                parse_titles(preserved_titles),
             )
         except ValueError as error:
             return error_page(request, str(error), 422, source_text)

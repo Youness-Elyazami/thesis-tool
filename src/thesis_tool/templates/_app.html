@@ -220,6 +220,7 @@
           delete pages[3];
           delete draft.protected_keywords;
           delete draft.discipline;
+          delete draft.dismissed_titles;
           draft.analyzed = normal(source);
         }
         draft.source_text = source;
@@ -326,6 +327,28 @@
       })).filter((choice) => choice.treatment !== "auto");
     }
 
+    // Titles in the drawer are kept verbatim; × removes one for this text.
+    const titleRows = () => [...main.querySelectorAll("#depth-drawer li[data-title]")];
+    const keptTitles = () => titleRows().map((row) => row.dataset.title);
+
+    function dismissTitle(row) {
+      const title = row.dataset.title;
+      draft.dismissed_titles = [...new Set([...(draft.dismissed_titles ?? []), title])];
+      const group = row.closest(".titles-group");
+      row.remove();
+      if (group && !group.querySelector("li[data-title]")) group.remove();
+      keep(); // saves the draft and this screen, for Back and Forward
+      toast(`“${title}” will be adapted as ordinary text.`);
+    }
+
+    function showTitles() {
+      const dismissed = new Set(draft.dismissed_titles ?? []);
+      for (const row of titleRows()) if (dismissed.has(row.dataset.title)) row.remove();
+      for (const group of main.querySelectorAll(".titles-group")) {
+        if (!group.querySelector("li[data-title]")) group.remove();
+      }
+    }
+
     function toggleKeyword(node) {
       const box = byId("protected_keywords");
       if (box.matches(":disabled")) return;
@@ -420,6 +443,9 @@
       if (!form) return;
       if (form.elements.item_treatments) {
         form.elements.item_treatments.value = JSON.stringify(drawerChoices());
+      }
+      if (form.elements.preserved_titles) {
+        form.elements.preserved_titles.value = JSON.stringify(keptTitles());
       }
       const button = form.querySelector("button[type=submit]");
       const label = button.querySelector(".label");
@@ -670,7 +696,9 @@
       const word = hit("[data-keyword], .word");
       const meaningRow = hit("#depth-drawer tr[data-item]");
       const card = hit(".model-card input");
-      if (word) toggleKeyword(word);
+      const titleRow = hit("#depth-drawer li[data-title]");
+      if (titleRow && hit(".title-dismiss")) dismissTitle(titleRow);
+      else if (word) toggleKeyword(word);
       else if (meaningRow && hit(".pencil")) editMeaning(meaningRow, true);
       else if (meaningRow && hit(".confirm")) editMeaning(meaningRow, false);
       else if (hit("#read-only")) openReadingView();
@@ -745,6 +773,7 @@
     // Brings the screen in main to life, whether the server or Back/Forward drew it.
     function mount() {
       fill();
+      showTitles();
       idle();
       showSetup();
       const box = byId("edit-box");

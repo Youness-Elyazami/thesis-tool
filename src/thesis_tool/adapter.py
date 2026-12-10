@@ -40,6 +40,7 @@ from thesis_tool.profiler import (
     resolve_target_level,
     unwrap_lines,
 )
+from thesis_tool.titles import detect_titles
 
 # Default first; the second needs a GPU, the third is a faster choice on a CPU.
 MODELS = ("qwen3.5:4b", "qwen3.5:9b", "qwen2.5:3b")
@@ -138,6 +139,7 @@ UNCERTAIN_ANSWERS = frozenset(
     {"", "n/a", "na", "none", "not sure", "uncertain", "unclear", "unknown"}
 )
 MAX_LISTED_NAMES = 25  # proper nouns named per block, to stay within num_ctx
+MAX_TITLE_CHARS = 200  # a longer "title" is not one, and would crowd the prompt
 # A name is copied into the instructions only if it is plain words.
 PLAIN_NAME = re.compile(r"[\w .&'’®™-]+")
 
@@ -364,6 +366,14 @@ class DrawerItem(BaseModel):
     transparent: bool  # the words right after it already explain it
 
 
+class DetectedTitle(BaseModel):
+    """A title of a book, article, journal or other work, for the Diagnosis drawer."""
+
+    text: str  # as written in the source
+    medium: str
+    description: str  # "title of a book"
+
+
 class ItemTreatment(BaseModel):
     """The researcher's choice for one drawer item."""
 
@@ -384,6 +394,7 @@ class Analysis(BaseModel):
     depth_keywords: list[DepthKeyword] = []
     mwe_keywords: list[Mwe] = []  # idioms and phrasal verbs, in order of use
     drawer_items: list[DrawerItem] = []
+    titles: list[DetectedTitle] = []  # kept verbatim unless the researcher deletes one
     warnings: list[str]
 
 
@@ -476,6 +487,7 @@ class AdaptationResult(BaseModel):
     validation_metrics: dict[str, float | None]
     # Per block and attempt: missing keywords, failed checks and recovery glosses asked.
     attempt_log: list[dict] = []
+    preserved_titles: list[str] = []  # drawer titles the prompt said to keep verbatim
 
 
 def parse_treatments(raw: str) -> list[ItemTreatment]:
@@ -484,6 +496,24 @@ def parse_treatments(raw: str) -> list[ItemTreatment]:
         return TypeAdapter(list[ItemTreatment]).validate_json(raw.strip() or "[]")
     except ValidationError as error:
         raise ValueError("The vocabulary-depth choices were not valid.") from error
+
+
+def _contains(text: str, phrase: str) -> bool:
+    """Whether `phrase` occurs in `text`, ignoring case and spacing."""
+    return " ".join(phrase.split()).casefold() in " ".join(text.split()).casefold()
+
+
+def parse_titles(raw: str) -> list[str]:
+    """Titles left in the drawer, from the form's JSON list; deduplicated ignoring case."""
+    try:
+        titles = TypeAdapter(list[str]).validate_json(raw.strip() or "[]")
+    except ValidationError as error:
+        raise ValueError("The preserved titles were not valid.") from error
+    kept: dict[str, str] = {}
+    for title in titles:
+        if title := " ".join(title.split()):
+            kept.setdefault(title.casefold(), title)
+    return list(kept.values())
 
 
 def parse_keywords(raw: str) -> list[str]:
@@ -1292,6 +1322,12 @@ class Adapter:
             suggested_keywords=list(suggested.values())[:MAX_SUGGESTIONS],
             depth_keywords=depth_keywords,
             drawer_items=drawer,
+            titles=[
+                DetectedTitle(
+                    text=title.text, medium=title.medium, description=title.description
+                )
+                for title in detect_titles(text, self._profiler.parse(text))
+            ],
             mwe_keywords=mwe_keywords,
             warnings=warnings,
             **(opinion.model_dump(exclude={"suggested_keywords"}) if opinion else {}),
@@ -1337,6 +1373,7 @@ class Adapter:
         condition: str,
         model: str = MODEL,
         treatments: list[ItemTreatment] = (),
+        titles: list[str] = (),
     ) -> AdaptationResult:
         if condition not in CONDITIONS:
             raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
@@ -1354,6 +1391,12 @@ class Adapter:
             raise ValueError("The control condition allows no comma glosses.")
         text = _clean_source(text)
         is_control = condition == CONTROL
+        # Only titles written in the source reach the prompt; control has no prompt.
+        titles = [
+            title
+            for title in dict.fromkeys(titles)
+            if not is_control and len(title) <= MAX_TITLE_CHARS and _contains(text, title)
+        ]
         warnings = []
         if is_control:
             warnings.append(
@@ -1481,7 +1524,8 @@ class Adapter:
             for block, block_reports, new in zip(blocks, routed, first_here):
                 rewrites.append(
                     self._rewrite(
-                        block, target, block_reports, protected, model, new, slots
+                        block, target, block_reports, protected, model, new, slots,
+                        [t for t in titles if _contains(block, t)],
                     )
                 )
                 slots -= len(rewrites[-1].recovered)
@@ -1655,6 +1699,7 @@ class Adapter:
             latency_ms=latency_ms,
             model=model,
             warnings=warnings,
+            preserved_titles=titles,
             comparison=self._comparison(
                 before,
                 after,
@@ -1944,6 +1989,7 @@ class Adapter:
         model: str,
         first_here: set[str],
         slots: int,
+        titles: list[str] = (),
     ) -> BlockRewrite:
         """The best-scoring rewrite of one block.
 
@@ -1979,7 +2025,7 @@ class Adapter:
             else:
                 prompt = self._rewrite_prompt(
                     text, target, current, lowering, before.proper_nouns, background,
-                    idioms,
+                    idioms, titles,
                 )
                 try:
                     reply = self._ask(
@@ -2362,6 +2408,7 @@ class Adapter:
         names: list[str],
         background: dict[str, Sense],
         idioms: list[Mwe],
+        titles: list[str] = (),
     ) -> str:
         original = word_count(text)
         low, high = _word_range(original)
@@ -2405,6 +2452,13 @@ class Adapter:
                 f"PROPER NAMES AND BRANDS: {', '.join(names[:MAX_LISTED_NAMES])}. "
                 "Copy each exactly as written; never replace one with a generic noun "
                 "or paraphrase it."
+            )
+        if titles:
+            lines.append(
+                f"TITLES OF WORKS: {'; '.join(titles)}. Copy each title verbatim, "
+                "every word and capital letter as written; never paraphrase, "
+                "simplify or translate a title, even where its words are above "
+                f"{target}."
             )
         if lowering:
             words = PLAIN_WORDS.get(base, f"A1-{base}")

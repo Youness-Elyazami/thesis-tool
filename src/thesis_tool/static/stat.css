@@ -394,3 +394,10 @@ dialog.drawer::backdrop { background: var(--backdrop); }
 .depth .why { display: block; margin-top: 4px; }
 .depth .why:empty { display: none; }
 #gloss-counter.full { font-weight: 700; }
+
+/* Diagnosis drawer: titles of works, kept verbatim until × removes one. */
+.titles-group { margin-top: 14px; }
+.titles { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.titles li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--edge); background: var(--field); }
+.title-text { overflow-wrap: anywhere; }
+.title-dismiss { margin-left: auto; min-width: 0; min-height: 0; padding: 0 8px; font: inherit; font-weight: 700; line-height: 1.4; cursor: pointer; }

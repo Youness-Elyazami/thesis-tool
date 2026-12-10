@@ -82,6 +82,22 @@
     {% else %}
     <p class="muted">No secondary-sense words or idioms were detected in this text.</p>
     {% endif %}
+    {% if analysis.titles %}
+    <div class="titles-group">
+      <h3>Titles</h3>
+      <p class="muted">Titles of books, articles, journals and other works. Each title left here is kept verbatim in the adaptation; press × to let the model treat it as ordinary text.</p>
+      <ul class="titles">
+        {% for title in analysis.titles %}
+        <li data-title="{{ title.text }}">
+          <span class="badge">Title</span>
+          <strong class="title-text">{{ title.text }}</strong>
+          <span class="muted">{{ title.description }}</span>
+          <button type="button" class="title-dismiss" title="Do not keep this title verbatim" aria-label="Remove the title {{ title.text }}">×</button>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
   </details>
 </section>
 
@@ -96,6 +112,7 @@
   <form method="post" action="/adapt" data-busy="Ollama is adapting your text, block by block">
     <textarea name="source_text" data-source hidden>{{ analysis.source_text }}</textarea>
     <input type="hidden" name="item_treatments" id="item_treatments" value="[]">
+    <input type="hidden" name="preserved_titles" id="preserved_titles" value="[]">
     <div class="setup-body">
       <fieldset>
         <legend>Session</legend>
