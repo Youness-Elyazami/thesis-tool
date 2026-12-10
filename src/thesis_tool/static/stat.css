@@ -401,3 +401,6 @@ dialog.drawer::backdrop { background: var(--backdrop); }
 .titles li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--edge); background: var(--field); }
 .title-text { overflow-wrap: anywhere; }
 .title-dismiss { margin-left: auto; min-width: 0; min-height: 0; padding: 0 8px; font: inherit; font-weight: 700; line-height: 1.4; cursor: pointer; }
+.title-add { margin-top: 8px; }
+.title-add input { flex: 1; min-width: 0; }
+#title-add-button { min-width: 0; padding: 0 12px; font-weight: 700; }

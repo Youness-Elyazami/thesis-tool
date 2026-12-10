@@ -221,6 +221,7 @@
           delete draft.protected_keywords;
           delete draft.discipline;
           delete draft.dismissed_titles;
+          delete draft.custom_titles;
           draft.analyzed = normal(source);
         }
         draft.source_text = source;
@@ -331,21 +332,59 @@
     const titleRows = () => [...main.querySelectorAll("#depth-drawer li[data-title]")];
     const keptTitles = () => titleRows().map((row) => row.dataset.title);
 
+    const folded = (text) => text.split(/\s+/).filter(Boolean).join(" ").toLowerCase();
+
     function dismissTitle(row) {
       const title = row.dataset.title;
       draft.dismissed_titles = [...new Set([...(draft.dismissed_titles ?? []), title])];
-      const group = row.closest(".titles-group");
+      draft.custom_titles = (draft.custom_titles ?? []).filter((t) => t !== title);
       row.remove();
-      if (group && !group.querySelector("li[data-title]")) group.remove();
       keep(); // saves the draft and this screen, for Back and Forward
       toast(`“${title}” will be adapted as ordinary text.`);
+    }
+
+    // A row built from text, never from HTML, as the title is typed by hand.
+    function titleRow(title) {
+      const row = document.createElement("li");
+      row.dataset.title = title;
+      const badge = Object.assign(document.createElement("span"), { className: "badge", textContent: "Title" });
+      const text = Object.assign(document.createElement("strong"), { className: "title-text", textContent: title });
+      const note = Object.assign(document.createElement("span"), { className: "muted", textContent: "manual entry" });
+      const remove = Object.assign(document.createElement("button"), {
+        type: "button", className: "title-dismiss", textContent: "×", title: "Do not keep this verbatim",
+      });
+      remove.setAttribute("aria-label", `Remove the title ${title}`);
+      row.append(badge, " ", text, " ", note, " ", remove);
+      return row;
+    }
+
+    function addTitle() {
+      const input = byId("title-add");
+      const title = input.value.split(/\s+/).filter(Boolean).join(" ");
+      if (!title) return;
+      if (keptTitles().some((t) => folded(t) === folded(title))) {
+        toast(`“${title}” is already in the list.`);
+      } else if (!folded(main.querySelector("[data-source]").value).includes(folded(title))) {
+        toast(`“${title}” does not occur in the source text, so it cannot be kept.`, "error");
+        return;
+      } else {
+        draft.custom_titles = [...(draft.custom_titles ?? []), title];
+        draft.dismissed_titles = (draft.dismissed_titles ?? []).filter((t) => folded(t) !== folded(title));
+        main.querySelector("#depth-drawer ul.titles").append(titleRow(title));
+      }
+      input.value = "";
+      input.setAttribute("value", "");
+      keep();
     }
 
     function showTitles() {
       const dismissed = new Set(draft.dismissed_titles ?? []);
       for (const row of titleRows()) if (dismissed.has(row.dataset.title)) row.remove();
-      for (const group of main.querySelectorAll(".titles-group")) {
-        if (!group.querySelector("li[data-title]")) group.remove();
+      const list = main.querySelector("#depth-drawer ul.titles");
+      if (!list) return;
+      const shown = new Set(keptTitles().map(folded));
+      for (const title of draft.custom_titles ?? []) {
+        if (!shown.has(folded(title))) list.append(titleRow(title));
       }
     }
 
@@ -696,8 +735,9 @@
       const word = hit("[data-keyword], .word");
       const meaningRow = hit("#depth-drawer tr[data-item]");
       const card = hit(".model-card input");
-      const titleRow = hit("#depth-drawer li[data-title]");
-      if (titleRow && hit(".title-dismiss")) dismissTitle(titleRow);
+      const shownTitle = hit("#depth-drawer li[data-title]");
+      if (shownTitle && hit(".title-dismiss")) dismissTitle(shownTitle);
+      else if (hit("#title-add-button")) addTitle();
       else if (word) toggleKeyword(word);
       else if (meaningRow && hit(".pencil")) editMeaning(meaningRow, true);
       else if (meaningRow && hit(".confirm")) editMeaning(meaningRow, false);
@@ -715,6 +755,11 @@
       if (event.key === "Enter" && event.target.id === "ollama-url") {
         event.preventDefault(); // Enter must not start an adaptation
         connectOllama();
+        return;
+      }
+      if (event.key === "Enter" && event.target.id === "title-add") {
+        event.preventDefault();
+        addTitle();
         return;
       }
       if (event.target.matches("#depth-drawer .meaning") && (event.key === "Enter" || event.key === "Escape")) {

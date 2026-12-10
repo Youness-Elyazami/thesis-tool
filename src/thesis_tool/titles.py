@@ -1,4 +1,4 @@
-"""Titles of books, articles, journals and other works named in a source text.
+"""Titles of works, page numbers and citations named in a source text.
 
 Detected for the Step 2 drawer only, so the rewrite can keep them verbatim; the
 CEFR diagnosis never sees this list.
@@ -44,6 +44,23 @@ CUE = re.compile(
     r"(?:called|named))\s+(?P<rest>[A-Z][^\n]*)"
 )
 WORD = re.compile(r"[\w'’&-]+|[:,]")
+# A page or a range of pages: 12, 45–48, 45-48, 12a.
+PAGES = r"\d+[a-z]?(?:\s*[–—-]\s*\d+[a-z]?)?"
+# (1990: 2), (2020: 14–16), (Smith, 2004: 7), (Smith and Lee 2004: 7)
+CITATION = re.compile(
+    r"\((?:[A-Z][\w'’-]+(?:\s+(?:and|&)\s+[A-Z][\w'’-]+|\s+et\s+al\.)?,?\s+)?"
+    rf"(?:1[5-9]|20)\d\d[a-z]?\s*:\s*{PAGES}\)"
+)
+PAGE_WORD = r"(?:pp?\.|pages?\b)"
+PAGE = re.compile(
+    rf"\(\s*{PAGE_WORD}\s*{PAGES}\s*\)|\[\s*{PAGE_WORD}\s*{PAGES}\s*\]"
+    rf"|(?<![\w.]){PAGE_WORD}\s*{PAGES}\b"
+    r"|(?<![\w.])(?:vol|ch|fig)\.\s*\d+[a-z]?\b"
+    r"|\b(?:volume|chapter|figure|table)\s+\d+[a-z]?\b",
+    re.IGNORECASE,
+)
+# Media of the references above; describe() gives them their own wording.
+REFERENCES = {"page": "page reference", "citation": "citation reference"}
 
 
 class Title(NamedTuple):
@@ -56,7 +73,9 @@ class Title(NamedTuple):
 
 
 def describe(medium: str) -> str:
-    """'title of a book', 'title of an article', ..."""
+    """'title of a book', 'title of an article', ..., or 'page reference'."""
+    if medium in REFERENCES:
+        return REFERENCES[medium]
     return f"title of {'an' if medium[:1] in 'aeiou' else 'a'} {medium}"
 
 
@@ -100,14 +119,26 @@ def _leading_title(rest: str) -> str:
 
 
 def detect_titles(text: str, doc: Doc | None = None) -> list[Title]:
-    """Titles in order of first use, each once; `doc` adds spaCy WORK_OF_ART spans."""
-    found: list[tuple[int, Title]] = []
+    """Titles and references in order of first use, each once.
+
+    `doc` adds spaCy WORK_OF_ART spans. Page numbers and citations come first, so
+    "(p. 23)" is kept whole and a title never swallows one.
+    """
+    found: list[tuple[int, int, Title]] = []
+
+    def add(start: int, title: Title) -> None:
+        found.append((start, start + len(title.text), title))
+
+    for match in CITATION.finditer(text):
+        add(match.start(), Title(match.group(), "citation"))
+    for match in PAGE.finditer(text):
+        add(match.start(), Title(match.group(), "page"))
 
     for match in OPENING.finditer(text):
         title = match.group("title").strip()
         if 1 <= len(title.split()) <= MAX_FRAGMENT_WORDS:
             medium = MEDIA[match.group("medium").lower()]
-            found.append((match.start("title"), Title(title, medium)))
+            add(match.start("title"), Title(title, medium))
 
     for match in QUOTED.finditer(text):
         group = 1 if match.group(1) is not None else 2
@@ -121,7 +152,7 @@ def detect_titles(text: str, doc: Doc | None = None) -> list[Title]:
         cued = CUE.search(text[max(0, match.start() - 30) : match.start() + 1])
         if medium == FALLBACK and not cued and not _title_case(words):
             continue
-        found.append((match.start(group), Title(span, medium)))
+        add(match.start(group), Title(span, medium))
 
     for match in CUE.finditer(text):
         title = _leading_title(match.group("rest"))
@@ -133,19 +164,29 @@ def detect_titles(text: str, doc: Doc | None = None) -> list[Title]:
             if named
             else _medium_near(text, match.start(), match.start("rest") + len(title))
         )
-        found.append((match.start("rest"), Title(title, medium)))
+        add(match.start("rest"), Title(title, medium))
 
     for ent in doc.ents if doc is not None else ():
         if ent.label_ == "WORK_OF_ART":
             span = ent.text.strip("\"“” ")
             if len(span.split()) >= 1:
                 medium = _medium_near(text, ent.start_char, ent.end_char)
-                found.append((ent.start_char, Title(span, medium)))
+                add(text.find(span, ent.start_char), Title(span, medium))
 
-    # The first rule to name a title wins, also over a span overlapping it.
+    # The first rule to name a span wins over a later one overlapping it; a title
+    # also over the same words elsewhere, references being repeated verbatim.
     kept: dict[str, tuple[int, Title]] = {}
-    for start, title in found:
+    spans: list[tuple[int, int]] = []
+    for start, end, title in found:
         key = title.text.casefold()
-        if not any(key in other or other in key for other in kept):
-            kept[key] = (start, title)
+        if key in kept or any(start < e and s < end for s, e in spans):
+            continue
+        if title.medium not in REFERENCES and any(
+            key in other or other in key
+            for other, (_, t) in kept.items()
+            if t.medium not in REFERENCES
+        ):
+            continue
+        kept[key] = (start, title)
+        spans.append((start, end))
     return [title for _, title in sorted(kept.values(), key=lambda pair: pair[0])]

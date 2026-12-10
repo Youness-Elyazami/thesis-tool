@@ -503,6 +503,14 @@ def _contains(text: str, phrase: str) -> bool:
     return " ".join(phrase.split()).casefold() in " ".join(text.split()).casefold()
 
 
+def _without(text: str, phrases: list[str]) -> str:
+    """`text` with every occurrence of each phrase blanked, ignoring case and spacing."""
+    for phrase in phrases:
+        pattern = r"\s+".join(map(re.escape, phrase.split()))
+        text = re.sub(pattern, " ", text, flags=re.IGNORECASE)
+    return text
+
+
 def parse_titles(raw: str) -> list[str]:
     """Titles left in the drawer, from the form's JSON list; deduplicated ignoring case."""
     try:
@@ -1776,8 +1784,13 @@ class Adapter:
         target: str,
         reports: list[KeywordReport],
         protected: list[str],
+        titles: list[str] = (),
     ) -> BlockRewrite:
-        """Every check on one rewritten block, with feedback for each failure."""
+        """Every check on one rewritten block, with feedback for each failure.
+
+        Words inside a kept title or reference were copied as instructed, so they
+        are left out of the lexical ceiling; the same word elsewhere still counts.
+        """
         failures: dict[str, str] = {}
         ceiling = _copy_ceiling(before.overall_level, target)
         overlap = _overlap(source, adapted)
@@ -1850,7 +1863,7 @@ class Adapter:
                 (
                     (word, level)
                     for word, level in self._profiler.words_above(
-                        adapted, target, protected, source
+                        _without(adapted, titles), target, protected, source
                     ).items()
                     if american_spelling(word) not in kept
                 ),
@@ -2040,7 +2053,9 @@ class Adapter:
                     )
                     continue
                 adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
-            checked = self._verify(text, before, adapted, target, current, protected)
+            checked = self._verify(
+                text, before, adapted, target, current, protected, titles
+            )
             # A keyword a repair restored without its gloss is kept, not glossed.
             plain = {k for r in repairs or () if r.get("plain") for k in r["keywords"]}
             restored = tuple(
@@ -2455,10 +2470,10 @@ class Adapter:
             )
         if titles:
             lines.append(
-                f"TITLES OF WORKS: {'; '.join(titles)}. Copy each title verbatim, "
-                "every word and capital letter as written; never paraphrase, "
-                "simplify or translate a title, even where its words are above "
-                f"{target}."
+                f"TITLES OF WORKS / VERBATIM REFERENCES: {'; '.join(titles)}. Copy "
+                "each verbatim, every word, capital letter, page number and "
+                "punctuation mark as written; never paraphrase, simplify, renumber "
+                f"or translate one, even where its words are above {target}."
             )
         if lowering:
             words = PLAIN_WORDS.get(base, f"A1-{base}")

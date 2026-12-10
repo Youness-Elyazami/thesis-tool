@@ -29,6 +29,9 @@ OPINION = {
 }
 
 
+LABEL = "TITLES OF WORKS / VERBATIM REFERENCES:"
+
+
 @pytest.fixture(scope="module")
 def profiler():
     return get_profiler()
@@ -130,7 +133,7 @@ def rewrite_prompt(profiler, titles):
 def test_an_active_title_is_sent_to_the_prompt_to_be_kept_verbatim(profiler):
     result, prompt = rewrite_prompt(profiler, ["Curriculum in development"])
 
-    assert "TITLES OF WORKS: Curriculum in development" in prompt
+    assert f"{LABEL} Curriculum in development" in prompt
     assert "verbatim" in prompt
     assert result.preserved_titles == ["Curriculum in development"]
 
@@ -138,7 +141,7 @@ def test_an_active_title_is_sent_to_the_prompt_to_be_kept_verbatim(profiler):
 def test_a_deleted_title_is_not_sent_to_the_prompt(profiler):
     result, prompt = rewrite_prompt(profiler, [])
 
-    assert "TITLES OF WORKS" not in prompt
+    assert LABEL not in prompt
     assert result.preserved_titles == []
 
 
@@ -195,4 +198,144 @@ def test_the_form_forwards_only_the_titles_left_in_the_drawer(client, titles, se
     )
 
     assert response.status_code == 200
-    assert ("TITLES OF WORKS: Curriculum in development" in client.fake.prompt()) is sent
+    assert (f"{LABEL} Curriculum in development" in client.fake.prompt()) is sent
+
+
+# --- page numbers and citations ---
+
+CITED = (
+    "Nation argues that learners need many meetings with a new word (1990: 2). "
+    "The idea is set out on p. 12 and again in pp. 45–48 of the same book."
+)
+
+
+def test_page_numbers_and_citations_are_detected():
+    assert found(CITED) == [
+        ("(1990: 2)", "citation reference"),
+        ("p. 12", "page reference"),
+        ("pp. 45–48", "page reference"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("as shown before (2020: 14–16).", ("(2020: 14–16)", "citation reference")),
+        ("as Smith wrote (Smith, 2004: 7).", ("(Smith, 2004: 7)", "citation reference")),
+        ("see pp. 45-48 for more.", ("pp. 45-48", "page reference")),
+        ("on page 14 of it.", ("page 14", "page reference")),
+        ("on pages 10–12 of it.", ("pages 10–12", "page reference")),
+        ("the claim (p. 23) holds.", ("(p. 23)", "page reference")),
+        ("the claim (pp. 102–105) holds.", ("(pp. 102–105)", "page reference")),
+        ("the claim [p. 5] holds.", ("[p. 5]", "page reference")),
+        ("in vol. 2 of the series.", ("vol. 2", "page reference")),
+        ("in ch. 3 we read.", ("ch. 3", "page reference")),
+        ("in chapter 4 we read.", ("chapter 4", "page reference")),
+        ("as fig. 1 shows.", ("fig. 1", "page reference")),
+        ("as table 2 shows.", ("table 2", "page reference")),
+    ],
+)
+def test_each_reference_form_is_detected(text, expected):
+    assert found(text) == [expected]
+
+
+def test_a_page_number_is_not_cut_short_by_a_shorter_one():
+    assert found("from p. 1 to p. 12.") == [
+        ("p. 1", "page reference"), ("p. 12", "page reference"),
+    ]
+
+
+def label_line(prompt: str) -> str:
+    return next(line for line in prompt.splitlines() if line.startswith(LABEL))
+
+
+def test_references_left_in_the_drawer_are_kept_verbatim_and_dismissed_ones_are_not(
+    profiler,
+):
+    client = FakeOllama(*[{"adapted_text": CITED}] * 4)
+    Adapter(profiler, client).adapt(
+        CITED, "B1", False, [], "experimental_without_i_plus_1",
+        titles=["(1990: 2)", "p. 12"],  # pp. 45–48 was dismissed with ×
+    )  # fmt: skip
+
+    line = label_line(client.prompt())
+    assert "(1990: 2)" in line and "p. 12" in line
+    assert "45" not in line
+
+
+# --- the lexical ceiling ---
+
+# meticulous is C2: inside a kept title it is copied, not chosen by the model.
+CAREFUL = (
+    "Teaching with meticulous care. This book explains how teachers plan their "
+    "lessons with their pupils."
+)
+CAREFUL_REWRITE = {
+    "adapted_text": "Teaching with meticulous care. This book shows how teachers "
+    "make plans for lessons with their pupils."
+}
+
+
+def adapt_careful(profiler, titles):
+    client = FakeOllama(*[CAREFUL_REWRITE] * 4)
+    result = Adapter(profiler, client).adapt(
+        CAREFUL, "B1", False, [], "experimental_without_i_plus_1", titles=titles
+    )
+    return result, client
+
+
+def test_a_word_inside_a_kept_title_never_triggers_a_lexical_retry(profiler):
+    exempt, client = adapt_careful(profiler, ["Teaching with meticulous care"])
+    flagged, _ = adapt_careful(profiler, [])
+
+    assert "meticulous" in flagged.above_target  # the check itself still applies
+    assert "meticulous" not in exempt.above_target
+    assert all("meticulous" not in call["messages"][-1]["content"]
+               for call in client.calls[1:])  # fmt: skip
+    assert "meticulous" not in exempt.keywords and exempt.keywords == []
+
+
+def test_the_same_word_outside_a_kept_title_is_still_checked(profiler):
+    adapter = Adapter(profiler, FakeOllama())
+    adapted = (
+        "Teaching with meticulous care. This book shows how meticulous teachers "
+        "make plans for lessons."
+    )
+    checked = adapter._verify(
+        CAREFUL, profiler.diagnose(CAREFUL), adapted, "B1", [], [],
+        ["Teaching with meticulous care"],
+    )  # fmt: skip
+
+    assert "meticulous" in checked.above
+
+
+def test_a_manual_title_is_forwarded_and_exempt_end_to_end(client):
+    client.fake.replies += [CAREFUL_REWRITE] * 4
+    response = client.post(
+        "/adapt",
+        data={
+            "source_text": CAREFUL,
+            "target_level": "B1",
+            "participant_id": "P001",
+            "condition_group": "experimental_without_i_plus_1",
+            "preserved_titles": json.dumps(["Teaching with meticulous care"]),
+        },
+    )
+
+    assert response.status_code == 200
+    assert "Teaching with meticulous care" in label_line(client.fake.prompt())
+    assert "remain after" not in response.text  # no above-target warning
+
+
+# --- manual entry in the drawer ---
+
+
+def test_the_titles_group_offers_a_manual_add_control_even_without_detections(client):
+    client.fake.replies.append(OPINION)
+    page = client.post(
+        "/analyze", data={"text": "The dog was sick and the weather was very bad."}
+    ).text
+
+    assert 'id="title-add"' in page and 'id="title-add-button"' in page
+    assert "manual entry" in page
+    assert "draft.custom_titles" in page
