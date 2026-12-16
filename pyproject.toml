@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "cefrpy>=1.0.3",
-    "en-core-web-sm==3.8.0",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
     "fastapi>=0.165.0",
     "geonamescache>=3.0.2",
     "httpx>=0.29.0",
@@ -34,5 +34,6 @@ stat-gui = "thesis_tool.launcher:main"
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
-[tool.uv.sources]
-en-core-web-sm = { url = "https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl" }
+[tool.uv.build-backend]
+# The bundled NLTK corpora travel in both the sdist and the wheel.
+source-include = ["src/thesis_tool/data/nltk_data/**"]

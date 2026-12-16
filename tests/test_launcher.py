@@ -110,9 +110,13 @@ def test_project_needs_no_window_toolkit_or_browser_engine():
 
 def test_spacy_model_is_pinned_to_the_wheel_for_the_installed_spacy():
     version = ".".join(spacy.__version__.split(".")[:2]) + ".0"
-    source = PROJECT["tool"]["uv"]["sources"]["en-core-web-sm"]["url"]
+    # A direct reference, so `uv sync` and pip alike install the model without `spacy download`.
+    [source] = [
+        requirement.split(" @ ", 1)[1]
+        for requirement in PROJECT["project"]["dependencies"]
+        if requirement.startswith("en-core-web-sm @ ")
+    ]
 
-    assert f"en-core-web-sm=={version}" in PROJECT["project"]["dependencies"]
     assert source == launcher.SPACY_MODEL_URL
     assert source.endswith(f"en_core_web_sm-{version}-py3-none-any.whl")
 

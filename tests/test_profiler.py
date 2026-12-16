@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 
+import nltk
 import pytest
 from cefrpy import CEFRLevel
 
@@ -467,6 +468,31 @@ def test_profiler_works_without_any_nltk_data(monkeypatch):
     assert diagnosis.overall_level is not None
     assert diagnosis.proper_nouns == ["McMuffin", "Blorptastic"]
     assert offline.synonym_hints("They abandon it.", ["abandon"], "A2") == {}
+
+
+@pytest.mark.parametrize("name", ["wordnet", "names"])
+def test_bundled_nltk_data_is_found_before_any_other_copy(name):
+    bundled = Path(profiler_module.__file__).resolve().parent / "data" / "nltk_data"
+
+    found = Path(str(nltk.data.find(f"corpora/{name}")))
+
+    assert nltk.data.path[0] == str(bundled)
+    assert found == bundled / "corpora" / name
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX permission bits")
+def test_shared_write_bits_that_nltk_refuses_are_cleared(tmp_path):
+    from thesis_tool import _make_private
+
+    corpus = tmp_path / "corpora" / "names"
+    corpus.mkdir(parents=True)
+    (corpus / "male.txt").write_text("Adam\n")
+    for path in (tmp_path, tmp_path / "corpora", corpus, corpus / "male.txt"):
+        path.chmod(0o775 if path.is_dir() else 0o664)  # as under umask 002
+
+    _make_private(tmp_path)
+
+    assert all(not path.stat().st_mode & 0o022 for path in (tmp_path, *tmp_path.rglob("*")))
 
 
 def test_download_fetches_both_corpora_into_the_environment(monkeypatch, capsys):

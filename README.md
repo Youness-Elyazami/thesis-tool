@@ -21,11 +21,11 @@ Menu entry) and starts STAT. It is safe to run again.
 An internet connection is needed on the first run: Python packages, the spaCy model,
 Ollama and the default model `qwen3.5:4b` (several gigabytes) are downloaded.
 
-The setup scripts also fetch two NLTK corpora into `.venv`, WordNet (about 11 MB) and a
-list of first names, for name detection and synonym hints. Without them STAT still runs,
-with weaker name detection and no synonym hints; run the setup script again once online.
-NLTK refuses to download through an `HTTP(S)_PROXY`, so fetch them without one. Install
-the same corpora on every data-collection computer, because they affect the measurements.
+The two NLTK corpora STAT uses, WordNet and a list of first names (for synonym hints and
+name detection), ship inside the package in `src/thesis_tool/data/nltk_data` and are
+searched before `~/nltk_data` or any other copy. Every data-collection computer therefore
+measures with the same corpora, offline. The spaCy model `en_core_web_sm` 3.8.0 is pinned
+to its release wheel in `pyproject.toml`, so `uv sync` installs it without `spacy download`.
 
 ## What STAT checks at every start
 

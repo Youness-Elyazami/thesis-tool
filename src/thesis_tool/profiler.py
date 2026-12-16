@@ -16,6 +16,7 @@ from spacy.tokens import Doc, Token
 from spacy.util import filter_spans
 from wordfreq import zipf_frequency
 
+from thesis_tool import use_bundled_nltk_data
 from thesis_tool.learner_glosses import neutral_definition, short_definition
 from thesis_tool.proper_nouns import extended_names, place_names
 
@@ -36,7 +37,7 @@ EVERYDAY_ZIPF = 4.5
 # Informal everyday words that wordfreq counts below that threshold.
 EVERYDAY_WORDS = {"anytime": CEFRLevel.B1, "combo": CEFRLevel.B1}
 
-# NLTK corpora, downloaded once by the setup scripts; STAT also runs without them.
+# NLTK corpora, bundled in data/nltk_data; STAT also runs without them.
 CORPORA = ("wordnet", "names")
 WORDNET_LOCK = threading.Lock()  # the reader shares file handles between threads
 WORDNET_POS = {"NOUN": "n", "VERB": "v", "ADJ": "a", "ADV": "r"}
@@ -447,6 +448,7 @@ def _is_heading(doc: Doc) -> bool:
 def _corpus(name: str):
     """A loaded NLTK corpus reader, or None if NLTK or its data cannot be used."""
     try:
+        use_bundled_nltk_data()
         from nltk import corpus
 
         reader = getattr(corpus, name)
@@ -457,7 +459,7 @@ def _corpus(name: str):
 
 
 def download_corpora() -> None:
-    """Fetch the missing NLTK corpora into the environment; offline is not fatal."""
+    """Fetch corpora missing from the bundle into the environment; offline is not fatal."""
     import nltk
 
     folder = str(Path(sys.prefix, "nltk_data"))

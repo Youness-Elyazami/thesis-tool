@@ -43,6 +43,12 @@
 
     const themeButton = byId("theme");
     const root = document.documentElement;
+    // The sticky header's real height: fonts (DejaVu on Linux) and a wrapped toolbar
+    // change it, and the setup card and scroll targets must stay below it.
+    const header = document.querySelector("header");
+    if (header && window.ResizeObserver) {
+      new ResizeObserver(() => root.style.setProperty("--top", `${header.offsetHeight}px`)).observe(header);
+    }
     themeButton.ariaPressed = String(root.dataset.theme === "dark");
     themeButton.addEventListener("click", () => {
       const theme = root.dataset.theme === "dark" ? "light" : "dark";
@@ -232,13 +238,33 @@
     }
 
     // Step 2: keyword toggles, and dimming what the chosen condition ignores.
+    // Keywords match whatever their case or spacing: "Climate  Change" is "climate change".
+    const folded = (text) => text.split(/\s+/).filter(Boolean).join(" ").toLowerCase();
     const keywordList = () =>
       byId("protected_keywords").value.split(/[,;]/).map((k) => k.trim()).filter(Boolean);
-    const keywordOf = (node) => node.dataset.keyword ?? node.textContent;
+    const keywordOf = (node) => (node.dataset.keyword ?? node.textContent).trim();
+
+    // Every chip and breakdown word shows whether the box protects it: pressed with ✓, or +.
+    function syncKeywords() {
+      const box = byId("protected_keywords");
+      if (!box) return;
+      const locked = box.matches(":disabled");
+      const chosen = new Set(keywordList().map(folded));
+      for (const node of main.querySelectorAll("[data-keyword], .word")) {
+        const on = chosen.has(folded(keywordOf(node)));
+        node.setAttribute("aria-pressed", on);
+        node.classList.toggle("is-selected", on);
+        if (!node.matches(".word")) continue;
+        node.setAttribute("role", "button");
+        node.setAttribute("aria-disabled", locked);
+        node.tabIndex = locked ? -1 : 0;
+      }
+    }
 
     function showSetup() {
       const condition = byId("condition_group");
       if (!condition) return;
+      syncKeywords(); // first, so nothing below can leave the chips stale
       // Disabled fields are not submitted, so the server applies its defaults.
       for (const group of main.querySelectorAll("[data-off]")) {
         group.disabled = group.dataset.off.split(" ").includes(condition.value);
@@ -249,22 +275,13 @@
       const plus = byId("i_plus_1");
       if (plus) plus.checked = condition.value === "experimental_i_plus_1";
       showDrawer(condition.value);
-      const locked = byId("protected_keywords").matches(":disabled");
-      const chosen = new Set(keywordList().map((k) => k.toLowerCase()));
-      for (const node of main.querySelectorAll("[data-keyword], .word")) {
-        node.setAttribute("aria-pressed", chosen.has(keywordOf(node).toLowerCase()));
-        if (!node.matches(".word")) continue;
-        node.setAttribute("role", "button");
-        node.setAttribute("aria-disabled", locked);
-        node.tabIndex = locked ? -1 : 0;
-      }
     }
 
     // The Diagnosis drawer: which items may be explained in commas under the chosen
     // condition and target level. Mirrors the server's necessity gate.
     const LEVELS = {{ levels|tojson }}, MAX_COMMA = {{ max_comma_glosses }}, GAP_BANDS = 2, MIN_BAND = 2;
     const drawerRows = () => [...main.querySelectorAll("#depth-drawer tr[data-item]")];
-    const treatmentOf = (row) => row.querySelector("input[type=radio]:checked").value;
+    const treatmentOf = (row) => row.querySelector("input[type=radio]:checked")?.value ?? "auto";
 
     function showDrawer(condition) {
       const drawer = byId("depth-drawer");
@@ -332,8 +349,6 @@
     const titleRows = () => [...main.querySelectorAll("#depth-drawer li[data-title]")];
     const keptTitles = () => titleRows().map((row) => row.dataset.title);
 
-    const folded = (text) => text.split(/\s+/).filter(Boolean).join(" ").toLowerCase();
-
     function dismissTitle(row) {
       const title = row.dataset.title;
       draft.dismissed_titles = [...new Set([...(draft.dismissed_titles ?? []), title])];
@@ -392,11 +407,12 @@
       const box = byId("protected_keywords");
       if (box.matches(":disabled")) return;
       const keyword = keywordOf(node), current = keywordList();
-      const kept = current.filter((k) => k.toLowerCase() !== keyword.toLowerCase());
+      const kept = current.filter((k) => folded(k) !== folded(keyword));
       if (kept.length === current.length) kept.push(keyword);
       box.value = kept.join(", ");
       remember(box);
-      showSetup();
+      syncKeywords();
+      keep(); // Back and Forward return to this screen as it is now
     }
 
     // Step 3: a copy of the adapted text can be polished; the log keeps the original.
@@ -782,7 +798,7 @@
         clearTimeout(timer);
         timer = setTimeout(refresh, 400);
       }
-      if (field.id === "protected_keywords") showSetup();
+      if (field.id === "protected_keywords") syncKeywords();
       if (field.matches("#depth-drawer .meaning")) field.setAttribute("value", field.value);
       if (field.id === "edit-box") {
         byId("adapted-text").textContent = field.value;
