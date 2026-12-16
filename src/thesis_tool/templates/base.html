@@ -43,7 +43,7 @@
       <a class="button" id="new-text" href="/">{{ icon("plus") }}New text</a>
       {% if is_host %}
       <button type="button" id="open-history" aria-haspopup="dialog">{{ icon("history") }}History</button>
-      <a class="button" href="/admin/export.csv">{{ icon("download") }}Export CSV</a>
+      <a class="button" href="/admin/export.xlsx" title="One worksheet: readable, and ready for PSPP, SPSS, R or pandas">{{ icon("download") }}Export Excel (.xlsx)</a>
       {% endif %}
       {% if can_quit %}<button type="button" id="quit">{{ icon("power") }}Quit STAT</button>{% endif %}
       <button type="button" id="theme" class="theme-toggle" aria-label="Dark theme" aria-pressed="false" title="Switch theme">
@@ -104,7 +104,7 @@
       </div>
     </div>
     <div class="drawer-body" id="history-body" aria-live="polite"></div>
-    <div class="drawer-bar"><a href="/admin/export.csv">Export CSV</a></div>
+    <div class="drawer-bar"><a href="/admin/export.xlsx">Export Excel (.xlsx)</a> · <a href="/admin/export.csv" title="Every logged event, reading times included">Raw event log (.csv)</a></div>
     <div class="corner" id="drawer-toasts" aria-live="polite"></div>
   </dialog>
   {% endif %}

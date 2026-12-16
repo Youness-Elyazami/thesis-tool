@@ -231,8 +231,8 @@
           draft.analyzed = normal(source);
         }
         draft.source_text = source;
+        // The result page shows the discipline as logged with the adaptation.
         if (here() === 2) draft.discipline ||= byId("discipline").value;
-        else byId("result-discipline").textContent = draft.discipline || {{ default_discipline|tojson }};
       }
       keep();
     }

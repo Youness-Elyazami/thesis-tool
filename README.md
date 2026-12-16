@@ -101,8 +101,12 @@ and logs a new adaptation.
 
 ## Study records
 
-Adaptations and reading times are appended to `data/study_records.db`; export them
-with **Export CSV** in the top bar or the History panel. **Read adapted text only** hides
+Adaptations and reading times are appended to `data/study_records.db`. **Export Excel
+(.xlsx)** in the top bar downloads `STAT_study_export_YYYY-MM-DD.xlsx`: one worksheet,
+one row per adaptation, plain-English headers in row 1 and numeric metrics, readable as
+it is and importable straight into GNU PSPP, SPSS, R or pandas. The History panel also
+offers the raw event log (`/admin/export.csv`), which keeps every reading row with its
+`reading_duration_ms` and `interaction_count`. **Read adapted text only** hides
 everything but the passage and shows no timer, but **Back to results** logs the time spent
 and the clicks on the passage. Every visit adds a row, including a researcher's preview.
 

@@ -1230,13 +1230,23 @@ def test_the_drawer_choices_are_sent_as_one_json_field(client, fake):
     assert "form.elements.item_treatments.value = JSON.stringify(drawerChoices())" in page
 
 
-def test_discipline_can_be_corrected_without_adding_a_form_field(client, fake):
+def test_discipline_can_be_corrected_and_is_sent_with_the_adaptation(client, fake):
     fake.replies.append(OPINION)
 
     page = client.post("/analyze", data={"text": SOURCE}).text
 
     field = re.search(r'<input[^>]*id="discipline"[^>]*>', page).group()
-    assert 'value="Applied Linguistics"' in field and "name=" not in field
+    assert 'value="Applied Linguistics"' in field
+    assert 'name="discipline"' in field and 'form="adapt-form"' in field
+    assert 'id="adapt-form"' in page
+
+
+def test_the_confirmed_discipline_is_logged_and_shown(client, fake):
+    result = adapt(client, fake, discipline="  Space   & Science ").text
+
+    (row,) = export(client)
+    assert row["discipline"] == "Space & Science"
+    assert '<td id="result-discipline">Space &amp; Science</td>' in result
 
 
 def test_discipline_is_general_when_the_model_cannot_tell(client, fake):
@@ -1249,7 +1259,6 @@ def test_discipline_is_general_when_the_model_cannot_tell(client, fake):
     assert "Applied Linguistics" not in page
     result = adapt(client, fake).text
     assert '<td id="result-discipline">General</td>' in result
-    assert 'draft.discipline || "General"' in result
 
 
 @pytest.mark.parametrize("step", [1, 2, 3])

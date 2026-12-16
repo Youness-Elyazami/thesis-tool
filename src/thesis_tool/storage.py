@@ -54,6 +54,18 @@ COLUMNS = {
     "source_mwe_count": "INTEGER",
     "adapted_mwe_count": "INTEGER",
     "adapted_mwe_density": "REAL",  # per 100 words of the adapted text
+    # For the Excel export; empty in older rows, which it measures again.
+    "discipline": "TEXT",  # the researcher's discipline label, as confirmed
+    "source_composite_score": "REAL",  # 1.0 (A1) to 6.0 (C2)
+    "adapted_composite_score": "REAL",
+    "source_advanced_pct": "REAL",  # % of distinct content words at B2-C2
+    "adapted_advanced_pct": "REAL",
+    "removed_advanced_words": "TEXT",  # JSON list: B2-C2 lemmas the adaptation lost
+    "introduced_advanced_words": "TEXT",  # JSON list: B2-C2 lemmas it added
+    "detected_glosses": "TEXT",  # JSON object: keyword lemma -> inline gloss
+    "preserved_titles": "TEXT",  # JSON list: titles the prompt kept verbatim
+    "keyword_outcomes": "TEXT",  # JSON list: level, treatment, gloss, survival
+    "warnings": "TEXT",  # JSON list: the warnings shown with the result
 }
 HEADER = ["id", *COLUMNS]
 HISTORY_COLUMNS = (
@@ -126,6 +138,12 @@ class StudyStore:
             f"SELECT {HISTORY_COLUMNS} FROM events "
             "WHERE event_type = 'adaptation' ORDER BY id DESC"
         )
+        with self._connect() as db:
+            return [dict(row) for row in db.execute(query)]
+
+    def adaptations(self) -> list[dict]:
+        """Every adaptation in full, oldest first; reading events are left out."""
+        query = "SELECT * FROM events WHERE event_type = 'adaptation' ORDER BY id"
         with self._connect() as db:
             return [dict(row) for row in db.execute(query)]
 

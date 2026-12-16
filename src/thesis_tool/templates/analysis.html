@@ -32,9 +32,9 @@
   <div class="block">
     <div class="inline-field">
       <label for="discipline">Discipline</label>
-      <input type="text" id="discipline" data-draft="discipline" value="{{ analysis.discipline }}" maxlength="80" placeholder="For example: Space &amp; Science" aria-describedby="discipline-note">
+      <input type="text" id="discipline" name="discipline" form="adapt-form" data-draft="discipline" value="{{ analysis.discipline }}" maxlength="80" placeholder="For example: Space &amp; Science" aria-describedby="discipline-note">
     </div>
-    <small id="discipline-note" class="muted">Model estimate, correct it if wrong. Shown with the result, not saved to the study log.</small>
+    <small id="discipline-note" class="muted">Model estimate, correct it if wrong. Saved with the adaptation in the study log.</small>
   </div>
   <details class="block">
     <summary>Show full A1–C2 word breakdown</summary>
@@ -111,7 +111,7 @@
 
 <section class="card setup">
   <div class="bar step"><h2>Step 2: Set up adaptation</h2>{{ winbtns() }}</div>
-  <form method="post" action="/adapt" data-busy="Ollama is adapting your text, block by block">
+  <form method="post" action="/adapt" id="adapt-form" data-busy="Ollama is adapting your text, block by block">
     <textarea name="source_text" data-source hidden>{{ analysis.source_text }}</textarea>
     <input type="hidden" name="item_treatments" id="item_treatments" value="[]">
     <input type="hidden" name="preserved_titles" id="preserved_titles" value="[]">

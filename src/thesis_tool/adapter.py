@@ -488,6 +488,8 @@ class AdaptationResult(BaseModel):
     # Per block and attempt: missing keywords, failed checks and recovery glosses asked.
     attempt_log: list[dict] = []
     preserved_titles: list[str] = []  # drawer titles the prompt said to keep verbatim
+    # Composite scores, B2-C2 shares and changed B2-C2 words, for the study export.
+    measures: dict[str, float | list[str] | None] = {}
 
 
 def parse_treatments(raw: str) -> list[ItemTreatment]:
@@ -951,6 +953,29 @@ def _table_rows(
     ]
 
 
+def _advanced_pct(diagnosis: TextDiagnosis) -> float:
+    """Share of distinct content words at B2, C1 or C2."""
+    return sum(diagnosis.lexical.cefr_distribution_pct[b] for b in ADVANCED_BANDS)
+
+
+def _advanced_only(here: TextDiagnosis, there: TextDiagnosis) -> set[str]:
+    """B2-C2 lemmas of one text that the other text does not use at any level."""
+    advanced = {w for b in ADVANCED_BANDS for w in here.lexical.cefr_examples[b]}
+    return advanced.difference(*there.lexical.cefr_examples.values())
+
+
+def text_measures(before: TextDiagnosis, after: TextDiagnosis) -> dict:
+    """Composite scores, B2-C2 shares and B2-C2 words removed or introduced."""
+    return {
+        "source_composite_score": before.composite_score,
+        "adapted_composite_score": after.composite_score,
+        "source_advanced_pct": round(_advanced_pct(before), 2),
+        "adapted_advanced_pct": round(_advanced_pct(after), 2),
+        "removed_advanced_words": sorted(_advanced_only(before, after)),
+        "introduced_advanced_words": sorted(_advanced_only(after, before)),
+    }
+
+
 def _change_summary(
     before: TextDiagnosis,
     after: TextDiagnosis,
@@ -967,17 +992,13 @@ def _change_summary(
         f"{_trend(old.clauses_per_sentence, new.clauses_per_sentence)}, and the "
         f"sentence count {_trend(old.sentence_count, new.sentence_count)}."
     ]
-    shares = [
-        round(sum(d.lexical.cefr_distribution_pct[b] for b in ADVANCED_BANDS))
-        for d in (before, after)
-    ]
+    shares = [round(_advanced_pct(d)) for d in (before, after)]
     parts.append(
         "Vocabulary: the percentage of distinct content words at B2–C2 "
         f"{_trend(*shares)}."
     )
     for label, here, there in (("Removed", before, after), ("Introduced", after, before)):
-        advanced = {w for b in ADVANCED_BANDS for w in here.lexical.cefr_examples[b]}
-        if only := advanced.difference(*there.lexical.cefr_examples.values()):
+        if only := _advanced_only(here, there):
             parts.append(f"{label} B2–C2 words: {_listed(only)}.")
 
     if not lemmas:
@@ -1204,6 +1225,33 @@ class Adapter:
             condition,
         )
 
+    def remeasure(
+        self, source: str, adapted: str, lemmas: list[str], condition: str
+    ) -> dict:
+        """Export measures for a row logged before they were stored with it."""
+        before = self._profiler.diagnose(source)
+        after = self._profiler.diagnose(adapted)
+        return text_measures(before, after) | {
+            "source_words_per_sentence": before.syntactic.mean_sentence_length,
+            "adapted_words_per_sentence": after.syntactic.mean_sentence_length,
+            "source_subordinate_clauses": before.syntactic.clauses_per_sentence,
+            "adapted_subordinate_clauses": after.syntactic.clauses_per_sentence,
+            "detected_glosses": self._glosses(lemmas, source, adapted, condition),
+        }
+
+    def _glosses(
+        self, lemmas: list[str], source: str, adapted: str, condition: str
+    ) -> dict[str, str]:
+        """Keyword lemma -> the inline gloss detected after it; none for control."""
+        if condition == "control":
+            return {}
+        tokens = self._profiler.tokens(adapted)
+        found = {}
+        for lemma in lemmas:
+            if gloss := self._find_gloss(lemma, tokens, adapted, source):
+                found[lemma] = gloss
+        return found
+
     def _comparison(
         self,
         before: TextDiagnosis,
@@ -1216,17 +1264,13 @@ class Adapter:
         requested: list[str],
         condition: str,
     ) -> Comparison:
-        glosses: dict[str, str] = {}
+        glosses = self._glosses(lemmas, source, adapted, condition)
         if condition == "control":
             summary = (
                 "Nothing was changed: the control condition shows the source text "
                 "unchanged."
             )
         else:
-            tokens = self._profiler.tokens(adapted)
-            for lemma in lemmas:
-                if gloss := self._find_gloss(lemma, tokens, adapted, source):
-                    glosses[lemma] = gloss
             summary = _change_summary(before, after, lemmas, requested, glosses)
         return Comparison(
             rows=_table_rows(
@@ -1708,6 +1752,7 @@ class Adapter:
             model=model,
             warnings=warnings,
             preserved_titles=titles,
+            measures=text_measures(before, after),
             comparison=self._comparison(
                 before,
                 after,

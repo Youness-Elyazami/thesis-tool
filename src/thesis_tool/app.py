@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from thesis_tool import ollama_models
+from thesis_tool import exporter, ollama_models
 from thesis_tool.adapter import (
     CONDITIONS,
     CONTROL,
@@ -30,6 +30,7 @@ from thesis_tool.adapter import (
     Adapter,
     AdapterError,
     ChatClient,
+    ItemTreatment,
     OllamaUnavailable,
     OpenAIChat,
     parse_keywords,
@@ -45,6 +46,7 @@ DEFAULT_DB_PATH = PACKAGE_DIR.parents[1] / "data" / "study_records.db"
 OLLAMA_TIMEOUT_S = 600.0
 # No free text, so names and e-mail addresses are not typed into the study log.
 PARTICIPANT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
+MAX_DISCIPLINE_CHARS = 80  # as the Discipline field on the analysis page
 # Study records and shutdown stay on this computer, also in --lan sessions.
 LOCAL_CLIENTS = {"127.0.0.1", "::1"}
 
@@ -181,8 +183,24 @@ def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
-def _adaptation_record(result: AdaptationResult, participant_id: str) -> dict:
+def _json(value: object) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
+def _adaptation_record(
+    result: AdaptationResult,
+    participant_id: str,
+    discipline: str | None = None,
+    treatments: list[ItemTreatment] = (),
+) -> dict:
     present = [k for k in result.keywords if k.in_source]
+    # The control condition applies no drawer choice, so none is logged for it.
+    chosen = {
+        t.item.casefold(): t.treatment
+        for t in treatments
+        if result.condition != CONTROL
+    }
+    glosses = result.comparison.glosses
     return {
         "event_type": "adaptation",
         "participant_id": participant_id,
@@ -205,6 +223,30 @@ def _adaptation_record(result: AdaptationResult, participant_id: str) -> dict:
         "comma_glossed_items": glossed,
         "missing_keywords": json.dumps(result.missing_keywords, ensure_ascii=False),
         **result.validation_metrics,
+        **{
+            name: _json(value) if isinstance(value, list) else value
+            for name, value in result.measures.items()
+        },
+        "discipline": discipline,
+        "detected_glosses": _json(glosses),
+        "preserved_titles": _json(result.preserved_titles),
+        "keyword_outcomes": _json(
+            [
+                {
+                    "keyword": k.keyword,
+                    "lemma": k.lemma,
+                    "cefr_level": k.cefr_level,
+                    "treatment": chosen.get(k.keyword.casefold(), "auto"),
+                    "glossed": k.glossed,
+                    "gloss_detected": k.lemma in glosses,
+                    "survived": k.survived,
+                    "meaning": k.meaning,
+                    "sense": k.sense.definition if k.sense else None,
+                }
+                for k in present
+            ]
+        ),
+        "warnings": _json(result.warnings),
         **result.model_dump(
             include={
                 "source_text", "source_level", "selected_level", "i_plus_1",
@@ -302,14 +344,17 @@ def create_app(
         condition_group: Annotated[str, Form()] = "",
         model: Annotated[str, Form()] = "",
         custom_model: Annotated[str, Form()] = "",
+        discipline: Annotated[str, Form()] = "",
     ):
         participant_id = participant_id.strip()
+        discipline = " ".join(discipline.split())[:MAX_DISCIPLINE_CHARS] or None
         try:
             if not PARTICIPANT_ID.fullmatch(participant_id):
                 raise ValueError(
                     "Participant ID must be 1-64 letters, digits, '-' or '_', "
                     "starting with a letter or digit."
                 )
+            treatments = parse_treatments(item_treatments)
             result = request.app.state.adapter.adapt(
                 source_text,
                 target_level or None,
@@ -318,7 +363,7 @@ def create_app(
                 parse_keywords(protected_keywords),
                 condition_group,
                 model.strip() or custom_model.strip() or MODEL,  # Custom card: no preset
-                parse_treatments(item_treatments),
+                treatments,
                 parse_titles(preserved_titles),
             )
         except ValueError as error:
@@ -327,12 +372,17 @@ def create_app(
             status = 503 if isinstance(error, OllamaUnavailable) else 502
             return error_page(request, str(error), status, source_text)
         event_id = request.app.state.store.append(
-            _adaptation_record(result, participant_id)
+            _adaptation_record(result, participant_id, discipline, treatments)
         )
         return templates.TemplateResponse(
             request,
             "result.html",
-            {"result": result, "participant_id": participant_id, "event_id": event_id},
+            {
+                "result": result,
+                "participant_id": participant_id,
+                "event_id": event_id,
+                "discipline": discipline,
+            },
         )
 
     @app.post("/reading")
@@ -446,6 +496,32 @@ def create_app(
         request.app.state.quit()
         return {"quitting": True}
 
+    @app.get("/admin/export.xlsx", dependencies=HOST_ONLY)
+    def export_xlsx(request: Request):
+        adapter = request.app.state.adapter
+        records = []
+        for record in request.app.state.store.adaptations():
+            if record["source_composite_score"] is None:  # logged before the export
+                measured = adapter.remeasure(
+                    record["source_text"],
+                    record["adapted_text"],
+                    json.loads(record["target_vocabulary_lemmas"]),
+                    record["condition_group"],
+                )
+                record |= {
+                    name: _json(value) if isinstance(value, list | dict) else value
+                    for name, value in measured.items()
+                    if record[name] is None
+                }
+            records.append(record)
+        name = f"STAT_study_export_{datetime.now():%Y-%m-%d}.xlsx"
+        return Response(
+            exporter.workbook(records),
+            media_type=exporter.XLSX_TYPE,
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
+    # The flat log of every event, reading times included, for scripts and tests.
     @app.get("/admin/export.csv", dependencies=HOST_ONLY)
     def export_csv(request: Request):
         return Response(
