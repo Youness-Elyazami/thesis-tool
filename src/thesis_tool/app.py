@@ -1,8 +1,10 @@
 """STAT web UI: diagnose a text, adapt it, revisit it and log reading behaviour."""
 
 import hashlib
+import io
 import json
 import re
+import zipfile
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
@@ -15,7 +17,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import TypeAdapter, ValidationError
 
-from thesis_tool import exporter, ollama_models
+from thesis_tool import exporter, ollama_models, pspp
+from thesis_tool.descriptive import MEASURES, prefixed
 from thesis_tool.fit import target_fit
 from thesis_tool.adapter import (
     CONDITIONS,
@@ -46,7 +49,7 @@ from thesis_tool.profiler import (
     LexicalProfiler,
     get_profiler,
 )
-from thesis_tool.storage import StudyStore
+from thesis_tool.storage import StudyStore, lf_text, text_file_id
 from thesis_tool.text_repairs import TextRepair
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -58,6 +61,7 @@ PARTICIPANT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 MAX_DISCIPLINE_CHARS = 80  # as the Discipline field on the analysis page
 # Study records and shutdown stay on this computer, also in --lan sessions.
 LOCAL_CLIENTS = {"127.0.0.1", "::1"}
+CSV_TYPE = "text/csv; charset=utf-8"
 
 
 # Screen wording only: forms, database and CSV keep the values in CONDITIONS.
@@ -234,7 +238,7 @@ def _adaptation_record(
         "missing_keywords": json.dumps(result.missing_keywords, ensure_ascii=False),
         **result.validation_metrics,
         **{
-            name: _json(value) if isinstance(value, list) else value
+            name: _json(value) if isinstance(value, list | dict) else value
             for name, value in result.measures.items()
         },
         "discipline": discipline,
@@ -279,6 +283,7 @@ APPROVAL_COPIES = (
     "source_level", "selected_level", "i_plus_1", "target_level",
     "original_word_count", "discipline", "source_composite_score",
     "glossed_keywords", "preserved_titles", "auto_explain_restored",
+    "source_lexical_score", *(f"source_{name}" for name in MEASURES),
 )  # fmt: skip
 # Raw and approved measures shown side by side on the result page.
 COMPARED = (
@@ -297,8 +302,16 @@ def pair_text(pair) -> str:
         f"{', approved' if pair.with_.approved else ''}) against “without i+1” text "
         f"{pair.without.level} ({pair.without.composite:.2f}"
         f"{', approved' if pair.without.approved else ''}), {pair.level_steps:+d} level "
-        f"step(s), gap {pair.gap:+.2f}."
+        f"step(s), gap {pair.gap:+.2f}." + exposure_text(pair)
     )
+
+
+def exposure_text(pair) -> str:
+    """The input-exposure warning of a pair, or nothing when readers meet each
+    keyword equally often."""
+    if not pair.exposure:
+        return ""
+    return f" Input exposure differs: readers meet {'; '.join(pair.exposure)}."
 
 
 def parse_repairs(raw: str) -> str | None:
@@ -310,6 +323,61 @@ def parse_repairs(raw: str) -> str | None:
     except ValidationError as error:
         raise ValueError("The list of text repairs was not valid.") from error
     return _json([repair.record() for repair in repairs])
+
+
+def _complete(adapter: Adapter, row: dict, cache: dict) -> dict:
+    """A copy of an adaptation or approval row with every measure it lacks worked out
+    in memory, for rows logged before the measure existed. The log is never written.
+    `cache` holds results by text, so a source shared by several rows is measured once.
+    """
+    if row.get("source_text") is None or row.get("adapted_text") is None:
+        return row  # a reading event
+    row = dict(row)
+    lemmas = json.loads(row["target_vocabulary_lemmas"] or "[]")
+    if row["event_type"] == "adaptation" and row["source_composite_score"] is None:
+        measured = adapter.remeasure(
+            row["source_text"], row["adapted_text"], lemmas, row["condition_group"]
+        )
+        row |= {
+            name: _json(value) if isinstance(value, list | dict) else value
+            for name, value in measured.items()
+            if row[name] is None
+        }
+    for prefix in ("source", "adapted"):
+        text = row[f"{prefix}_text"]
+        if row.get(f"{prefix}_target_counts") is None:  # measured before Session 4
+            key = ("describe", text, tuple(lemmas))
+            if key not in cache:
+                cache[key] = adapter.describe(text, lemmas)
+            row |= {
+                name: _json(value) if isinstance(value, dict) else value
+                for name, value in prefixed(prefix, cache[key]).items()
+                if row.get(name) is None
+            }
+        if row.get(f"{prefix}_lexical_score") is None:
+            key = ("lexical", text)
+            if key not in cache:
+                cache[key] = adapter.lexical_score(text)
+            row[f"{prefix}_lexical_score"] = cache[key]
+    return row
+
+
+def _completed(request: Request) -> tuple[list[dict], dict[int, dict]]:
+    """Every adaptation and its latest approval, with missing measures worked out."""
+    adapter, store, cache = request.app.state.adapter, request.app.state.store, {}
+    records = [_complete(adapter, row, cache) for row in store.adaptations()]
+    approvals = {
+        ref: _complete(adapter, row, cache) for ref, row in store.latest_approvals().items()
+    }
+    return records, approvals
+
+
+def _download(content: str | bytes, media_type: str, name: str) -> Response:
+    return Response(
+        content,
+        media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 def _record(request: Request, event_id: int) -> dict:
@@ -535,13 +603,26 @@ def create_app(
             "text_edited": int(edited),
             "measurement_version": MEASUREMENT_VERSION,
             **{
-                name: _json(value) if isinstance(value, list) else value
+                name: _json(value) if isinstance(value, list | dict) else value
                 for name, value in measured.items()
             },
         }
         store = request.app.state.store
         approval_id = store.append(approval)
         pair = check_record(record, store.adaptations(), store.latest_approvals())
+        # The whole "What changed" block, measured again on the approved text.
+        changes = templates.get_template("_changes.html").render(
+            comparison=request.app.state.adapter.compare(
+                record["source_text"],
+                text,
+                json.loads(record["target_vocabulary_lemmas"]),
+                json.loads(record["glossed_keywords"] or "[]"),
+                record["condition_group"],
+            ),
+            before_level=record["source_level"],
+            after_level=measured["adapted_level"],
+            version="approved",
+        )
         return {
             "approval_id": approval_id,
             "text": text,
@@ -552,6 +633,7 @@ def create_app(
                 "warnings": measured["warnings"],
             },
             "pair": None if pair is None else pair_text(pair),
+            "changes_html": changes,
         }
 
     @app.get("/api/models/status")
@@ -648,40 +730,38 @@ def create_app(
 
     @app.get("/admin/export.xlsx", dependencies=HOST_ONLY)
     def export_xlsx(request: Request):
-        adapter = request.app.state.adapter
-        store = request.app.state.store
-        records = []
-        for record in store.adaptations():
-            if record["source_composite_score"] is None:  # logged before the export
-                measured = adapter.remeasure(
-                    record["source_text"],
-                    record["adapted_text"],
-                    json.loads(record["target_vocabulary_lemmas"]),
-                    record["condition_group"],
-                )
-                record |= {
-                    name: _json(value) if isinstance(value, list | dict) else value
-                    for name, value in measured.items()
-                    if record[name] is None
-                }
-            records.append(record)
         name = f"STAT_study_export_{datetime.now():%Y-%m-%d}.xlsx"
-        return Response(
-            exporter.workbook(records, store.latest_approvals()),
-            media_type=exporter.XLSX_TYPE,
-            headers={"Content-Disposition": f'attachment; filename="{name}"'},
-        )
+        return _download(exporter.workbook(*_completed(request)), exporter.XLSX_TYPE, name)
 
     # The flat log of every event, reading times included, for scripts and tests.
     @app.get("/admin/export.csv", dependencies=HOST_ONLY)
     def export_csv(request: Request):
-        return Response(
-            request.app.state.store.export_csv(),
-            media_type="text/csv; charset=utf-8",
-            headers={
-                "Content-Disposition": 'attachment; filename="study_records.csv"'
-            },
-        )
+        adapter, store, cache = request.app.state.adapter, request.app.state.store, {}
+        rows = [_complete(adapter, row, cache) for row in store.events()]
+        return _download(store.export_csv(rows), CSV_TYPE, "study_records.csv")
+
+    # The measures for GNU PSPP (which cannot read .xlsx) and the syntax to read them.
+    @app.get("/admin/export_pspp.csv", dependencies=HOST_ONLY)
+    def export_pspp(request: Request):
+        return _download(pspp.data_csv(*_completed(request)), CSV_TYPE, pspp.CSV_NAME)
+
+    @app.get("/admin/export_pspp.sps", dependencies=HOST_ONLY)
+    def export_pspp_syntax(request: Request):
+        return _download(pspp.syntax(), "text/plain; charset=utf-8", pspp.SPS_NAME)
+
+    # Every passage once, named by its text file ID, for TAALES, TAALED or reading.
+    @app.get("/admin/export_texts.zip", dependencies=HOST_ONLY)
+    def export_texts(request: Request):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            texts = {}
+            for row in request.app.state.store.events():
+                for text in (row["source_text"], row["adapted_text"]):
+                    if text is not None:
+                        texts[text_file_id(text)] = lf_text(text)
+            for name, text in sorted(texts.items()):
+                archive.writestr(f"{name}.txt", text.encode("utf-8"))
+        return _download(buffer.getvalue(), "application/zip", "STAT_texts.zip")
 
     return app
 

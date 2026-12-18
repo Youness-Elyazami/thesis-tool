@@ -81,6 +81,15 @@ MEASURES = (
     "target_occurrences", "target_counts",
 )  # fmt: skip
 
+COUNTS = frozenset({"zipf_unlisted", "zipf_unlisted_full", "target_occurrences"})
+
+
+def column_type(name: str) -> str:
+    """SQLite type of a measure's study-log column; every one is nullable."""
+    if name == "target_counts":
+        return "TEXT"  # JSON object: keyword -> occurrences
+    return "INTEGER" if name in COUNTS else "REAL"
+
 
 def is_content_incl_names(token: Token) -> bool:
     """A noun, proper noun, verb, adjective or adverb that is not a spaCy stop word.

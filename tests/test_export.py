@@ -43,21 +43,44 @@ HEADERS = [
     "Source Words per Sentence", "Adapted Words per Sentence",
     "Source Subordinate Clauses per Sentence",
     "Adapted Subordinate Clauses per Sentence",
-    "Source B2–C2 Content Words (%)", "Adapted B2–C2 Content Words (%)",
+    "Source B2–C2 Content Words (%) (incl. target words)",
+    "Adapted B2–C2 Content Words (%) (incl. target words)",
     "Keywords Protected (Count)", "Keywords Survived (Count)",
     "Comma Glosses Requested", "Comma Glosses Detected", "Model & Attempts",
     "Explain Restored Keywords Automatically", "Approved", "Approved CEFR Level",
     "Approved Composite Score", "Approved Words", "Approved Text Edited", "Reviewer ID",
     "Latency (ms)", "Protected Keywords & Outcomes", "Preserved Titles & References",
     "Removed B2–C2 Words", "Introduced B2–C2 Words", "Warnings", "Text Repairs",
-    "Source Text", "Adapted Text",
+    "Source Text", "Adapted Text", "Approved Text", "Text Measured (Approved or Raw)",
+    "Source MATTR-50 All Words (excl. target words)",
+    "Final MATTR-50 All Words (excl. target words)",
+    "Source MATTR-50 Content Words (excl. target words)",
+    "Final MATTR-50 Content Words (excl. target words)",
+    "Source Adjacent-Sentence Content Overlap (whole text)",
+    "Final Adjacent-Sentence Content Overlap (whole text)",
+    "Source Repeated Content Words (%) (whole text)",
+    "Final Repeated Content Words (%) (whole text)",
+    "Source Connectives per 100 Words (whole text)",
+    "Final Connectives per 100 Words (whole text)",
+    "Source Connectives per 100 Words without and/or (whole text)",
+    "Final Connectives per 100 Words without and/or (whole text)",
+    "Source Lexical Score (of 6) (incl. target words)",
+    "Final Lexical Score (of 6) (incl. target words)",
+    "Source B2–C2 Content Tokens (%) (excl. target words)",
+    "Final B2–C2 Content Tokens (%) (excl. target words)",
+    "Source Mean Zipf, Content Words (excl. target words)",
+    "Final Mean Zipf, Content Words (excl. target words)",
+    "Source Target-Word Occurrences", "Final Target-Word Occurrences",
+    "Target-Word Occurrences per Keyword",
 ]  # fmt: skip
+MEASURE_HEADERS = HEADERS[HEADERS.index("Text Measured (Approved or Raw)") + 1 : -3]
 NUMERIC = [
     "Source Composite Score", "Adapted Composite Score", "Source Words",
     "Adapted Words", "Word Count Change (%)", "Source Words per Sentence",
     "Adapted Words per Sentence", "Source Subordinate Clauses per Sentence",
-    "Adapted Subordinate Clauses per Sentence", "Source B2–C2 Content Words (%)",
-    "Adapted B2–C2 Content Words (%)", "Keywords Protected (Count)",
+    "Adapted Subordinate Clauses per Sentence",
+    "Source B2–C2 Content Words (%) (incl. target words)",
+    "Adapted B2–C2 Content Words (%) (incl. target words)", "Keywords Protected (Count)",
     "Keywords Survived (Count)", "Comma Glosses Requested", "Comma Glosses Detected",
     "Latency (ms)",
 ]  # fmt: skip
@@ -156,7 +179,7 @@ def test_metrics_are_stored_as_numbers(client, fake):
     )
 
 
-def test_full_texts_are_kept_wrapped_and_no_cell_is_none(client, fake):
+def test_full_texts_are_kept_wrapped_and_only_missing_numbers_are_blank(client, fake):
     adapt(client, fake)
     adapt(client, fake, condition_group="control", discipline="")
 
@@ -170,10 +193,16 @@ def test_full_texts_are_kept_wrapped_and_no_cell_is_none(client, fake):
         assert cell.alignment.wrap_text and cell.alignment.vertical == "top"
     for cell in cells(ws, "Participant ID") + cells(ws, "Source Words"):
         assert cell.alignment.vertical == "center"
+    numeric = {h for h, _, _, fmt in exporter.COLUMNS if fmt is not None}
     for row in (first, control):
         for column, value in row.items():
+            if column in numeric:  # Session 4: a missing number is an empty cell
+                assert value is None or isinstance(value, int | float | datetime), column
+                continue
             assert value is not None, column
             assert str(value).strip().lower() not in ("none", "nan", "null", ""), column
+    # A 20-word text is too short for a 50-word MATTR window: blank, never a dash.
+    assert first["Source MATTR-50 All Words (excl. target words)"] is None
     assert control["Discipline"] == "—"
     assert first["Discipline"] == "Applied Linguistics"
 
@@ -241,7 +270,7 @@ def test_status_cells_pair_text_with_colour(client, fake, db_path):
     (warning, *_) = cells(ws, "Warnings")
 
     assert [c.value for c in fits] == ["—", "Exact", "Close", "Off"]
-    assert [r["Level Difference (half-steps)"] for r in rows(ws)] == ["—", 0, 1, -2]
+    assert [r["Level Difference (half-steps)"] for r in rows(ws)] == [None, 0, 1, -2]
     assert fits[1].fill.fgColor.rgb.endswith("E6F4EA")
     assert fits[1].font.color.rgb.endswith("137333")
     assert fits[3].fill.fgColor.rgb.endswith("FEF7E0")
@@ -418,11 +447,11 @@ def test_pair_check_columns_compare_each_text_with_its_latest_partner(client, fa
     ]  # fmt: skip
 
     assert found == [
-        ("—", "—", "—", "—", 2),
+        ("—", None, None, None, 2),
         ("Pass", 2.70, 2.98, 0.28, 2),
         ("Pass", 2.70, 2.98, 0.28, 2),
-        ("No partner yet", "—", 2.98, "—", 2),
-        ("—", "—", "—", "—", "—"),
+        ("No partner yet", None, 2.98, None, 2),
+        ("—", None, None, None, None),
     ]
     fills = [c.fill.fgColor.rgb[-6:] for c in cells(ws, "Pair Check")]
     assert fills[1] == exporter.GOOD[0]

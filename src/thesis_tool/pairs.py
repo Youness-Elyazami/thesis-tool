@@ -10,6 +10,9 @@ Approved texts come first (Session 3): the partner is the latest adaptation that
 an approval, and only without one the latest unapproved adaptation, so an abandoned
 draft cannot shadow an approved study text. A text with an approval is measured on
 its latest approved version.
+
+Input exposure (Session 4): the check also lists every protected keyword that readers
+of the two texts meet a different number of times.
 """
 
 import json
@@ -17,6 +20,7 @@ import math
 from typing import Literal, NamedTuple
 
 from thesis_tool.adapter import EXPERIMENTAL, EXPERIMENTAL_I_PLUS_1
+from thesis_tool.descriptive import exposure_differences
 from thesis_tool.profiler import GRANULAR_LEVELS
 
 # Each level between A1 and C2 spans 0.50 composite points (level_from_score), so
@@ -33,6 +37,7 @@ class PairText(NamedTuple):
     level: str
     composite: float
     approved: bool = False  # measured on the latest approved text
+    counts: dict[str, int] | None = None  # keyword -> occurrences; None in old rows
 
 
 class PairCheck(NamedTuple):
@@ -43,6 +48,7 @@ class PairCheck(NamedTuple):
     gap: float | None = None  # i+1 composite minus partner composite
     level_ok: bool | None = None
     gap_ok: bool | None = None
+    exposure: list[str] = []  # keywords whose count differs between the two texts
 
 
 def pair_check(without: PairText | None, with_: PairText | None) -> PairCheck:
@@ -53,7 +59,8 @@ def pair_check(without: PairText | None, with_: PairText | None) -> PairCheck:
     gap = round(with_.composite - without.composite, 2)  # scores are logged to 0.01
     level_ok, gap_ok = steps >= MIN_LEVEL_STEPS, gap >= MIN_PAIR_GAP
     status = "Pass" if level_ok and gap_ok else "Fail"
-    return PairCheck(status, without, with_, steps, gap, level_ok, gap_ok)
+    exposure = exposure_differences(without.counts, with_.counts)
+    return PairCheck(status, without, with_, steps, gap, level_ok, gap_ok, exposure)
 
 
 def pair_key(record: dict) -> tuple | None:
@@ -106,7 +113,13 @@ def _text(record: dict | None, approvals: dict[int, dict]) -> PairText | None:
     row = approval or record
     if row["adapted_composite_score"] is None:
         return None
-    return PairText(row["adapted_level"], row["adapted_composite_score"], bool(approval))
+    counts = row.get("adapted_target_counts")
+    return PairText(
+        row["adapted_level"],
+        row["adapted_composite_score"],
+        bool(approval),
+        None if counts is None else json.loads(counts),
+    )
 
 
 def _check(

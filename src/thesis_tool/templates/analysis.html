@@ -44,6 +44,15 @@
     <div><dt>Subordinate clauses/sentence</dt><dd>{{ d.syntactic.clauses_per_sentence }}</dd></div>
     <div><dt>Words / Sentences</dt><dd>{{ analysis.word_count }} / {{ d.syntactic.sentence_count }}</dd></div>
   </dl>
+  <div class="block sophistication" role="group" aria-labelledby="sophistication-title">
+    <h3 id="sophistication-title">Lexical sophistication</h3>
+    <dl class="stats">
+      <div><dt>Lexical score (of 6)</dt><dd>{{ d.lexical_score if d.lexical_score is not none else "n/a" }}</dd><small class="muted">part of the composite</small></div>
+      <div><dt>B2–C2 content tokens (%)</dt><dd>{{ "%.1f"|format(analysis.described.b2_c2_token_pct) if analysis.described.b2_c2_token_pct is not none else "n/a" }}</dd><small class="muted">descriptive, overlaps with the lexical score</small></div>
+      <div><dt>Mean Zipf, content words</dt><dd>{{ "%.2f"|format(analysis.described.mean_zipf_content) if analysis.described.mean_zipf_content is not none else "n/a" }}</dd><small class="muted">descriptive; higher = more common</small></div>
+    </dl>
+    <small class="muted">Whole source text, target words included: you choose them below. From Step 3 on, the two descriptive values leave the target words out.</small>
+  </div>
   <div class="block">
     <h3>Why this level</h3>
     <p>{{ d.reasoning }}</p>

@@ -9,12 +9,15 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import run_stress  # noqa: E402
 
+from thesis_tool.storage import text_file_id  # noqa: E402
+
 
 @pytest.fixture
 def stress(monkeypatch, tmp_path):
     """run_stress with the model, profiler and git replaced: records the ids it runs."""
     corpus = tmp_path / "corpus.json"
-    passages = [{"id": f"P{n:02d}", "keywords": []} for n in range(1, 6)]
+    # Any passages file: "keywords" and "discipline" may be left out.
+    passages = [{"id": f"P{n:02d}"} for n in range(1, 6)]
     corpus.write_text(json.dumps({"passages": passages}), encoding="utf-8")
     ran: list[str] = []
 
@@ -22,11 +25,24 @@ def stress(monkeypatch, tmp_path):
         ran.append(passage["id"])
         row = {"source_level": "B2", "adapted_level": "A2", "missing_keywords": "[]",
                "elapsed_ms": 1}  # fmt: skip
-        return {"id": passage["id"], "summary_row": row}
+        counts = {"lake": 2}
+        return {
+            "id": passage["id"], "summary_row": row,
+            "source_text": "A lake.\r\nA lake.", "adapted_text": "A lake.",
+            "adaptation": {"measures": {"source_target_counts": counts,
+                                        "adapted_target_counts": {"lake": 1}}},
+            "keyword_verification": {"attempt_log": []},
+        }  # fmt: skip
+
+    class NoAdapter:  # nothing to watch: run_passage is replaced
+        def _rewrite(self, *_):
+            raise AssertionError
+
+        _verify = _rewrite
 
     monkeypatch.setattr(run_stress, "run_passage", run_passage)
     monkeypatch.setattr(run_stress, "get_profiler", lambda: None)
-    monkeypatch.setattr(run_stress, "Adapter", lambda *_: None)
+    monkeypatch.setattr(run_stress, "Adapter", lambda *_: NoAdapter())
     monkeypatch.setattr(run_stress, "chat_client", lambda _url: None)
     monkeypatch.setattr(run_stress, "commit", lambda: "abc1234")
 
@@ -114,3 +130,71 @@ def test_auto_explain_is_off_unless_asked_and_recorded_in_the_settings(stress, e
     _, out = main("--limit", "1", *extra)
     audit = json.loads((out / run_stress.AUDIT_NAME).read_text(encoding="utf-8"))
     assert audit["settings"]["auto_explain"] is expected
+
+
+def test_each_result_records_exposure_auto_explain_and_file_ids(stress):
+    main, _ = stress
+    _, out = main("--limit", "1", "--auto-explain")
+    (line,) = (out / run_stress.JSONL_NAME).read_text(encoding="utf-8").splitlines()
+    result = json.loads(line)
+
+    assert result["exposure"] == {"source": {"lake": 2}, "adapted": {"lake": 1}}
+    assert result["auto_explain"] is True
+    assert result["source_text_file_id"] == text_file_id("A lake.\nA lake.")
+    assert result["final_text_file_id"] == text_file_id("A lake.")
+    assert result["attempts"] == []
+    assert result["keyword_meta"] == []  # the passage had no "keywords" entry
+
+
+def test_attempt_logging_records_every_attempt_and_changes_nothing():
+    from fakes import FakeOllama
+    from thesis_tool.adapter import Adapter
+    from thesis_tool.profiler import get_profiler
+
+    profiler = get_profiler()
+    source = (
+        "The meticulous researchers decided to abandon the plausible plan because "
+        "their dog was sick and the weather was very bad."
+    )
+    # The first reply copies the source (a failed check), the second is accepted.
+    replies = [
+        {"adapted_text": source},
+        {"adapted_text": "The careful researchers chose to stop the plausible plan "
+                         "because their dog was ill and the weather was bad."},
+    ]  # fmt: skip
+    entry = {"id": "T1", "discipline": "", "source_text": source, "target_keywords": ["plausible"]}
+    settings = {"condition": "experimental_i_plus_1", "target_level": "A2+",
+                "model": "qwen3.5:9b", "auto_explain": False}  # fmt: skip
+    outcomes = []
+    for watched in (False, True):
+        fake = FakeOllama()
+        fake.replies.extend(replies * 4)
+        adapter = Adapter(profiler, fake)
+        blocks = run_stress.watch_attempts(adapter) if watched else None
+        result = run_stress.run_passage(profiler, adapter, entry, settings)
+        outcomes.append((result["adapted_text"], len(fake.calls)))
+    rows = run_stress.attempt_rows(profiler, blocks, result["keyword_verification"]["attempt_log"])
+
+    assert outcomes[0] == outcomes[1]  # watching changed neither the text nor the calls
+    assert [r["attempt"] for r in rows] == list(range(1, len(rows) + 1))
+    assert len(rows) >= 2 and sum(r["won"] for r in rows) == 1
+    first = rows[0]
+    assert "copy" in first["failed_checks"] and not first["won"]
+    assert set(first) == {
+        "block", "attempt", "block_composite", "block_level", "hard_words",
+        "missing_keywords", "negation_losses", "numbers_losses", "caution_losses",
+        "failed_checks", "won",
+    }  # fmt: skip
+    assert isinstance(first["block_composite"], float) and first["block_level"]
+
+
+def test_check_pairs_reads_a_jsonl_file_or_an_audit_file(tmp_path, capsys):
+    lower = write_run(tmp_path / "a", {"P1": ("A2+", "A2+", 2.5)})
+    upper = write_run(tmp_path / "b", {"P1": ("B1", "B1", 2.9)})
+    rows = [json.loads(line) for line in (upper / "results.jsonl").read_text().splitlines()]
+    audit = tmp_path / "audit.json"
+    audit.write_text(json.dumps({"settings": {}, "results": rows}), encoding="utf-8")
+
+    assert check_pairs.main([str(lower / "results.jsonl"), str(audit)]) == 0
+
+    assert "Pass (both parts): 1 of 1 (100%; 95% Wilson CI 20.7% to 100.0%)" in capsys.readouterr().out

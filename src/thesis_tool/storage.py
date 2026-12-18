@@ -1,11 +1,14 @@
 """Append-only study log: SQLite (WAL) with a flat CSV export."""
 
 import csv
+import hashlib
 import io
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
+
+from thesis_tool.descriptive import MEASURES, column_type
 
 COLUMNS = {
     "event_type": "TEXT NOT NULL",  # "adaptation", "approval" or "reading"
@@ -82,13 +85,36 @@ COLUMNS = {
     # Reading rows: "approved" or "raw", and the id of the row whose text was shown.
     "shown_version": "TEXT",
     "shown_event_id": "INTEGER",
+    # Session 4: descriptive measures (thesis_tool.descriptive) of the source and of
+    # the adapted text (in an approval row, the approved text). Empty in older rows,
+    # which every export measures in memory without writing to them.
+    **{
+        f"{prefix}_{name}": column_type(name)
+        for prefix in ("source", "adapted")
+        for name in MEASURES
+    },
 }
 HEADER = ["id", *COLUMNS]
+# Worked out at export, never stored: the .txt names of the passages a row measures.
+FILE_ID_COLUMNS = ["source_text_file_id", "final_text_file_id"]
 HISTORY_COLUMNS = (
     "id, session_timestamp_utc, participant_id, condition_group, source_level, "
     "adapted_level, original_word_count, adapted_word_count, slm_model_name, "
     "substr(source_text, 1, 120) AS excerpt"
 )
+
+
+def text_file_id(text: str) -> str:
+    """The file name, without ".txt", of a passage whenever STAT exports one: "stat_"
+    and the first 16 hex digits of the SHA-256 of its UTF-8 text with LF line ends.
+    The same text always gets the same name, so TAALES or TAALED output joins the
+    exports row by row, old rows included."""
+    return "stat_" + hashlib.sha256(lf_text(text).encode("utf-8")).hexdigest()[:16]
+
+
+def lf_text(text: str) -> str:
+    """A passage as it is written to its .txt file: LF line ends only."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
 
 
 def _safe_cell(value: object) -> object:
@@ -178,11 +204,20 @@ class StudyStore:
         with self._connect() as db:
             return {row["ref_event_id"]: dict(row) for row in db.execute(query)}
 
-    def export_csv(self) -> str:
+    def events(self) -> list[dict]:
+        """Every event in full, oldest first."""
+        with self._connect() as db:
+            return [dict(row) for row in db.execute("SELECT * FROM events ORDER BY id")]
+
+    def export_csv(self, rows: list[dict] | None = None) -> str:
+        """Every event (or the given rows) as CSV, with the two text file IDs: the
+        source and the text whose adapted_* columns the row measures (generated,
+        approved or shown)."""
         buffer = io.StringIO()
         writer = csv.writer(buffer)
-        writer.writerow(HEADER)
-        with self._connect() as db:
-            for row in db.execute(f"SELECT {', '.join(HEADER)} FROM events ORDER BY id"):
-                writer.writerow(_safe_cell(value) for value in row)
+        writer.writerow(HEADER + FILE_ID_COLUMNS)
+        for row in self.events() if rows is None else rows:
+            texts = (row.get("source_text"), row.get("adapted_text"))
+            ids = [text_file_id(text) if text is not None else "" for text in texts]
+            writer.writerow([*(_safe_cell(row.get(name)) for name in HEADER), *ids])
         return buffer.getvalue()

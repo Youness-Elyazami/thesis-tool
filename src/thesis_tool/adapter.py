@@ -7,7 +7,7 @@ import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterable
-from typing import Annotated, Literal, NamedTuple, Protocol
+from typing import Annotated, Any, Literal, NamedTuple, Protocol
 
 import httpx
 import ollama
@@ -21,6 +21,7 @@ from pydantic import (
 from spacy.lang.en.stop_words import STOP_WORDS
 from spacy.tokens import Token
 
+from thesis_tool.descriptive import describe, prefixed
 from thesis_tool.meaning_checks import (
     LOSS_KINDS,
     NEGATION,
@@ -426,6 +427,8 @@ class Analysis(BaseModel):
     drawer_items: list[DrawerItem] = []
     titles: list[DetectedTitle] = []  # kept verbatim unless the researcher deletes one
     warnings: list[str]
+    # Descriptive measures of the whole source (no target words chosen yet).
+    described: dict[str, Any] = {}
 
 
 class BlockRewrite(NamedTuple):
@@ -490,12 +493,17 @@ class ComparisonRow(BaseModel):
     before: str
     after: str
     advanced_words: bool = False  # a list of B2, C1 or C2 words
+    note: str = ""  # what the measure includes, or what it means, in one line
 
 
 class Comparison(BaseModel):
     rows: list[ComparisonRow]
     glosses: dict[str, str]  # keyword lemma -> inline gloss detected after it
     change_summary: str
+    # Session 4, shown collapsed: descriptive measures that are not CEFR results, and
+    # automatic sense cues that are not results at all.
+    description_rows: list[ComparisonRow] = []
+    exploratory_rows: list[ComparisonRow] = []
 
 
 class AdaptationResult(BaseModel):
@@ -526,7 +534,8 @@ class AdaptationResult(BaseModel):
     attempt_log: list[dict] = []
     preserved_titles: list[str] = []  # drawer titles the prompt said to keep verbatim
     # Composite scores, B2-C2 shares and changed B2-C2 words, for the study export.
-    measures: dict[str, float | list[str] | None] = {}
+    # Session 4: every descriptive measure of both texts, "source_" and "adapted_".
+    measures: dict[str, Any] = {}
     # "Explain restored keywords automatically"; None for control, which has no rewrite.
     auto_explain: bool | None = None
 
@@ -1032,18 +1041,105 @@ def _na(value: float | None) -> float | str:
     return "n/a" if value is None else value
 
 
+def _shown(value: float | None, digits: int) -> str:
+    return "n/a" if value is None else f"{value:.{digits}f}"
+
+
+# Step 3 rows after the composite: (label, note, measure key, decimals). The lexical
+# score is part of the composite; the other two leave the target words out.
+SOPHISTICATION_ROWS = (
+    ("Lexical score (of 6)", "part of the composite, includes target words", None, 2),
+    (
+        "B2–C2 content tokens (%)",
+        "descriptive, without target words, overlaps with the lexical score",
+        "b2_c2_token_pct",
+        1,
+    ),
+    (
+        "Mean Zipf frequency, content words",
+        "descriptive, without target words, overlaps with the lexical score; "
+        "higher = more common",
+        "mean_zipf_content",
+        2,
+    ),
+)
+# The collapsed "Text description (not CEFR results)": (label, explanation, key, decimals).
+DESCRIPTION_ROWS = (
+    (
+        "MATTR-50, all words",
+        "Without target words. Mean share of different words in every run of 50 words; "
+        "lower diversity does not by itself mean simpler.",
+        "mattr50_all",
+        3,
+    ),
+    (
+        "MATTR-50, content words",
+        "Without target words. The same over nouns, names, verbs, adjectives and adverbs.",
+        "mattr50_content",
+        3,
+    ),
+    (
+        "Adjacent-sentence content overlap",
+        "Whole text. Share of each sentence's content words that the sentence before "
+        "also used: surface lexical/topic overlap, not discourse cohesion.",
+        "adjacent_content_overlap",
+        3,
+    ),
+    (
+        "Repeated content words (%)",
+        "Whole text. Vocabulary recycling: content words whose lemma occurs more than once.",
+        "repeated_content_pct",
+        1,
+    ),
+    (
+        "Connectives per 100 words (total / without and, or)",
+        "Whole text. A surface sign of clause linkage; ambiguous “since” and "
+        "“while” are counted.",
+        "connectives",
+        1,
+    ),
+)
+EXPLORATORY_NOTE = "Automatic sense guesses are often wrong. Check by hand."
+
+
+def _connectives(measures: dict) -> str:
+    total, plain = measures["connectives_per_100"], measures["connectives_no_and_or_per_100"]
+    return f"{_shown(total, 1)} / {_shown(plain, 1)}"
+
+
+def _described_rows(rows: tuple, before: dict, after: dict) -> list[ComparisonRow]:
+    return [
+        ComparisonRow(
+            metric=label,
+            note=note,
+            before=_connectives(before) if key == "connectives" else _shown(before[key], digits),
+            after=_connectives(after) if key == "connectives" else _shown(after[key], digits),
+        )
+        for label, note, key, digits in rows
+    ]
+
+
 def _table_rows(
     before: TextDiagnosis,
     after: TextDiagnosis,
     original: int,
     count: int,
-    depth: tuple[PolysemyProfile, PolysemyProfile],
     mwe: tuple[MweProfile, MweProfile],
+    described: tuple[dict, dict],
 ) -> list[ComparisonRow]:
+    """The main Step 3 rows; every "After" value describes the same text."""
     delta = (count - original) / original * 100
+    label, note, _, digits = SOPHISTICATION_ROWS[0]
+    head = [
+        ComparisonRow(metric="Measured CEFR level", before=str(before.overall_level),
+                      after=str(after.overall_level)),
+        ComparisonRow(metric="Composite score (of 6)", before=str(before.composite_score),
+                      after=str(after.composite_score)),
+        ComparisonRow(metric=label, note=note, before=_shown(before.lexical_score, digits),
+                      after=_shown(after.lexical_score, digits)),
+        *_described_rows(SOPHISTICATION_ROWS[1:], *described),
+    ]  # fmt: skip
     measures = [
-        ("Measured CEFR level", before.overall_level, after.overall_level),
-        ("Composite score (of 6)", before.composite_score, after.composite_score),
         ("Words", original, f"{count} ({delta:+.2f}%)"),
         (
             "Words per sentence",
@@ -1055,15 +1151,10 @@ def _table_rows(
             before.syntactic.clauses_per_sentence,
             after.syntactic.clauses_per_sentence,
         ),
-        (
-            "Polysemous content words (%)",
-            *(p.polysemy_score if p.polysemy_score is not None else "n/a" for p in depth),
-        ),
-        ("Secondary-sense usages", *(p.secondary_usages for p in depth)),
         ("Multi-word expressions", *(_na(p.mwe_count) for p in mwe)),
         ("MWE density (per 100 words)", *(_na(p.mwe_density) for p in mwe)),
     ]
-    rows = [
+    rows = head + [
         ComparisonRow(metric=metric, before=str(old), after=str(new))
         for metric, old, new in measures
     ]
@@ -1075,6 +1166,22 @@ def _table_rows(
             advanced_words=True,
         )
         for band in ADVANCED_BANDS
+    ]
+
+
+def _exploratory_rows(depth: tuple[PolysemyProfile, PolysemyProfile]) -> list[ComparisonRow]:
+    """WordNet sense cues: unverified, never exported or summarised."""
+    return [
+        ComparisonRow(
+            metric="Polysemous content words (%)",
+            before=str(_na(depth[0].polysemy_score)),
+            after=str(_na(depth[1].polysemy_score)),
+        ),
+        ComparisonRow(
+            metric="Secondary-sense usages",
+            before=str(depth[0].secondary_usages),
+            after=str(depth[1].secondary_usages),
+        ),
     ]
 
 
@@ -1330,6 +1437,7 @@ class Adapter:
         condition: str,
     ) -> Comparison:
         """Measure a stored source and adaptation again and describe the changes."""
+        described = self.describe(source, lemmas), self.describe(adapted, lemmas)
         return self._comparison(
             self._profiler.diagnose(source),
             self._profiler.diagnose(adapted),
@@ -1343,7 +1451,16 @@ class Adapter:
             lemmas,
             requested,
             condition,
+            described,
         )
+
+    def describe(self, text: str, lemmas: list[str]) -> dict:
+        """The descriptive measures of one text, target words `lemmas` left out."""
+        return describe(self._profiler, text, lemmas)
+
+    def lexical_score(self, text: str) -> float:
+        """The composite's lexical score of a whole text, target words included."""
+        return self._profiler.diagnose(text).lexical_score
 
     def remeasure(
         self, source: str, adapted: str, lemmas: list[str], condition: str
@@ -1396,6 +1513,8 @@ class Adapter:
         return {
             "adapted_level": after.overall_level,
             "adapted_composite_score": after.composite_score,
+            "adapted_lexical_score": after.lexical_score,
+            **prefixed("adapted", self.describe(text, lemmas)),
             "adapted_word_count": count,
             "word_diff_pct": round((count - original) / original * 100, 2) if original else None,
             "within_parity": within_parity(original, count),
@@ -1430,6 +1549,7 @@ class Adapter:
         lemmas: list[str],
         requested: list[str],
         condition: str,
+        described: tuple[dict, dict],
     ) -> Comparison:
         glosses = self._glosses(lemmas, source, adapted, condition)
         if condition == "control":
@@ -1441,10 +1561,12 @@ class Adapter:
             summary = _change_summary(before, after, lemmas, requested, glosses)
         return Comparison(
             rows=_table_rows(
-                before, after, word_count(source), word_count(adapted), depth, mwe
+                before, after, word_count(source), word_count(adapted), mwe, described
             ),
             glosses=glosses,
             change_summary=summary,
+            description_rows=_described_rows(DESCRIPTION_ROWS, *described),
+            exploratory_rows=_exploratory_rows(depth),
         )
 
     # --- pre-adaptation analysis ---
@@ -1553,6 +1675,7 @@ class Adapter:
             ],
             mwe_keywords=mwe_keywords,
             warnings=warnings,
+            described=self.describe(text, []),
             **(opinion.model_dump(exclude={"suggested_keywords"}) if opinion else {}),
         )
 
@@ -1745,6 +1868,13 @@ class Adapter:
         original = word_count(text)
         # Exempt from the word ceiling in every block, wherever the source had them.
         protected = [r.keyword for r in reports if r.in_source]
+        if is_control and not protected:
+            warnings.append(
+                "This control text has no target words. The diversity and "
+                "sophistication measures leave the target words out, so enter the same "
+                "target words as for the experimental texts of this source, or its "
+                "measures cannot be compared with theirs."
+            )
         if is_control:
             rewrites = [
                 BlockRewrite(block, 0, [], {}, 0, 0.0, {}) for block in blocks
@@ -1927,6 +2057,8 @@ class Adapter:
         )
         mwe = self._profiler.mwe_profile(text), self._profiler.mwe_profile(adapted)
         present = [r for r in reports if r.in_source]
+        lemmas = [r.lemma for r in present]
+        described = self.describe(text, lemmas), self.describe(adapted, lemmas)
         return AdaptationResult(
             source_text=text,
             adapted_text=adapted,
@@ -1950,7 +2082,9 @@ class Adapter:
             model=model,
             warnings=warnings,
             preserved_titles=titles,
-            measures=text_measures(before, after),
+            measures=text_measures(before, after)
+            | prefixed("source", described[0])
+            | prefixed("adapted", described[1]),
             comparison=self._comparison(
                 before,
                 after,
@@ -1958,9 +2092,10 @@ class Adapter:
                 mwe,
                 text,
                 adapted,
-                [r.lemma for r in present],
+                lemmas,
                 requested,  # a requested gloss the text lacks is named as missing
                 condition,
+                described,
             ),
             validation_metrics=_validation_metrics(
                 before,

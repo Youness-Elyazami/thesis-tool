@@ -1023,13 +1023,27 @@ def test_comparison_table_covers_every_measure(profiler):
     result, _ = run(profiler, [reply(REWRITE)] * 2)
 
     table = rows(result)
+    # Session 4: three sophistication rows follow the composite; the polysemy cues
+    # left the main table for the exploratory section.
     assert list(table) == [
-        "Measured CEFR level", "Composite score (of 6)", "Words",
+        "Measured CEFR level", "Composite score (of 6)", "Lexical score (of 6)",
+        "B2–C2 content tokens (%)", "Mean Zipf frequency, content words", "Words",
         "Words per sentence", "Subordinate clauses per sentence",
-        "Polysemous content words (%)", "Secondary-sense usages",
         "Multi-word expressions", "MWE density (per 100 words)",
         "B2 words", "C1 words", "C2 words",
     ]
+    notes = {row.metric: row.note for row in result.comparison.rows}
+    assert notes["Lexical score (of 6)"] == "part of the composite, includes target words"
+    assert notes["B2–C2 content tokens (%)"].startswith("descriptive, without target words")
+    assert [r.metric for r in result.comparison.exploratory_rows] == [
+        "Polysemous content words (%)", "Secondary-sense usages",
+    ]
+    assert [r.metric for r in result.comparison.description_rows] == [
+        "MATTR-50, all words", "MATTR-50, content words",
+        "Adjacent-sentence content overlap", "Repeated content words (%)",
+        "Connectives per 100 words (total / without and, or)",
+    ]
+    assert not any("MTLD" in r.metric for r in result.comparison.description_rows)
     assert table["Measured CEFR level"] == (result.source_level, result.adapted_level)
     assert table["Words"] == ("20", "20 (+0.00%)")
     assert table["Words per sentence"][0] == "20.0"
@@ -3670,3 +3684,25 @@ def test_explain_in_commas_chosen_by_the_researcher_still_works_when_off(profile
 def test_control_records_no_auto_explain_setting(profiler):
     result, _ = run(profiler, [], condition="control", auto_explain=True)
     assert result.auto_explain is None
+
+
+# --- Session 4: descriptive measures and target words ---
+
+
+def test_control_without_target_words_is_warned(profiler):
+    result, _ = run(profiler, [], condition="control")
+    assert any("no target words" in w for w in result.warnings)
+
+
+def test_control_with_target_words_gets_no_target_warning(profiler):
+    result, _ = run(profiler, [], condition="control", keywords=["plausible"])
+    assert not any("no target words" in w for w in result.warnings)
+
+
+def test_adaptation_stores_the_descriptive_measures_of_both_texts(profiler):
+    result, _ = run(profiler, [], condition="control", keywords=["plausible"])
+    measures = result.measures
+    assert measures["source_target_counts"] == measures["adapted_target_counts"]
+    assert set(measures["source_target_counts"]) == {"plausible"}
+    for name in ("mattr50_all_full", "connectives_per_100", "b2_c2_token_pct"):
+        assert f"source_{name}" in measures and f"adapted_{name}" in measures

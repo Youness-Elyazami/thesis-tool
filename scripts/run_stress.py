@@ -1,9 +1,17 @@
-"""Stress-test STAT's adaptation pipeline on the 100-passage B2 corpus.
+"""Stress-test STAT's adaptation pipeline on a passages file (default: the 100-passage B2 corpus).
 
 Runs each passage through `run_benchmark.run_passage` (the same `Adapter.analyze`
 then `Adapter.adapt` path as the web UI) and flushes every result as soon as it is
 done: one line appended to results.jsonl and an atomic rewrite of the running
 stress_full_audit.json. An interrupted run resumes by skipping finished ids.
+
+Any JSON file {"passages": [{"id", "source_text", "target_keywords", ...}]} works;
+"discipline" and "keywords" are optional. Each result also holds the descriptive
+measures (adaptation.measures), the target-word counts of source and adapted text
+("exposure"), the auto-explain setting, the two text file IDs and every model
+attempt of every block ("attempts": block composite and level, hard words, missing
+keywords, meaning losses, and which attempt won). Recording the attempts only
+observes the adapter; generation and ranking are unchanged.
 
     .venv/Scripts/python scripts/run_stress.py
     uv run python scripts/run_stress.py --limit 15 --out-dir benchmarks/results/baseline_15 \
@@ -27,7 +35,9 @@ from run_benchmark import (
 )
 from thesis_tool import ollama_models
 from thesis_tool.adapter import Adapter, OllamaUnavailable
+from thesis_tool.meaning_checks import LOSS_KINDS
 from thesis_tool.profiler import get_profiler
+from thesis_tool.storage import text_file_id
 
 AUDIT_NAME = "stress_full_audit.json"
 JSONL_NAME = "results.jsonl"
@@ -39,6 +49,74 @@ def commit() -> str:
         capture_output=True, text=True, encoding="utf-8",
     )  # fmt: skip
     return run.stdout.strip()
+
+
+def watch_attempts(adapter: Adapter) -> list[list]:
+    """Record every checked attempt, block by block, as the adapter makes it.
+
+    Wraps the instance's `_rewrite` (one call per block) and `_verify` (one call per
+    usable model reply, giving that attempt's candidate). The wrappers return what
+    they receive, so nothing the adapter does or chooses changes.
+    """
+    blocks: list[list] = []
+    rewrite, verify = adapter._rewrite, adapter._verify
+
+    def rewrite_block(*args, **kwargs):
+        blocks.append([])
+        return rewrite(*args, **kwargs)
+
+    def verify_attempt(*args, **kwargs):
+        checked = verify(*args, **kwargs)
+        blocks[-1].append(checked)
+        return checked
+
+    adapter._rewrite, adapter._verify = rewrite_block, verify_attempt
+    return blocks
+
+
+def attempt_rows(profiler, blocks: list[list], attempt_log: list[dict]) -> list[dict]:
+    """One row per checked attempt. The winner is the first candidate with the best
+    score, exactly as `max` picks it in `Adapter._rewrite`."""
+    rows = []
+    for number, candidates in enumerate(blocks, 1):
+        logged = [
+            e["attempt"]
+            for e in attempt_log
+            if e["block"] == number and not e.get("invalid_reply")
+        ]
+        best = max(candidates, key=lambda candidate: candidate.score)
+        winner = candidates.index(best)
+        for index, (candidate, attempt) in enumerate(zip(candidates, logged)):
+            measured = profiler.diagnose(candidate.text)
+            rows.append({
+                "block": number,
+                "attempt": attempt,
+                "block_composite": measured.composite_score,
+                "block_level": measured.overall_level,
+                "hard_words": len(candidate.above),
+                "missing_keywords": len(candidate.missing),
+                **{
+                    f"{kind}_losses": sum(loss.kind == kind for loss in candidate.losses)
+                    for kind in LOSS_KINDS
+                },
+                "failed_checks": sorted(candidate.failures),
+                "won": index == winner,
+            })  # fmt: skip
+    return rows
+
+
+def extras(result: dict, settings: dict) -> dict:
+    """Exposure counts, the auto-explain setting and the text file IDs of a result."""
+    measures = result["adaptation"].get("measures", {})
+    return {
+        "exposure": {
+            "source": measures.get("source_target_counts"),
+            "adapted": measures.get("adapted_target_counts"),
+        },
+        "auto_explain": settings["auto_explain"],
+        "source_text_file_id": text_file_id(result["source_text"]),
+        "final_text_file_id": text_file_id(result["adapted_text"]),
+    }
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -80,12 +158,14 @@ def main(argv: list[str] | None = None) -> int:
     done = {r["id"] for r in audit["results"]}
     profiler = get_profiler()
     adapter = Adapter(profiler, chat_client(ollama_models.OLLAMA_URL))
-    passages = corpus["passages"][: args.limit]
+    blocks = watch_attempts(adapter)
+    passages = [{"discipline": "", "keywords": [], **p} for p in corpus["passages"][: args.limit]]
     pending = [p for p in passages if p["id"] not in done]
     print(f"{len(done)} done, {len(pending)} to run at commit {settings['commit']}.")
     for number, passage in enumerate(pending, 1):
         print(f"[{number}/{len(pending)}] {passage['id']} ...", end=" ", flush=True)
         started = time.perf_counter()
+        blocks.clear()
         try:
             result = run_passage(profiler, adapter, passage, settings)
         except OllamaUnavailable as error:
@@ -102,6 +182,10 @@ def main(argv: list[str] | None = None) -> int:
             continue
         result["keyword_meta"] = passage["keywords"]
         result["settings"] = settings
+        result |= extras(result, settings)
+        result["attempts"] = attempt_rows(
+            profiler, blocks, result["keyword_verification"]["attempt_log"]
+        )
         with jsonl_path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(result, ensure_ascii=False) + "\n")
             handle.flush()

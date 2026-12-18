@@ -1,8 +1,10 @@
 """The study log as one readable Excel worksheet that statistics software can import.
 
 Row 1 holds the only header and every later row one adaptation, with no banner or
-summary rows, so GNU PSPP, SPSS, R and pandas read the sheet as it is. Metrics stay
-numbers; only the cell format makes them readable.
+summary rows, so SPSS, R and pandas read the sheet as it is (GNU PSPP cannot open
+.xlsx files: it reads the separate CSV export, see thesis_tool.pspp). Metrics stay
+numbers; only the cell format makes them readable, and a missing number is an empty
+cell.
 """
 
 import io
@@ -23,7 +25,7 @@ from thesis_tool.pairs import PairCheck, check_all
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 SHEET_NAME = "STAT Study Data"
-MISSING = "—"  # a field the row has no value for, e.g. one logged before it existed
+MISSING = "—"  # a text field the row has no value for; missing numbers stay empty
 FONT = "Calibri"
 LINE_PT, PADDING_PT = 15, 12
 MAX_ROW_HEIGHT = 409  # Excel's limit: a longer passage scrolls inside its cell
@@ -92,7 +94,50 @@ def _approved(record: dict, field: str) -> object:
     """A column of the latest approval; blank for a text nobody approved. Approved
     measures sit in their own columns: raw and approved texts are never pooled."""
     approval = record.get(APPROVAL)
-    return None if approval is None else approval[field]
+    return None if approval is None else approval.get(field)
+
+
+def _final(record: dict, field: str) -> object:
+    """An "adapted_" measure of the final text: the latest approved one, else raw."""
+    return (record.get(APPROVAL) or record).get(f"adapted_{field}")
+
+
+def _occurrences(record: dict) -> str:
+    """One line per protected keyword: its occurrences in the source and final text."""
+    source = _loads(record, "source_target_counts") or {}
+    raw = (record.get(APPROVAL) or record).get("adapted_target_counts")
+    final = json.loads(raw) if raw else {}
+    lines = [f"{k}: source {source.get(k, 0)}, final {final.get(k, 0)}" for k in source]
+    return "\n".join(lines) or MISSING
+
+
+# Source and Final columns of the descriptive measures, in the collapsible group:
+# (header, measure, number format). Diversity measures leave the target words out.
+MEASURE_COLUMNS = (
+    ("MATTR-50 All Words (excl. target words)", "mattr50_all", "0.000"),
+    ("MATTR-50 Content Words (excl. target words)", "mattr50_content", "0.000"),
+    ("Adjacent-Sentence Content Overlap (whole text)", "adjacent_content_overlap", "0.000"),
+    ("Repeated Content Words (%) (whole text)", "repeated_content_pct", '0.0"%"'),
+    ("Connectives per 100 Words (whole text)", "connectives_per_100", "0.0"),
+    (
+        "Connectives per 100 Words without and/or (whole text)",
+        "connectives_no_and_or_per_100",
+        "0.0",
+    ),
+    ("Lexical Score (of 6) (incl. target words)", "lexical_score", "0.00"),
+    ("B2–C2 Content Tokens (%) (excl. target words)", "b2_c2_token_pct", '0.0"%"'),
+    ("Mean Zipf, Content Words (excl. target words)", "mean_zipf_content", "0.00"),
+)
+
+
+def _measure_columns() -> list[tuple[str, str, Callable[[dict], object], str]]:
+    columns = []
+    for header, name, fmt in MEASURE_COLUMNS:
+        columns += [
+            (f"Source {header}", "metric", _get(f"source_{name}"), fmt),
+            (f"Final {header}", "metric", lambda r, name=name: _final(r, name), fmt),
+        ]
+    return columns
 
 
 def _protected(record: dict) -> int:
@@ -233,9 +278,16 @@ COLUMNS: list[tuple[str, str, Callable[[dict], object], str | None]] = [
         _get("adapted_subordinate_clauses"),
         "0.00",
     ),
-    ("Source B2–C2 Content Words (%)", "metric", _get("source_advanced_pct"), '0.0"%"'),
+    # Distinct content words (types), not tokens: relabelled in Session 4 so they
+    # cannot be confused with the token measure in the group below.
     (
-        "Adapted B2–C2 Content Words (%)",
+        "Source B2–C2 Content Words (%) (incl. target words)",
+        "metric",
+        _get("source_advanced_pct"),
+        '0.0"%"',
+    ),
+    (
+        "Adapted B2–C2 Content Words (%) (incl. target words)",
         "metric",
         _get("adapted_advanced_pct"),
         '0.0"%"',
@@ -291,14 +343,31 @@ COLUMNS: list[tuple[str, str, Callable[[dict], object], str | None]] = [
     ("Text Repairs", "list", _repairs, None),
     ("Source Text", "text", _get("source_text"), None),
     ("Adapted Text", "text", _get("adapted_text"), None),
+    ("Approved Text", "text", lambda r: _approved(r, "adapted_text"), None),
+    (
+        "Text Measured (Approved or Raw)",
+        "metric",
+        lambda r: "Approved" if r.get(APPROVAL) else "Raw",
+        None,
+    ),
+    *_measure_columns(),
+    ("Source Target-Word Occurrences", "metric", _get("source_target_occurrences"), "0"),
+    ("Final Target-Word Occurrences", "metric", lambda r: _final(r, "target_occurrences"), "0"),
+    ("Target-Word Occurrences per Keyword", "list", _occurrences, None),
 ]
 HEADERS = [header for header, *_ in COLUMNS]
+# The 18 measure columns form one outline group, expanded by default.
+GROUP = (
+    HEADERS.index(f"Source {MEASURE_COLUMNS[0][0]}") + 1,
+    HEADERS.index(f"Final {MEASURE_COLUMNS[-1][0]}") + 1,
+)
 
 
-def _value(get: Callable[[dict], object], record: dict) -> object:
+def _value(get: Callable[[dict], object], record: dict, fmt: str | None) -> object:
+    """A cell value; a missing number (a column with a number format) stays empty."""
     value = get(record)
     if value is None or (isinstance(value, float) and math.isnan(value)):
-        return MISSING
+        return None if fmt else MISSING
     if isinstance(value, str):
         # XML cannot hold control characters such as a pasted vertical tab.
         return ILLEGAL_CHARACTERS_RE.sub("", value)
@@ -333,12 +402,20 @@ def _width(kind: str, header: str, values: list[object]) -> int:
             *(
                 max(map(len, str(v).split("\n")))
                 for v in values
-                if not isinstance(v, datetime)
+                if v is not None and not isinstance(v, datetime)
             ),
             *(19 for v in values if isinstance(v, datetime)),
         ]
     )
     return min(max(longest + 2, low), high)
+
+
+def attach(records: list[dict], approvals: dict[int, dict]) -> list[dict]:
+    """Adaptation records with their pair check and latest approval (never stored)."""
+    return [
+        r | {PAIR: check, APPROVAL: approvals.get(r["id"])}
+        for r, check in zip(records, check_all(records, approvals))
+    ]
 
 
 def workbook(records: list[dict], approvals: dict[int, dict] | None = None) -> bytes:
@@ -368,11 +445,8 @@ def workbook(records: list[dict], approvals: dict[int, dict] | None = None) -> b
     passage = Alignment(wrap_text=True, vertical="top")
     metric = Alignment(wrap_text=True, vertical="center")
 
-    records = [
-        r | {PAIR: check, APPROVAL: approvals.get(r["id"])}
-        for r, check in zip(records, check_all(records, approvals))
-    ]
-    rows = [[_value(get, record) for _, _, get, _ in COLUMNS] for record in records]
+    records = attach(records, approvals)
+    rows = [[_value(get, record, fmt) for _, _, get, fmt in COLUMNS] for record in records]
     widths = [
         _width(kind, header, [row[i] for row in rows])
         for i, (header, kind, _, _) in enumerate(COLUMNS)
@@ -417,6 +491,8 @@ def workbook(records: list[dict], approvals: dict[int, dict] | None = None) -> b
 
     for column, width in enumerate(widths, 1):
         ws.column_dimensions[get_column_letter(column)].width = width
+    first, last = map(get_column_letter, GROUP)
+    ws.column_dimensions.group(first, last, outline_level=1, hidden=False)
     ws.freeze_panes = "C2"
     ws.auto_filter.ref = f"A1:{get_column_letter(len(COLUMNS))}{ws.max_row}"
     ws.sheet_view.showGridLines = True

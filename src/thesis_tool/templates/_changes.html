@@ -1,0 +1,56 @@
+{# "What changed": the source against one version of the adapted text, `version`
+   "raw" until the researcher approves, then "approved". Every "After" value in all
+   three tables describes that same text, so approving re-renders this whole block. #}
+{% from "_macros.html" import ruler %}
+{% macro rows_of(rows) %}
+  {% for row in rows %}
+  <tr{% if row.advanced_words %} class="advanced"{% endif %}>
+    <th scope="row">{{ row.metric }}{% if row.note %}<small class="note">{{ row.note }}</small>{% endif %}</th>
+    {% for value in (row.before, row.after) %}
+    <td{% if loop.last and not row.advanced_words and row.before != row.after %} class="changed"{% endif %}><div class="words">
+      {% if row.advanced_words and value != "none" %}{% for word in value.split(", ") %}<span class="highlight">{{ word }}</span>{% endfor %}
+      {% else %}<span>{{ value }}</span>{% endif %}
+    </div></td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+{% endmacro %}
+{% macro head() %}<tr><th scope="col">Measure</th><th scope="col">Before: source</th><th scope="col" data-after>After: {{ version }} text</th></tr>{% endmacro %}
+<p>{{ comparison.change_summary }}</p>
+<div class="compared">
+{% if before_level == after_level %}
+{{ ruler({before_level: "before and after"}) }}
+{% else %}
+{{ ruler({before_level: "before", after_level: "after"}) }}
+{% endif %}
+</div>
+<div class="table">
+  <table class="compare" data-version="{{ version }}">
+    {{ head() }}
+    {{ rows_of(comparison.rows) }}
+  </table>
+</div>
+{% if comparison.description_rows %}
+<details class="block" id="text-description">
+  <summary>Text description (not CEFR results)</summary>
+  <p class="muted">These describe the text. They are not levels, and none of them enters the composite score.</p>
+  <div class="table">
+    <table class="compare" data-version="{{ version }}">
+      {{ head() }}
+      {{ rows_of(comparison.description_rows) }}
+    </table>
+  </div>
+</details>
+{% endif %}
+{% if comparison.exploratory_rows %}
+<details class="block" id="exploratory-cues">
+  <summary>Exploratory cues - unverified, not results</summary>
+  <p class="muted">Automatic sense guesses are often wrong. Check by hand.</p>
+  <div class="table">
+    <table class="compare" data-version="{{ version }}">
+      {{ head() }}
+      {{ rows_of(comparison.exploratory_rows) }}
+    </table>
+  </div>
+</details>
+{% endif %}

@@ -507,6 +507,8 @@
           approved.textContent = measure(data.approved[name]);
         }
         byId("approved-measures").hidden = false;
+        // Every row of "What changed" now describes the approved text.
+        byId("changes").innerHTML = data.changes_html;
         byId("adapted-text").textContent = byId("edit-box").defaultValue = data.text;
         byId("controls").dataset.shownEventId = data.approval_id;
         byId("shown-version").textContent =
@@ -1015,7 +1017,7 @@
               el("h3", {}, "What changed"),
               el("p", {}, record.comparison.change_summary),
               el("div", { className: "table" }, el("table", { className: "compare" },
-                el("tr", {}, ...["Measure", "Before", "After"].map((name) => el("th", { scope: "col" }, name))),
+                el("tr", {}, ...["Measure", "Before: source", "After: raw text"].map((name) => el("th", { scope: "col" }, name))),
                 ...record.comparison.rows.map((row) => el("tr", { className: row.advanced_words ? "advanced" : "" },
                   el("th", { scope: "row" }, row.metric), cell(row, row.before), cell(row, row.after)))))),
             el("section", {}, el("h3", {}, "Before"), el("div", { className: "text" }, record.source_text)),

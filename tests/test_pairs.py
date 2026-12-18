@@ -149,3 +149,26 @@ def test_an_approved_partner_beats_a_later_unapproved_draft():
 def test_without_an_approved_partner_the_latest_draft_counts():
     records = [row(1, WITHOUT, "A2+", 2.4), row(2, WITHOUT, "A2", 2.1), row(3, WITH, "B1", 2.9)]
     assert partner(records[2], records, {3: approval(3, "B1", 2.9)})["id"] == 2
+
+
+# --- input exposure (Session 4) ---
+
+
+def test_a_pair_warns_when_readers_meet_a_keyword_a_different_number_of_times():
+    records = [
+        row(1, WITHOUT, "A2+", 2.4, adapted_target_counts='{"input": 2, "learner": 1}'),
+        row(2, WITH, "B1", 2.9, adapted_target_counts='{"input": 3, "learner": 1}'),
+    ]
+    check = check_record(records[1], records)
+    assert check.exposure == ["“input” 2× without i+1, 3× i+1"]
+
+
+def test_exposure_follows_the_approved_text_and_old_rows_give_no_warning():
+    records = [
+        row(1, WITHOUT, "A2+", 2.4, adapted_target_counts='{"input": 2}'),
+        row(2, WITH, "B1", 2.9, adapted_target_counts='{"input": 3}'),
+    ]
+    approvals = {2: approval(2, "B1", 2.9) | {"adapted_target_counts": '{"input": 2}'}}
+    assert check_record(records[1], records, approvals).exposure == []
+    old = [row(1, WITHOUT, "A2+", 2.4), row(2, WITH, "B1", 2.9)]
+    assert check_record(old[1], old).exposure == []

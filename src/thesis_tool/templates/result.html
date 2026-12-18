@@ -28,29 +28,8 @@
 
 <section class="card researcher">
   <div class="bar"><h2>What changed</h2>{{ winbtns() }}</div>
-  <p>{{ result.comparison.change_summary }}</p>
-  <div class="compared">
-  {% if result.source_level == result.adapted_level %}
-  {{ ruler({result.source_level: "before and after"}) }}
-  {% else %}
-  {{ ruler({result.source_level: "before", result.adapted_level: "after"}) }}
-  {% endif %}
-  </div>
-  <div class="table">
-    <table class="compare">
-      <tr><th scope="col">Measure</th><th scope="col">Before</th><th scope="col">After</th></tr>
-      {% for row in result.comparison.rows %}
-      <tr{% if row.advanced_words %} class="advanced"{% endif %}>
-        <th scope="row">{{ row.metric }}</th>
-        {% for value in (row.before, row.after) %}
-        <td{% if loop.last and not row.advanced_words and row.before != row.after %} class="changed"{% endif %}><div class="words">
-          {% if row.advanced_words and value != "none" %}{% for word in value.split(", ") %}<span class="highlight">{{ word }}</span>{% endfor %}
-          {% else %}<span>{{ value }}</span>{% endif %}
-        </div></td>
-        {% endfor %}
-      </tr>
-      {% endfor %}
-    </table>
+  <div id="changes">
+  {% with comparison=result.comparison, before_level=result.source_level, after_level=result.adapted_level, version="raw" %}{% include "_changes.html" %}{% endwith %}
   </div>
 </section>
 
@@ -125,7 +104,7 @@
       <tr><th scope="row">Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>
       {% if pair %}<tr><th scope="row">Pair check</th><td>
         {%- if pair.status == "No partner yet" %}No partner yet: no “{{ "without i+1" if result.i_plus_1 else "i+1" }}” text of this source with the same base target, model, protected keywords and measurement version has been logged.
-        {%- else %}<span class="survival{{ '' if pair.status == 'Pass' else ' lost' }}">{{ pair.status }}</span>: i+1 text {{ pair.with_.level }} ({{ "%.2f"|format(pair.with_.composite) }}) against “without i+1” text {{ pair.without.level }} ({{ "%.2f"|format(pair.without.composite) }}), {{ "%+d"|format(pair.level_steps) }} level step{{ "" if pair.level_steps|abs == 1 else "s" }}, gap {{ "%+.2f"|format(pair.gap) }}. Passing needs at least +1 level step and a gap of at least +{{ "%.2f"|format(min_pair_gap) }}.
+        {%- else %}<span class="survival{{ '' if pair.status == 'Pass' else ' lost' }}">{{ pair.status }}</span>: i+1 text {{ pair.with_.level }} ({{ "%.2f"|format(pair.with_.composite) }}) against “without i+1” text {{ pair.without.level }} ({{ "%.2f"|format(pair.without.composite) }}), {{ "%+d"|format(pair.level_steps) }} level step{{ "" if pair.level_steps|abs == 1 else "s" }}, gap {{ "%+.2f"|format(pair.gap) }}. Passing needs at least +1 level step and a gap of at least +{{ "%.2f"|format(min_pair_gap) }}.{% if pair.exposure %}<br><span class="survival lost">Input exposure differs</span>: readers meet {{ pair.exposure|join("; ") }}.{% endif %}
         {%- endif %}</td></tr>{% endif %}
       {% if fit %}<tr><th scope="row">Target fit</th><td>{{ fit.label }} ({{ "%+d"|format(fit.difference) if fit.difference else "0" }} half-step{{ "" if fit.difference|abs == 1 else "s" }}) <small class="muted">This describes this one text against its own target; it does not show that the two groups differ.</small></td></tr>{% endif %}
       {% endif %}

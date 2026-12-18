@@ -1868,3 +1868,92 @@ def test_old_rows_still_open_and_export(tmp_path):
         assert local.get("/admin/export.xlsx").status_code == 200
     assert row["adapted_text"] == "Old text."
     assert row["auto_explain_restored"] == row["reviewer_id"] == row["shown_version"] == ""
+
+
+# --- Session 4: descriptive measures on screen and in the log ---
+
+
+def section(page: str, marker: str) -> str:
+    """The HTML of the <details> block whose id is `marker`."""
+    start = page.index(f'id="{marker}"')
+    return page[start : page.index("</details>", start)]
+
+
+def test_step_2_shows_one_lexical_sophistication_strip(client, fake):
+    fake.replies.append(OPINION)
+    page = client.post("/analyze", data={"text": SOURCE}).text
+    assert page.count("Lexical sophistication") == 1
+    for label in ("Lexical score (of 6)", "B2–C2 content tokens (%)", "Mean Zipf, content words"):
+        assert label in page
+    assert "MTLD" not in page and "Polysemous" not in page
+
+
+def test_step_3_rows_describe_the_raw_text_in_every_table(client, fake):
+    page = adapt(client, fake).text
+    changes = page[page.index('id="changes"') : page.index('class="card versus"')]
+    assert changes.count("After: raw text") == 3  # main, description, exploratory
+    assert "After: approved text" not in changes
+    main = changes[: changes.index('id="text-description"')]
+    for label in ("Lexical score (of 6)", "part of the composite, includes target words",
+                  "B2–C2 content tokens (%)", "Mean Zipf frequency, content words"):
+        assert label in main
+    assert main.index("Composite score (of 6)") < main.index("Lexical score (of 6)")
+
+
+def test_polysemy_appears_only_in_the_collapsed_exploratory_section(client, fake):
+    page = adapt(client, fake).text
+    exploratory = section(page, "exploratory-cues")
+    assert "Automatic sense guesses are often wrong. Check by hand." in exploratory
+    assert "Polysemous content words (%)" in exploratory
+    assert page.count("Polysemous content words (%)") == 1
+    assert page.count("Secondary-sense usages") == 1
+    assert "<details class=\"block\" id=\"exploratory-cues\">" in page  # closed
+    assert "Exploratory cues - unverified, not results" in page
+
+
+def test_text_description_is_collapsed_and_mtld_is_never_shown(client, fake):
+    page = adapt(client, fake).text
+    description = section(page, "text-description")
+    assert "Text description (not CEFR results)" in description
+    for label in ("MATTR-50, all words", "MATTR-50, content words",
+                  "Adjacent-sentence content overlap", "Repeated content words (%)",
+                  "Connectives per 100 words"):
+        assert label in description
+    assert "surface lexical/topic overlap, not discourse cohesion" in description
+    assert "MTLD" not in page
+
+
+def test_approving_switches_every_row_to_the_approved_text(client, fake):
+    response = adapt(client, fake)
+    page = response.text
+    data = approve(client, event_id(response), EDITED).json()
+    changes = data["changes_html"]
+    assert changes.count("After: approved text") == 3
+    assert "After: raw text" not in changes
+    raw_labels = re.findall(r'<th scope="row">([^<]+)', page[page.index('id="changes"'):page.index('class="card versus"')])
+    assert re.findall(r'<th scope="row">([^<]+)', changes) == raw_labels
+    words = f"{len(EDITED.split())} ("
+    assert words in changes  # the Words row now counts the approved text
+    assert "byId(\"changes\").innerHTML = data.changes_html" in page
+
+
+def test_measures_are_stored_for_source_raw_and_approved_texts(client, fake):
+    first = event_id(adapt(client, fake))
+    approve(client, first, EDITED)
+    raw, approval = export(client)
+    assert raw["source_mattr50_all_full"] == ""  # 20 words: MATTR-50 needs 50
+    assert raw["source_b2_c2_token_pct_full"] != ""
+    for row in (raw, approval):
+        assert json.loads(row["adapted_target_counts"]) == {"plausible": 1, "dog": 1}
+        assert row["adapted_connectives_per_100"] != ""
+        assert row["adapted_b2_c2_token_pct_full"] != ""
+    assert raw["source_target_counts"] != ""
+    assert approval["adapted_lexical_score"] != ""
+
+
+def test_every_descriptive_measure_has_a_nullable_column():
+    from thesis_tool.descriptive import MEASURES
+
+    for prefix in ("source", "adapted"):
+        for name in MEASURES:
+            assert "NOT NULL" not in COLUMNS[f"{prefix}_{name}"]

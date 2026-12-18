@@ -43,7 +43,7 @@
       <a class="button" id="new-text" href="/">{{ icon("plus") }}New text</a>
       {% if is_host %}
       <button type="button" id="open-history" aria-haspopup="dialog">{{ icon("history") }}History</button>
-      <a class="button" href="/admin/export.xlsx" title="One worksheet: readable, and ready for PSPP, SPSS, R or pandas">{{ icon("download") }}Export Excel (.xlsx)</a>
+      <a class="button" href="/admin/export.xlsx" title="One worksheet: readable, and ready for SPSS, R or pandas (for PSPP use the PSPP export)">{{ icon("download") }}Export Excel (.xlsx)</a>
       {% endif %}
       {% if can_quit %}<button type="button" id="quit">{{ icon("power") }}Quit STAT</button>{% endif %}
       <button type="button" id="theme" class="theme-toggle" aria-label="Dark theme" aria-pressed="false" title="Switch theme">
@@ -104,7 +104,7 @@
       </div>
     </div>
     <div class="drawer-body" id="history-body" aria-live="polite"></div>
-    <div class="drawer-bar"><a href="/admin/export.xlsx">Export Excel (.xlsx)</a> · <a href="/admin/export.csv" title="Every logged event, reading times included">Raw event log (.csv)</a></div>
+    <div class="drawer-bar"><a href="/admin/export.xlsx">Export Excel (.xlsx)</a> · <a href="/admin/export.csv" title="Every logged event, reading times included">Raw event log (.csv)</a> · <a href="/admin/export_pspp.csv" title="One row per adaptation: the measures, for GNU PSPP">PSPP data (.csv)</a> · <a href="/admin/export_pspp.sps" title="PSPP syntax that reads the PSPP data and labels it; save both in one folder">PSPP syntax (.sps)</a> · <a href="/admin/export_texts.zip" title="Every passage as a UTF-8 .txt file named by its text file ID">Passages (.zip)</a></div>
     <div class="corner" id="drawer-toasts" aria-live="polite"></div>
   </dialog>
   {% endif %}
