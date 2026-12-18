@@ -103,10 +103,19 @@ and logs a new adaptation.
 
 Adaptations and reading times are appended to `data/study_records.db`. **Export Excel
 (.xlsx)** in the top bar downloads `STAT_study_export_YYYY-MM-DD.xlsx`: one worksheet,
-one row per adaptation, plain-English headers in row 1 and numeric metrics, readable as
-it is and importable straight into GNU PSPP, SPSS, R or pandas. The History panel also
-offers the raw event log (`/admin/export.csv`), which keeps every reading row with its
-`reading_duration_ms` and `interaction_count`. **Read adapted text only** hides
+one row per adaptation, plain-English headers in row 1 and numeric metrics (a missing
+number is an empty cell), readable as it is and importable into SPSS, R or pandas.
+GNU PSPP cannot open .xlsx files (its GET DATA reads text, Gnumeric and ODS files), so
+the History panel offers a PSPP export: `STAT_pspp.csv` (`/admin/export_pspp.csv`, one
+row per adaptation with the descriptive measures, short ASCII names, no passages) and
+`STAT_pspp.sps` (`/admin/export_pspp.sps`), syntax that reads the CSV from the same
+folder and labels every variable. The syntax has not been run in PSPP yet. The panel
+also offers the raw event log (`/admin/export.csv`), which keeps every reading row with
+its `reading_duration_ms` and `interaction_count`, and every passage as a .txt file
+(`/admin/export_texts.zip`). Each passage file is named by its text file ID, "stat_" and
+the first 16 hex digits of the SHA-256 of the text (UTF-8, LF line ends), and the same
+IDs appear in the raw CSV and the PSPP file as `source_text_file_id` and
+`final_text_file_id`, so TAALES or TAALED output joins the exports row by row. **Read adapted text only** hides
 everything but the passage and shows no timer, but **Back to results** logs the time spent
 and the clicks on the passage. Every visit adds a row, including a researcher's preview.
 
@@ -115,6 +124,15 @@ lexical and syntactic scores, words and subordinate clauses per sentence (source
 adapted), connective density, and NGSL/NAWL coverage of the adapted text, measured
 against the bundled [word lists](src/thesis_tool/wordlists/README.md) (CC BY-SA 4.0).
 Rows logged by an earlier version have empty sub-metrics.
+
+Since Session 4 each adaptation and approval also stores descriptive text measures of
+source and adapted text (`thesis_tool/descriptive.py`): MATTR-50 for all words and for
+content words, MTLD (stored only, unstable under 300 words), adjacent-sentence content
+overlap, repeated content words, connectives per 100 words (with and without *and*/*or*,
+and by type), B2–C2 content tokens, mean Zipf of content words and the target-word
+counts. Diversity and sophistication measures leave the protected target words out;
+each is also stored with them included (`_full`). Older rows are measured in memory at
+export, never written to.
 
 ## Appearance
 
