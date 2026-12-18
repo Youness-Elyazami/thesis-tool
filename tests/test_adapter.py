@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from fakes import FakeOllama, FakeSynset, FakeWordNet, use_corpora
 from thesis_tool.adapter import (
+    MAX_ATTEMPTS,
     MAX_BLOCK_WORDS,
     MAX_SOURCE_WORDS,
     MODELS,
@@ -32,6 +33,7 @@ from thesis_tool.adapter import (
     within_parity,
     word_count,
 )
+from thesis_tool.meaning_checks import Loss
 from thesis_tool.profiler import GRANULAR_LEVELS, american_spelling, get_profiler
 from thesis_tool.storage import HEADER, StudyStore
 
@@ -3475,3 +3477,83 @@ def test_control_gets_no_meaning_or_difficulty_warnings(profiler):
         for w in result.warnings
     )
 
+
+
+# --- ranking real losses (Session 3) ---
+
+
+def _attempt(**fields) -> BlockRewrite:
+    base = dict(text="x", attempts=1, missing=[], failures={}, gap=0, ceiling=0.7, above={})
+    return BlockRewrite(**(base | fields))
+
+
+NEG = Loss("negation", "He does not eat meat.", "He eats meat.")
+NUM = Loss("numbers", "lost 40", "")
+CAU = Loss("caution", "It may rain.", "It rains.")
+
+
+def test_attempt_keeping_number_and_negation_beats_one_with_fewer_hard_words():
+    kept = _attempt(text="kept", above={"meticulous": "C2", "plausible": "C1"})
+    lost = _attempt(text="lost", losses=(NEG, NUM))
+
+    assert max([lost, kept], key=lambda a: a.score).text == "kept"
+
+
+@pytest.mark.parametrize(
+    ("better", "worse"),
+    [((NUM, CAU), (NEG,)), ((CAU,), (NUM,)), ((), (CAU,))],
+)
+def test_losses_rank_negation_then_numbers_then_caution(better, worse):
+    first, second = _attempt(text="a", losses=better), _attempt(text="b", losses=worse)
+    assert max([second, first], key=lambda a: a.score).text == "a"
+
+
+def test_missing_keywords_still_outrank_every_loss():
+    whole = _attempt(text="a", losses=(NEG, NUM, CAU))
+    lossy = _attempt(text="b", missing=["plan"])
+    assert max([lossy, whole], key=lambda a: a.score).text == "a"
+
+
+def test_a_real_loss_outranks_a_raw_negation_count_difference():
+    counted = _attempt(text="a", failures={"negation": "note"})
+    lost = _attempt(text="b", losses=(NEG,))
+    assert max([lost, counted], key=lambda a: a.score).text == "a"
+
+
+def test_an_attempt_with_only_meaning_losses_is_not_retried(profiler):
+    # Losses rank attempts and warn; they never trigger or feed a model call.
+    hedged = "Long ago, many old towns may have gone under the sea; old maps show few of them."
+    plain = hedged.replace("may have gone", "went")
+    calls = []
+    for text in (hedged, plain):
+        _, client = run(profiler, [reply(text)] * 3, text=CAUTIOUS, level=None)
+        calls.append(len(client.calls))
+
+    assert calls[0] == calls[1] <= MAX_ATTEMPTS
+
+
+def test_meaning_losses_never_raise_the_number_of_model_calls(profiler):
+    # A copy that also lost its caution: the same two calls as any failing attempt.
+    result, client = run(profiler, [reply(FACTUAL)] * 2, text=CAUTIOUS, level=None)
+
+    assert len(client.calls) == MAX_ATTEMPTS
+    assert not any("caution" in client.prompt(i).split("<source>")[0].lower()
+                   for i in range(len(client.calls)))
+    assert any(w.startswith("Lost caution") for w in result.warnings)
+
+
+def test_ranking_delivers_the_attempt_that_kept_the_caution(profiler):
+    hedged = (
+        "Perhaps many old towns went under the sea, but the old maps show just a few "
+        "of them."
+    )
+    unhedged = (
+        "Many old towns went under the sea, but the old maps show just a few of "
+        "them here."
+    )
+    # Both fail the length check equally; only the caution differs, and the
+    # unhedged attempt comes first, so it wins every tie.
+    result, _ = run(profiler, [reply(unhedged + " " + unhedged), reply(hedged + " " + hedged)],
+                    text=CAUTIOUS, level=None)
+
+    assert result.adapted_text.startswith("Perhaps")

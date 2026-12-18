@@ -426,6 +426,10 @@ class Analysis(BaseModel):
     warnings: list[str]
 
 
+# Lost meaning ranks attempts directly after missing keywords, in this order.
+LOSS_RANK = ("negation", "numbers", "caution")
+
+
 class BlockRewrite(NamedTuple):
     text: str
     attempts: int
@@ -453,6 +457,8 @@ class BlockRewrite(NamedTuple):
             # against 0.55): never delivered over a genuinely simplified attempt.
             "near_copy" not in failed,
             -len(self.missing),
+            # Real losses found by sentence matching, never raw count differences.
+            *(-sum(loss.kind == kind for loss in self.losses) for kind in LOSS_RANK),
             -len(self.above),
             "long" not in failed,
             "sense" not in failed,
@@ -2268,7 +2274,10 @@ class Adapter:
         earlier one kept (a copy retry that paraphrased them away), one more attempt
         restores them. A negation mismatch is reported to the researcher and ranks
         the attempts, but is never sent to the model: most are paraphrases such as
-        "rarely" -> "does not", and the instruction distracted the retry.
+        "rarely" -> "does not", and the instruction distracted the retry. The same
+        holds for the losses that sentence matching finds (lost negation, changed
+        numbers, lost caution): they rank the attempts right after missing keywords
+        and are warned about, but never trigger or feed another model call.
         """
         before = self._profiler.diagnose(text)
         original = word_count(text)
