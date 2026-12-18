@@ -18,9 +18,9 @@ from pydantic import (
     TypeAdapter,
     ValidationError,
 )
+from spacy.lang.en.stop_words import STOP_WORDS
 from spacy.tokens import Token
 
-from thesis_tool.learner_glosses import short_definition
 from thesis_tool.ollama_models import DIRECT
 from thesis_tool.profiler import (
     CAPTURED_BREAK,
@@ -34,6 +34,8 @@ from thesis_tool.profiler import (
     PolysemyProfile,
     Sense,
     TextDiagnosis,
+    WORDNET_LOCK,
+    _corpus,
     american_spelling,
     cue_follows,
     level_band,
@@ -97,9 +99,13 @@ NEAR_COPY_SHARE = 0.75
 ECHO_COPY_OVERLAP = 0.9
 MAX_SUGGESTIONS = 8
 MAX_DEPTH_SUGGESTIONS = 6  # secondary-sense words offered as vocabulary-depth targets
-MAX_BACKGROUND_SENSES = 8  # contextual words whose sense is pinned in one prompt
 MAX_MWE_SUGGESTIONS = 6  # idioms and phrasal verbs offered as keyword chips
 MAX_PROMPT_MWES = 6  # expressions named in one rewriting prompt
+# A priori thresholds for copied definition wording: a run of at least COPY_RUN_WORDS
+# words shared with a WordNet definition, absent from the source, with at least
+# COPY_CONTENT_WORDS content words ("make free from confusion", not "in the order of").
+COPY_RUN_WORDS = 4
+COPY_CONTENT_WORDS = 2
 EXCERPT_WORDS = 600
 # Multi-paragraph texts over BLOCK_LIMIT words are rewritten block by block.
 BLOCK_TARGET = 235
@@ -379,7 +385,8 @@ class ItemTreatment(BaseModel):
 
     item: str
     treatment: Literal["auto", "keep", "comma"] = "auto"
-    meaning: str = ""
+    meaning: str = ""  # the drawer posts STAT's automatic guess unless it was edited
+    confirmed: bool = False  # the researcher edited the meaning or pressed its ✓
 
 
 class Analysis(BaseModel):
@@ -409,6 +416,7 @@ class BlockRewrite(NamedTuple):
     recovered: tuple[str, ...] = ()  # dropped keywords this attempt was told to gloss
     log: tuple[dict, ...] = ()  # per attempt: missing keywords, failed checks, recoveries
     overlap: float = 0.0  # 4-gram Jaccard overlap with the source block
+    copies: tuple[str, ...] = ()  # WordNet definition wording the source does not have
 
     @property
     def score(self) -> tuple:
@@ -445,7 +453,9 @@ class KeywordReport(BaseModel):
     glossed: bool  # an appositive was requested: the comma-gloss gate was passed
     survived: bool | None  # None when the keyword was not in the source
     sense: Sense | None = None  # WordNet sense in the source; None without WordNet
-    meaning: str | None = None  # the researcher's corrected meaning, if it differs
+    # The meaning the researcher confirmed, sent to the model word for word; None
+    # when only STAT's automatic sense exists, which never reaches the model.
+    meaning: str | None = None
 
 
 class ComparisonRow(BaseModel):
@@ -753,6 +763,61 @@ def _dictionary_copy(gloss: str, definition: str) -> bool:
     if min(word_count(gloss), word_count(definition)) < 4:
         return False  # shorter texts give a single, partial 4-gram
     return bool(_four_grams(gloss) & _four_grams(definition))
+
+
+def _definition_copies(source: str, adapted: str, definitions) -> list[str]:
+    """Runs of definition wording in a rewrite that its source does not contain.
+
+    A run is COPY_RUN_WORDS or more consecutive words shared with one of the WordNet
+    `definitions`; each window of COPY_RUN_WORDS words in it is absent from the source
+    and holds at least COPY_CONTENT_WORDS content (non-stop) words.
+    """
+
+    def windows(text: str) -> tuple[list[str], set[tuple[str, ...]]]:
+        found = WORD.findall(text.casefold().replace("\u2019", "'"))
+        size = COPY_RUN_WORDS
+        return found, {tuple(found[i : i + size]) for i in range(len(found) - size + 1)}
+
+    wording = set().union(*(windows(d)[1] for d in definitions))
+    old = windows(source)[1]
+    words, _ = windows(adapted)
+    runs: list[list[int]] = []
+    for i in range(len(words) - COPY_RUN_WORDS + 1):
+        gram = tuple(words[i : i + COPY_RUN_WORDS])
+        if (
+            gram in wording
+            and gram not in old
+            and sum(w not in STOP_WORDS for w in gram) >= COPY_CONTENT_WORDS
+        ):
+            if runs and i <= runs[-1][1]:
+                runs[-1][1] = i + COPY_RUN_WORDS
+            else:
+                runs.append([i, i + COPY_RUN_WORDS])
+    return [" ".join(words[a:b]) for a, b in runs]
+
+
+def _transparent(mwe: Mwe) -> bool:
+    """A two-word noun compound named by its own head: a public school is a school.
+
+    Such a compound means what its words say, so the prompt does not ask for it to be
+    paraphrased; it is still detected and counted in the MWE measures. The head counts
+    as named when it occurs in the WordNet definition or among the hypernym lemmas of
+    the compound's commonest noun sense.
+    """
+    words = mwe.phrase.split()
+    if mwe.kind != "idiom" or mwe.pos != "NOUN" or len(words) != 2:
+        return False
+    named = set(WORD.findall(mwe.definition.casefold()))
+    if (wordnet := _corpus("wordnet")) is not None:
+        with WORDNET_LOCK:
+            for synset in wordnet.synsets(mwe.phrase.replace(" ", "_"), pos="n")[:1]:
+                named |= {
+                    part
+                    for parent in synset.hypernyms()
+                    for name in parent.lemma_names()
+                    for part in name.lower().split("_")
+                }
+    return words[-1] in named or f"{words[-1]}s" in named
 
 
 def _word_range(original: int) -> tuple[int, int]:
@@ -1533,7 +1598,8 @@ class Adapter:
                         f"{reason}."
                     )
             said = " ".join(choice.meaning.split()) if choice else ""
-            resolved = first.definition if first else ""
+            # Explain in commas shows the meaning beside the choice, so it confirms it.
+            confirmed = bool(said) and (choice.confirmed or choice.treatment == "comma")
             report = KeywordReport(
                 keyword=keyword,
                 lemma=lemma,
@@ -1541,7 +1607,7 @@ class Adapter:
                 in_source=bool(found),
                 glossed=glossed,
                 survived=None,
-                meaning=said if said.casefold() != resolved.casefold() else None,
+                meaning=said if confirmed else None,
             )
             reports.append(report)
             for index in holders:
@@ -1671,9 +1737,14 @@ class Adapter:
                 f"{MAX_SENTENCE_LENGTH.get(target)} words; review before use."
             )
         if failed["dictionary"]:
+            runs = list(
+                dict.fromkeys(c for n in failed["dictionary"] for c in rewrites[n - 1].copies)
+            )
+            quoted = f" (“{'”, “'.join(runs)}”)" if runs else ""
             warnings.append(
-                "A comma gloss copies the WordNet definition word for word"
-                f"{_in_blocks(failed['dictionary'], len(blocks))}; reword it before use."
+                "A comma gloss or sentence copies the WordNet definition word for word"
+                f"{quoted}{_in_blocks(failed['dictionary'], len(blocks))}; reword it "
+                "before use."
             )
         if failed["gloss_shape"]:
             warnings.append(
@@ -1781,45 +1852,32 @@ class Adapter:
     def _sense_drift(
         self, reports: list[KeywordReport], tokens: list[Token], missing: list[str]
     ) -> str | None:
-        """Retry feedback for keywords whose WordNet sense differs from the source's."""
+        """Retry feedback for keywords whose WordNet sense differs from the source's.
+
+        The feedback quotes a meaning only if the researcher confirmed it: an automatic
+        guess can be wrong ("instruction" as "profession of a teacher"), and quoting it
+        taught the model the wrong meaning. A meaning the researcher rewrote has no
+        WordNet sense to compare, so it is not checked.
+        """
         drifted = []
         for report in reports:
             intended = report.sense
             if (
                 intended is None
-                or report.meaning
                 or intended.synsets < 2
                 or report.keyword in missing
+                or (report.meaning and report.meaning.casefold() != intended.definition.casefold())
             ):
                 continue
             found = self._profiler.keyword_senses(report.keyword, tokens)
             if found and all(sense.synset != intended.synset for sense in found):
                 drifted.append(
-                    f"'{report.keyword}' now reads as {found[0].label} but must keep "
-                    f"the source meaning {intended.label}"
+                    f"'{report.keyword}' must keep the meaning it has in the source"
+                    + (f" ({report.meaning})" if report.meaning else " text")
                 )
         if not drifted:
             return None
-        return (
-            f"sense drift: {'; '.join(drifted)}, so use each keyword in its "
-            "original sense"
-        )
-
-    def _background_senses(self, text: str, protected: list[str]) -> dict[str, Sense]:
-        """Non-keyword words used in a secondary sense or an unusual POS, by lemma."""
-        tokens = self._profiler.tokens(text)
-        skip = {
-            token.i
-            for keyword in protected
-            for window in self._profiler.occurrences(keyword, tokens)
-            for token in window
-        }
-        found: dict[str, Sense] = {}
-        for token, sense in self._profiler.contextual_senses(tokens, skip):
-            if sense.depth_target:
-                found.setdefault(token.lemma_.lower(), sense)
-        ranked = sorted(found.items(), key=lambda item: not item[1].secondary)
-        return dict(ranked[:MAX_BACKGROUND_SENSES])
+        return f"sense drift: {'; '.join(drifted)}"
 
     def _verify(
         self,
@@ -1830,8 +1888,12 @@ class Adapter:
         reports: list[KeywordReport],
         protected: list[str],
         titles: list[str] = (),
+        definitions: list[str] = (),
     ) -> BlockRewrite:
         """Every check on one rewritten block, with feedback for each failure.
+
+        `definitions` are the WordNet definitions of the block's keywords and idioms:
+        wording copied from them anywhere in the rewrite fails the dictionary check.
 
         Words inside a kept title or reference were copied as instructed, so they
         are left out of the lexical ceiling; the same word elsewhere still counts.
@@ -1875,12 +1937,31 @@ class Adapter:
                     form = adapted[found[0][0].idx : found[0][-1].idx + len(found[0][-1])]
                     advice = _repair_advice(fault, [(r, form, "")])
                     malformed.append(f"after {r.keyword} {fault}, so {advice}")
+        copies = _definition_copies(source, adapted, definitions)
+        dictionary = []
         if copied:
-            failures["dictionary"] = (
+            dictionary.append(
                 "the explanation after "
                 f"{', '.join(copied)} copies the dictionary definition, so explain it "
                 f"in 3 to 6 simple words of your own"
             )
+        if copies:  # located by sentence: the copied wording itself is not repeated
+            sentences = list({t.sent.start: t.sent.text for t in tokens}.values())
+            numbers = [
+                str(n)
+                for n, sentence in enumerate(sentences, 1)
+                if any(
+                    run in " ".join(WORD.findall(sentence.casefold().replace("\u2019", "'")))
+                    for run in copies
+                )
+            ]
+            dictionary.append(
+                (f"sentence {', '.join(numbers)}" if numbers else "the text")
+                + " copies dictionary wording that the source does not have, so "
+                "rewrite it from the source in your own simple words"
+            )
+        if dictionary:
+            failures["dictionary"] = "; ".join(dictionary)
         if malformed:
             failures["gloss_shape"] = "the explanation " + "; ".join(malformed)
         if unglossed := [keyword for keyword, found in windows.items() if not found]:
@@ -1980,7 +2061,8 @@ class Adapter:
             )
         gap = abs(count - original)
         return BlockRewrite(
-            adapted, 0, missing, failures, gap, ceiling, above, overlap=overlap
+            adapted, 0, missing, failures, gap, ceiling, above, overlap=overlap,
+            copies=tuple(copies),
         )
 
     def _recoverable(
@@ -2023,11 +2105,10 @@ class Adapter:
             form = text[window[0].idx : window[-1].idx + len(window[-1])]
             step = f'restore "{form}" exactly'
             if report.glossed:
-                meaning = report.meaning or (report.sense and report.sense.definition)
                 step += (
                     ", followed immediately by a brief explanation of 3 to 6 simple "
                     "words between commas, in your own words"
-                    + (f" (meaning: {meaning})" if meaning else "")
+                    + (f" (meaning: {report.meaning})" if report.meaning else "")
                 )
             else:
                 step += ", adding no new explanation"
@@ -2062,8 +2143,11 @@ class Adapter:
         before = self._profiler.diagnose(text)
         original = word_count(text)
         lowering = _steps_down(before.overall_level, target) > 0
-        background = self._background_senses(text, protected)
         idioms = self._profiler.mwe_profile(text).expressions
+        definitions = [
+            *(r.sense.definition for r in reports if r.sense),
+            *(m.definition for m in idioms),
+        ]
         asked: list[str] = []  # keywords given a recovery gloss
         current = reports
         feedback = ""
@@ -2082,8 +2166,7 @@ class Adapter:
                 adapted = _restore_breaks(text, adapted)
             else:
                 prompt = self._rewrite_prompt(
-                    text, target, current, lowering, before.proper_nouns, background,
-                    idioms, titles,
+                    text, target, current, lowering, before.proper_nouns, idioms, titles,
                 )
                 try:
                     reply = self._ask(
@@ -2099,7 +2182,7 @@ class Adapter:
                     continue
                 adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
             checked = self._verify(
-                text, before, adapted, target, current, protected, titles
+                text, before, adapted, target, current, protected, titles, definitions
             )
             # A keyword a repair restored without its gloss is kept, not glossed.
             plain = {k for r in repairs or () if r.get("plain") for k in r["keywords"]}
@@ -2466,7 +2549,6 @@ class Adapter:
         reports: list[KeywordReport],
         lowering: bool,
         names: list[str],
-        background: dict[str, Sense],
         idioms: list[Mwe],
         titles: list[str] = (),
     ) -> str:
@@ -2535,24 +2617,12 @@ class Adapter:
                 "naturally on its own; never append redundant classifiers like "
                 'experts or people (never "hydrologist experts").'
             )
-        if senses := [
-            f"{r.keyword} ({r.meaning or r.sense.label})"
-            for r in reports
-            if r.meaning or r.sense
-        ]:
+        # Only meanings the researcher confirmed; STAT's own guesses stay on screen.
+        if senses := [f"{r.keyword} ({r.meaning})" for r in reports if r.meaning]:
             lines += [
                 f"KEYWORD SENSES: {'; '.join(senses)}",
                 "Each keyword must keep exactly this meaning and part of speech; never "
                 "shift it to another dictionary sense.",
-            ]
-        if background:
-            listed = "; ".join(
-                f"{word} ({sense.label})" for word, sense in background.items()
-            )
-            lines += [
-                f"Preserve exact meaning of these contextual words: {listed}",
-                "If you keep or paraphrase one of them, match that specific contextual "
-                "sense, never the word's primary dictionary meaning.",
             ]
         kept = {r.lemma for r in reports}
         # A protected expression stays whole; any other is paraphrased as one unit.
@@ -2562,20 +2632,18 @@ class Adapter:
                 "Keep each whole expression in the rewrite, every word of it, as one "
                 "unit with a single gloss; never split, reorder or translate it.",
             ]
-        if loose := [m for m in idioms if m.phrase not in kept][:MAX_PROMPT_MWES]:
-            listed = "; ".join(
-                f"{m.surface} ({short_definition(m.definition, 8)})" for m in loose
-            )
+        # Named without a definition: a dictionary gloss can be the wrong sense.
+        if loose := [
+            m for m in idioms if m.phrase not in kept and not _transparent(m)
+        ][:MAX_PROMPT_MWES]:
             lines += [
-                f"IDIOMS AND PHRASAL VERBS: {listed}",
+                f"IDIOMS AND PHRASAL VERBS: {'; '.join(m.surface for m in loose)}",
                 "Paraphrase each whole expression into plain, literal prose at or "
                 "below the target level; never translate it word for word.",
             ]
         if gloss:
             meanings = "; ".join(
-                f"{r.keyword} = {r.meaning or r.sense.definition}"
-                for r in reports
-                if r.glossed and (r.meaning or r.sense)
+                f"{r.keyword} = {r.meaning}" for r in reports if r.glossed and r.meaning
             )
             lines += [
                 f"GLOSS: {gloss}",

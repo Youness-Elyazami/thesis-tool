@@ -1860,7 +1860,8 @@ def test_comma_gloss_prompt_asks_for_a_natural_short_appositive(profiler):
 def test_researcher_meaning_replaces_the_lesk_sense_in_the_prompt(profiler):
     result, client = run(
         profiler, [reply(REWRITE)] * 2, level="B1",
-        treatments=[ItemTreatment(item="plausible", treatment="keep", meaning="a fair guess")],
+        treatments=[ItemTreatment(item="plausible", treatment="keep",
+                                  meaning="a fair guess", confirmed=True)],
     )  # fmt: skip
 
     assert result.keywords[0].meaning == "a fair guess"
@@ -2125,46 +2126,27 @@ RIVER_SOURCE = (
 DRIFTED = "They went to the bank to ask for a loan and deposit money all day long."
 
 
-def test_protected_keyword_sense_is_passed_to_the_model_and_reported(profiler):
+def test_an_unconfirmed_keyword_sense_is_reported_but_not_sent(profiler):
+    # Session 1 (18 Dec 2026): automatic senses no longer reach the model.
     result, client = run(
         profiler, [reply(BANK_SOURCE)] * 2, text=BANK_SOURCE, keywords=["bank"]
     )
 
-    line = prompt_line(client, "KEYWORD SENSES")
-    assert "bank (NOUN:" in line and "financial institution" in line
+    assert "KEYWORD SENSES" not in client.prompt()
+    assert "financial institution" not in client.prompt()
     assert result.keywords[0].sense.secondary
 
 
-def test_secondary_sense_background_words_are_sense_locked(profiler):
-    _, client = run(
-        profiler, [reply(BANK_SOURCE)] * 2, text=BANK_SOURCE, keywords=["farmers"]
-    )
-
-    line = prompt_line(client, "Preserve exact meaning of these contextual words")
-    assert "bank (NOUN:" in line
-    assert "never the word's primary dictionary meaning" in client.prompt()
-
-
-def test_cross_pos_homograph_is_listed_as_a_background_word(profiler):
+def test_no_background_word_senses_are_sent(profiler):
+    # Session 1 (18 Dec 2026): the automatic background senses were removed.
     text = "She was content with the small salary and her quiet life at home today."
     _, client = run(profiler, [reply(text)] * 2, text=text, keywords=["salary"])
 
-    assert "content (ADJ:" in prompt_line(
-        client, "Preserve exact meaning of these contextual words"
-    )
+    assert "contextual words" not in client.prompt()
+    assert "content (ADJ:" not in client.prompt()
 
 
-def test_keywords_are_not_repeated_among_background_words(profiler):
-    _, client = run(
-        profiler, [reply(BANK_SOURCE)] * 2, text=BANK_SOURCE, keywords=["bank"]
-    )
-
-    assert "Preserve exact meaning" not in client.prompt() or "bank (" not in prompt_line(
-        client, "Preserve exact meaning"
-    )
-
-
-def test_sense_drift_triggers_retry_naming_both_meanings(profiler):
+def test_sense_drift_triggers_a_retry_quoting_no_unconfirmed_sense(profiler):
     result, client = run(
         profiler, [reply(DRIFTED), reply(RIVER_SOURCE)], text=RIVER_SOURCE,
         keywords=["bank"],
@@ -2172,7 +2154,7 @@ def test_sense_drift_triggers_retry_naming_both_meanings(profiler):
 
     feedback = client.calls[1]["messages"][1]["content"]
     assert "sense drift" in feedback
-    assert "sloping land" in feedback and "financial institution" in feedback
+    assert "sloping land" not in feedback and "financial institution" not in feedback
     assert result.attempts == 2
 
 
@@ -2216,7 +2198,7 @@ def test_idioms_that_are_not_keywords_are_paraphrased_as_whole_units(profiler):
     _, client = run(profiler, [reply(IDIOM_REWRITE)] * 2, text=IDIOM_SOURCE)
 
     line = prompt_line(client, "IDIOMS AND PHRASAL VERBS")
-    assert "out of this world (extremely good)" in line
+    assert "out of this world" in line and "extremely good" not in line  # name only
     assert "give up" in line and "sit down" in line
     assert "never translate it word for word" in client.prompt()
     assert "MULTI-WORD KEYWORDS" not in client.prompt()

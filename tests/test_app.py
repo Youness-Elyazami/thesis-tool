@@ -1299,16 +1299,17 @@ def test_history_panel_can_be_filtered(client):
 # --- necessity-gated comma glosses, end to end ---
 
 
-def treatments(*items) -> str:
+def treatments(*items, confirmed=False) -> str:
     return json.dumps(
-        [{"item": i, "treatment": t, "meaning": m} for i, t, m in items]
-    )
+        [{"item": i, "treatment": t, "meaning": m, "confirmed": confirmed}
+         for i, t, m in items]
+    )  # fmt: skip
 
 
 def test_a_drawer_item_kept_untouched_is_protected_and_shown_as_untouched(client, fake):
     page = adapt(
         client, fake,
-        item_treatments=treatments(("abandon", "keep", "to give something up")),
+        item_treatments=treatments(("abandon", "keep", "to give something up"), confirmed=True),
     ).text  # fmt: skip
 
     (row,) = export(client)
@@ -1420,9 +1421,30 @@ def test_the_pencil_edit_updates_the_text_and_the_submitted_value(client, fake):
 
 def test_an_edited_meaning_is_logged_intact(client, fake):
     meaning = "to stop trying, even when hard"
-    page = adapt(client, fake, item_treatments=treatments(("abandon", "keep", meaning))).text
+    page = adapt(
+        client, fake, item_treatments=treatments(("abandon", "keep", meaning), confirmed=True)
+    ).text
 
     assert meaning in page and "researcher-confirmed" in page
+
+
+def test_an_unconfirmed_drawer_meaning_is_neither_sent_nor_shown_as_confirmed(client, fake):
+    meaning = "to leave behind for good"
+    page = adapt(client, fake, item_treatments=treatments(("abandon", "keep", meaning))).text
+
+    assert "researcher-confirmed" not in page
+    assert all(meaning not in m["content"] for c in fake.calls for m in c["messages"])
+
+
+def test_the_drawer_posts_whether_a_meaning_was_confirmed(client, fake):
+    page = drawer_page(client, fake)
+
+    assert 'confirmed: row.dataset.confirmed === "1",' in page
+    assert 'choice.treatment !== "auto" || choice.confirmed' in page
+    assert 'row.dataset.confirmed = "1";' in page
+    row = re.search(r'<tr data-item="give up".*?</tr>', page, re.S).group()
+    assert '<span class="badge confirmed-badge" hidden>confirmed</span>' in row
+    assert "Only a meaning you edited or confirmed" in page
 
 
 def test_the_gate_is_reevaluated_on_target_and_condition_changes(client, fake):

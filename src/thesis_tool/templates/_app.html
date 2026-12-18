@@ -323,6 +323,7 @@
     }
 
     // The pencil swaps a meaning's wrapped text for an input, so a noisy Lesk guess can be fixed.
+    // ✓ or Enter confirms the meaning shown: only a confirmed meaning is sent to the model.
     function editMeaning(row, open, keepEdit = true) {
       const text = row.querySelector(".meaning-text"), input = row.querySelector(".meaning");
       if (open) input.value = text.textContent;
@@ -330,6 +331,8 @@
         input.value = input.value.trim() || input.dataset.original;
         text.textContent = input.value;
         input.setAttribute("value", input.value); // survives Back and Forward
+        row.dataset.confirmed = "1";
+        row.querySelector(".confirmed-badge").hidden = false;
       } else input.value = text.textContent;
       row.querySelector(".meaning-edit").hidden = !open;
       row.querySelector(".pencil").hidden = open;
@@ -342,7 +345,8 @@
         item: row.dataset.item,
         treatment: treatmentOf(row),
         meaning: row.querySelector(".meaning").value.trim(),
-      })).filter((choice) => choice.treatment !== "auto");
+        confirmed: row.dataset.confirmed === "1",
+      })).filter((choice) => choice.treatment !== "auto" || choice.confirmed);
     }
 
     // Titles in the drawer are kept verbatim; × removes one for this text.
