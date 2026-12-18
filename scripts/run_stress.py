@@ -55,12 +55,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--limit", type=int, help="only the first N passages of the corpus, in corpus order"
     )
+    parser.add_argument(
+        "--auto-explain", action="store_true",
+        help="explain restored keywords automatically (off by default, as in STAT)",
+    )
     args = parser.parse_args(argv)
 
     corpus = json.loads(args.corpus.read_text(encoding="utf-8"))
     settings = {
         "condition": args.condition, "target_level": args.target_level,
         "model": args.model, "corpus": args.corpus.name, "commit": commit(),
+        "auto_explain": args.auto_explain,
     }  # fmt: skip
     if args.limit is not None:  # older runs have no limit key, so they still resume
         settings["limit"] = args.limit

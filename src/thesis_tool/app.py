@@ -258,6 +258,9 @@ def _adaptation_record(
         ),
         "warnings": _json(result.warnings),
         "measurement_version": MEASUREMENT_VERSION,
+        "auto_explain_restored": (
+            None if result.auto_explain is None else int(result.auto_explain)
+        ),
         **result.model_dump(
             include={
                 "source_text", "source_level", "selected_level", "i_plus_1",
@@ -373,6 +376,7 @@ def create_app(
         custom_model: Annotated[str, Form()] = "",
         discipline: Annotated[str, Form()] = "",
         text_repairs: Annotated[str, Form()] = "",
+        auto_explain: Annotated[str, Form()] = "",
     ):
         participant_id = participant_id.strip()
         discipline = " ".join(discipline.split())[:MAX_DISCIPLINE_CHARS] or None
@@ -394,6 +398,7 @@ def create_app(
                 model.strip() or custom_model.strip() or MODEL,  # Custom card: no preset
                 treatments,
                 parse_titles(preserved_titles),
+                auto_explain=auto_explain == "1",  # off unless the box is ticked
             )
         except ValueError as error:
             return error_page(request, str(error), 422, source_text)

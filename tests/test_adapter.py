@@ -71,15 +71,22 @@ def words(count: int, *include: str) -> str:
 
 
 def run(profiler, replies, *, text=SOURCE, level="B1", i_plus_1=False,
-        keywords=(), condition=None, treatments=()):
+        keywords=(), condition=None, treatments=(), auto_explain=False):
     condition = condition or (
         "experimental_i_plus_1" if i_plus_1 else "experimental_without_i_plus_1"
     )
     client = FakeOllama(*replies)
     result = Adapter(profiler, client).adapt(
-        text, level, i_plus_1, list(keywords), condition, treatments=list(treatments)
+        text, level, i_plus_1, list(keywords), condition, treatments=list(treatments),
+        auto_explain=auto_explain,
     )
     return result, client
+
+
+def run_explained(profiler, replies, **options):
+    """run() with "Explain restored keywords automatically" on, the default before
+    Session 3: the recovery-gloss machinery these tests document needs it."""
+    return run(profiler, replies, auto_explain=True, **options)
 
 
 def reply(text: str) -> dict:
@@ -2405,7 +2412,7 @@ def test_a_missing_keyword_is_retried_whatever_the_model(profiler, model):
 
 
 def test_a_dropped_keyword_above_target_is_restored_with_a_comma_gloss(profiler):
-    result, client = run(
+    result, client = run_explained(
         profiler, [reply(DROPPED), reply(RECOVERED)], keywords=["meticulous"]
     )
 
@@ -2439,7 +2446,7 @@ def test_a_retry_without_keywords_has_no_keyword_reminder(profiler):
 
 
 def test_keywords_kept_then_paraphrased_away_get_one_recovery_attempt(profiler):
-    result, client = run(
+    result, client = run_explained(
         profiler, [reply(SOURCE), reply(DROPPED), reply(RECOVERED)],
         keywords=["meticulous"],
     )  # fmt: skip
@@ -2489,7 +2496,7 @@ def test_a_sentence_repair_is_spliced_into_the_rest_of_the_rewrite(profiler):
     first = "The team met at dawn near the old harbour wall."
     text = f"{first} {SOURCE}"
 
-    result, client = run(
+    result, client = run_explained(
         profiler, [reply(f"{first} {SOURCE}"), reply(f"{first} {DROPPED}"),
                    reply(RECOVERED)],
         text=text, keywords=["meticulous"],
@@ -2520,7 +2527,7 @@ def test_a_sentence_repair_that_repeats_a_clause_is_rejected(profiler):
         + ", the researchers chose to abandon the plausible plan."
     )
 
-    result, _ = run(
+    result, _ = run_explained(
         profiler, [reply(SOURCE), reply(DROPPED), reply(echoed), reply(echoed)],
         keywords=["meticulous"],
     )  # fmt: skip
@@ -2534,7 +2541,7 @@ def test_a_sentence_repair_that_repeats_a_clause_is_rejected(profiler):
 
 
 def test_a_rejected_repair_is_retried_once_with_the_reason(profiler):
-    result, client = run(
+    result, client = run_explained(
         profiler, [reply(SOURCE), reply(DROPPED), reply(DROPPED), reply(RECOVERED)],
         keywords=["meticulous"],
     )  # fmt: skip
@@ -2549,7 +2556,7 @@ def test_a_rejected_repair_is_retried_once_with_the_reason(profiler):
 
 
 def test_a_garbled_closing_mark_is_cleaned_without_another_call(profiler):
-    result, client = run(
+    result, client = run_explained(
         profiler,
         [reply(SOURCE), reply(DROPPED), reply(RECOVERED.removesuffix(".") + ".,")],
         keywords=["meticulous"],
@@ -2595,7 +2602,7 @@ def test_a_window_repair_that_merges_its_sentences_is_rejected(profiler):
 def test_a_gloss_with_words_far_above_the_target_is_rejected(profiler):
     hard = RECOVERED.replace("very careful", "plausible and exact")
 
-    result, client = run(
+    result, client = run_explained(
         profiler, [reply(SOURCE), reply(DROPPED), reply(hard), reply(RECOVERED)],
         level="A2+", keywords=["meticulous"],
     )  # fmt: skip
@@ -2605,7 +2612,7 @@ def test_a_gloss_with_words_far_above_the_target_is_rejected(profiler):
 
 
 def test_a_dropped_closing_mark_is_restored_without_another_call(profiler):
-    result, client = run(
+    result, client = run_explained(
         profiler,
         [reply(SOURCE), reply(DROPPED), reply(RECOVERED.removesuffix("."))],
         keywords=["meticulous"],
@@ -2622,7 +2629,7 @@ def test_a_source_sentence_split_in_two_is_repaired_as_a_pair(profiler):
     )
     repaired = halves[0].replace("very careful", "meticulous, very careful,")
 
-    result, client = run(
+    result, client = run_explained(
         profiler,
         [reply(SOURCE), reply(" ".join(halves)), reply(f"{repaired} {halves[1]}")],
         keywords=["meticulous"],
@@ -2636,7 +2643,7 @@ def test_a_source_sentence_split_in_two_is_repaired_as_a_pair(profiler):
 
 
 def test_a_sentence_repair_names_the_words_above_the_target_in_it(profiler):
-    _, client = run(
+    _, client = run_explained(
         profiler, [reply(SOURCE), reply(DROPPED), reply(RECOVERED)], level="A2+",
         keywords=["meticulous"],
     )  # fmt: skip
@@ -2658,7 +2665,7 @@ def test_retry_names_words_above_the_target_as_written(profiler):
 
 
 def test_a_repair_shows_the_original_sentence_for_meaning_only(profiler):
-    _, client = run(
+    _, client = run_explained(
         profiler, [reply(SOURCE), reply(DROPPED), reply(RECOVERED)],
         keywords=["meticulous"],
     )  # fmt: skip
@@ -2683,7 +2690,7 @@ def test_a_gloss_written_as_a_clause_after_the_keyword_is_rejected():
 
 
 def test_a_repair_asks_to_keep_the_ending_punctuation(profiler):
-    _, client = run(
+    _, client = run_explained(
         profiler, [reply(SOURCE), reply(DROPPED), reply(RECOVERED)],
         keywords=["meticulous"],
     )  # fmt: skip
@@ -2705,7 +2712,7 @@ def test_one_shared_word_does_not_outweigh_position(profiler):
     )
     repaired = plain[1].replace("very careful", "meticulous, very careful,")
 
-    _, client = run(
+    _, client = run_explained(
         profiler, [reply(text), reply(" ".join(plain)), reply(repaired)], text=text,
         keywords=["meticulous"],
     )  # fmt: skip
@@ -2718,7 +2725,7 @@ def test_a_sentence_repair_keeps_the_paragraph_break_after_it(profiler):
     text = f"{SOURCE}\n\n{second}"
     plain = "In the evening the storm ended."
 
-    result, _ = run(
+    result, _ = run_explained(
         profiler, [reply(text), reply(f"{DROPPED}\n\n{plain}"), reply(RECOVERED)],
         text=text, keywords=["meticulous"],
     )  # fmt: skip
@@ -2739,7 +2746,7 @@ def test_a_paraphrase_sharing_no_words_is_matched_by_position(profiler):
     )
     repaired = plain[1].replace("very careful", "meticulous, very careful,")
 
-    result, client = run(
+    result, client = run_explained(
         profiler, [reply(text), reply(" ".join(plain)), reply(repaired)], text=text,
         keywords=["meticulous"],
     )  # fmt: skip
@@ -2830,7 +2837,7 @@ def test_ordinary_sentences_are_not_leaks(plain):
 
 
 def test_a_keyword_no_attempt_kept_gets_no_extra_attempt(profiler):
-    result, client = run(
+    result, client = run_explained(
         profiler, [reply(DROPPED), reply(DROPPED)], keywords=["meticulous"]
     )
 
@@ -2841,7 +2848,7 @@ def test_a_keyword_no_attempt_kept_gets_no_extra_attempt(profiler):
 
 
 def test_a_recovery_gloss_the_model_skips_is_reported_not_pasted(profiler):
-    result, _ = run(profiler, [reply(DROPPED), reply(REWRITE)], keywords=["meticulous"])
+    result, _ = run_explained(profiler, [reply(DROPPED), reply(REWRITE)], keywords=["meticulous"])
 
     assert result.adapted_text == REWRITE
     assert "Requested but not detected: meticulous." in result.comparison.change_summary
@@ -2910,7 +2917,7 @@ def test_an_idiom_below_b1_can_still_get_a_recovery_gloss(profiler):
     dropped = INTRO_CLAUSE.replace("heavy metal", "loud music")
     restored = "Tourists stay away from noise, but heavy metal, loud rock, fans enjoy it."
 
-    result, client = run(
+    result, client = run_explained(
         profiler, [reply(dropped), reply(restored)], text=INTRO_CLAUSE, level="A1",
         keywords=["heavy metal"],
     )  # fmt: skip
@@ -2941,7 +2948,7 @@ HARD = ["meticulous", "plausible", "abandon", "ambiguous"]
     ],
 )
 def test_recovery_glosses_respect_the_passage_ceiling(profiler, treatments, expected):
-    result, client = run(
+    result, client = run_explained(
         profiler, [reply(NONE_KEPT), reply(ALL_KEPT)], text=FOUR_HARD, level="A2",
         keywords=HARD, treatments=[comma(item) for item in treatments],
     )
@@ -2964,7 +2971,7 @@ def test_the_ceiling_is_shared_by_all_blocks(profiler):
     lost = reply(words(240, *["cat"] * 240))
     first, second = (reply(words(240, *pair, *["cow"] * 238)) for pair in (HARD[:2], HARD[2:]))
 
-    result, client = run(profiler, [lost, first, lost, second],
+    result, client = run_explained(profiler, [lost, first, lost, second],
                          text=text, level="A2", keywords=HARD)  # fmt: skip
 
     assert sum(len(e["recovery_requested"]) for e in result.attempt_log) == 3
@@ -3168,7 +3175,7 @@ def test_a_verbatim_echo_never_outranks_a_rewrite_that_also_failed_the_copy_chec
 
 
 def test_a_multi_word_keyword_whose_gloss_fails_is_restored_without_one(profiler):
-    result, client = run(
+    result, client = run_explained(
         profiler,
         [reply(POLLUTION_SOURCE), reply(POLLUTION_REWRITE), reply(HARD_GLOSS),
          reply(HARD_GLOSS), reply(PLAIN_RESTORE)],
@@ -3196,7 +3203,7 @@ def test_a_multi_word_keyword_whose_gloss_fails_is_restored_without_one(profiler
 def test_a_multi_word_keyword_keeps_its_gloss_when_the_gloss_is_simple(profiler):
     simple = PLAIN_RESTORE.replace("substances into", "substances, bad chemicals, into")
 
-    result, client = run(
+    result, client = run_explained(
         profiler,
         [reply(POLLUTION_SOURCE), reply(POLLUTION_REWRITE), reply(simple)],
         text=POLLUTION_SOURCE, level="A2", i_plus_1=True, keywords=POLLUTION_KEYWORDS,
@@ -3218,7 +3225,7 @@ def test_a_repair_that_skips_the_requested_gloss_is_not_logged_as_glossed(profil
     # yet the keyword was logged in comma_glossed_items.
     from thesis_tool.app import _adaptation_record
 
-    result, client = run(
+    result, client = run_explained(
         profiler,
         [reply(POLLUTION_SOURCE), reply(POLLUTION_REWRITE), reply(PLAIN_RESTORE)],
         text=POLLUTION_SOURCE, level="A2", i_plus_1=True, keywords=POLLUTION_KEYWORDS,
@@ -3618,3 +3625,49 @@ def test_prompt_names_uncertainty_in_the_existing_preservation_line(profiler):
 
     [line] = [l for l in client.prompt().splitlines() if l.startswith("Preserve")]
     assert "uncertainty (may, might)" in line
+
+
+# --- no accidental explanations (Session 3) ---
+
+
+def test_a_dropped_keyword_is_restored_without_explanation_by_default(profiler):
+    restored = DROPPED.replace("very careful", "meticulous")
+    result, client = run(
+        profiler, [reply(DROPPED), reply(restored)], keywords=["meticulous"]
+    )
+
+    feedback = retry_line(client)
+    assert 'restore "meticulous" exactly, adding no new explanation' in feedback
+    assert "brief explanation" not in feedback
+    assert "\nGLOSS:" not in client.prompt(1)
+    assert result.keywords[0].glossed is False
+    assert [e["recovery_requested"] for e in result.attempt_log] == [[], []]
+    assert not any("restored with an explanation" in w for w in result.warnings)
+    assert result.auto_explain is False
+
+
+def test_explaining_restored_keywords_never_adds_a_model_call(profiler):
+    calls = []
+    for auto in (False, True):
+        _, client = run(
+            profiler, [reply(DROPPED), reply(RECOVERED)], keywords=["meticulous"],
+            auto_explain=auto,
+        )
+        calls.append(len(client.calls))
+    assert calls[0] == calls[1] == MAX_ATTEMPTS
+
+
+def test_explain_in_commas_chosen_by_the_researcher_still_works_when_off(profiler):
+    result, client = run(
+        profiler, [reply(GLOSSED_REWRITE)] * 2, keywords=["plausible"],
+        treatments=[ItemTreatment(item="plausible", treatment="comma")],
+    )
+
+    assert "\nGLOSS: plausible" in client.prompt(0)
+    assert result.keywords[0].glossed is True
+    assert result.auto_explain is False
+
+
+def test_control_records_no_auto_explain_setting(profiler):
+    result, _ = run(profiler, [], condition="control", auto_explain=True)
+    assert result.auto_explain is None

@@ -141,6 +141,7 @@ def run_passage(
             ItemTreatment(item=i["item"], treatment="auto", meaning=i["meaning"])
             for i in items
         ],
+        auto_explain=settings.get("auto_explain", False),
     )
     elapsed_ms = round((time.perf_counter() - started) * 1000)
     present = [k for k in result.keywords if k.in_source]
@@ -254,6 +255,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--ids", help="only these comma-separated ids, e.g. BENCH-01,BENCH-06"
     )
+    parser.add_argument(
+        "--auto-explain", action="store_true",
+        help="explain restored keywords automatically (off by default, as in STAT)",
+    )
     return parser.parse_args(argv)
 
 
@@ -269,6 +274,7 @@ def main(argv: list[str] | None = None) -> int:
         "target_level": args.target_level,
         "model": args.model,
         "corpus": args.corpus.name,
+        "auto_explain": args.auto_explain,
     }
     args.out_dir.mkdir(parents=True, exist_ok=True)
     audit = load_audit(args.out_dir / AUDIT_NAME, settings)

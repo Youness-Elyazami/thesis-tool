@@ -46,7 +46,7 @@ HEADERS = [
     "Source B2–C2 Content Words (%)", "Adapted B2–C2 Content Words (%)",
     "Keywords Protected (Count)", "Keywords Survived (Count)",
     "Comma Glosses Requested", "Comma Glosses Detected", "Model & Attempts",
-    "Latency (ms)", "Protected Keywords & Outcomes", "Preserved Titles & References",
+    "Explain Restored Keywords Automatically", "Latency (ms)", "Protected Keywords & Outcomes", "Preserved Titles & References",
     "Removed B2–C2 Words", "Introduced B2–C2 Words", "Warnings", "Text Repairs",
     "Source Text", "Adapted Text",
 ]  # fmt: skip

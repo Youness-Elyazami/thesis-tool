@@ -1671,3 +1671,24 @@ def test_texts_with_other_keywords_are_not_partners(client, fake):
 def test_control_shows_no_pair_check(client, fake):
     page = adapt(client, fake, condition_group="control").text
     assert "Pair check" not in page
+
+
+# --- no accidental explanations (Session 3) ---
+
+
+def test_analysis_offers_auto_explain_unticked(client, fake):
+    fake.replies.append(OPINION)
+    page = client.post("/analyze", data={"text": SOURCE}).text
+
+    box = re.search(r'<input type="checkbox" id="auto_explain"[^>]*>', page).group()
+    assert "checked" not in box
+    assert "Explain restored keywords automatically" in page
+
+
+@pytest.mark.parametrize(
+    ("overrides", "logged"),
+    [({}, "0"), ({"auto_explain": "1"}, "1"), ({"condition_group": "control"}, "")],
+)
+def test_the_auto_explain_setting_is_logged(client, fake, overrides, logged):
+    adapt(client, fake, **overrides)
+    assert export(client)[0]["auto_explain_restored"] == logged

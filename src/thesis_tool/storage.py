@@ -71,6 +71,9 @@ COLUMNS = {
     "text_repairs": "TEXT",
     # profiler.MEASUREMENT_VERSION that scored the row; empty before Session 2.
     "measurement_version": "INTEGER",
+    # Session 3. "Explain restored keywords automatically": 1 or 0; empty for control
+    # and for rows logged before it existed.
+    "auto_explain_restored": "INTEGER",
 }
 HEADER = ["id", *COLUMNS]
 HISTORY_COLUMNS = (

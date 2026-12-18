@@ -22,6 +22,7 @@ from spacy.lang.en.stop_words import STOP_WORDS
 from spacy.tokens import Token
 
 from thesis_tool.meaning_checks import (
+    LOSS_KINDS,
     NEGATION,
     Loss,
     content_lemmas,
@@ -426,10 +427,6 @@ class Analysis(BaseModel):
     warnings: list[str]
 
 
-# Lost meaning ranks attempts directly after missing keywords, in this order.
-LOSS_RANK = ("negation", "numbers", "caution")
-
-
 class BlockRewrite(NamedTuple):
     text: str
     attempts: int
@@ -458,7 +455,7 @@ class BlockRewrite(NamedTuple):
             "near_copy" not in failed,
             -len(self.missing),
             # Real losses found by sentence matching, never raw count differences.
-            *(-sum(loss.kind == kind for loss in self.losses) for kind in LOSS_RANK),
+            *(-sum(loss.kind == kind for loss in self.losses) for kind in LOSS_KINDS),
             -len(self.above),
             "long" not in failed,
             "sense" not in failed,
@@ -529,6 +526,8 @@ class AdaptationResult(BaseModel):
     preserved_titles: list[str] = []  # drawer titles the prompt said to keep verbatim
     # Composite scores, B2-C2 shares and changed B2-C2 words, for the study export.
     measures: dict[str, float | list[str] | None] = {}
+    # "Explain restored keywords automatically"; None for control, which has no rewrite.
+    auto_explain: bool | None = None
 
 
 def parse_treatments(raw: str) -> list[ItemTreatment]:
@@ -1555,7 +1554,16 @@ class Adapter:
         model: str = MODEL,
         treatments: list[ItemTreatment] = (),
         titles: list[str] = (),
+        auto_explain: bool = False,
     ) -> AdaptationResult:
+        """Rewrite `text` for one condition; control returns it unchanged.
+
+        `auto_explain` ("Explain restored keywords automatically", off by default)
+        lets STAT add a comma explanation of its own when it restores a dropped
+        above-target keyword. Off, the keyword is restored with no explanation, so
+        only the researcher's "Explain in commas" choices add explanations, the same
+        in both experimental conditions. Control ignores it.
+        """
         if condition not in CONDITIONS:
             raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
         model = model.strip()
@@ -1706,7 +1714,8 @@ class Adapter:
             for block, block_reports, new in zip(blocks, routed, first_here):
                 rewrites.append(
                     self._rewrite(
-                        block, target, block_reports, protected, model, new, slots,
+                        block, target, block_reports, protected, model, new,
+                        slots if auto_explain else 0,
                         [t for t in titles if _contains(block, t)],
                     )
                 )
@@ -1889,6 +1898,7 @@ class Adapter:
             word_diff=count - original,
             word_diff_pct=round((count - original) / original * 100, 2),
             within_parity=not unbalanced,  # every block, hence also the total
+            auto_explain=None if is_control else auto_explain,
             keywords=reports,
             missing_keywords=missing,
             above_target=above,

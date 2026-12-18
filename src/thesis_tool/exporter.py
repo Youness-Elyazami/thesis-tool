@@ -83,6 +83,10 @@ def _pair(record: dict, field: str) -> object:
     return getattr(check, field)
 
 
+def _setting(value: int | None) -> str | None:
+    return None if value is None else _yes(bool(value))
+
+
 def _protected(record: dict) -> int:
     return len(json.loads(record["target_vocabulary_lemmas"]))
 
@@ -238,6 +242,12 @@ COLUMNS: list[tuple[str, str, Callable[[dict], object], str | None]] = [
     ),
     ("Comma Glosses Detected", "metric", _glosses_detected, "0"),
     ("Model & Attempts", "metric", _model, None),
+    (
+        "Explain Restored Keywords Automatically",
+        "metric",
+        lambda r: _setting(r.get("auto_explain_restored")),
+        None,
+    ),
     ("Latency (ms)", "metric", _get("generation_latency_ms"), "#,##0"),
     ("Protected Keywords & Outcomes", "list", _outcomes, None),
     (

@@ -106,3 +106,11 @@ def test_check_pairs_prints_rates_with_wilson_intervals(tmp_path, capsys):
     assert "3 of 3 pairs have both texts within one half-step" in out
     assert "1 of those 3 measure the same level or reverse" in out
     assert "P2: A2+ 2.60 -> B1 2.80 (steps +1, gap +0.20)" in out
+
+
+@pytest.mark.parametrize(("extra", "expected"), [((), False), (("--auto-explain",), True)])
+def test_auto_explain_is_off_unless_asked_and_recorded_in_the_settings(stress, extra, expected):
+    main, _ = stress
+    _, out = main("--limit", "1", *extra)
+    audit = json.loads((out / run_stress.AUDIT_NAME).read_text(encoding="utf-8"))
+    assert audit["settings"]["auto_explain"] is expected

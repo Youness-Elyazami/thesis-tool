@@ -180,6 +180,9 @@
           <span><span class="badge plus">i+1</span> Aim one half-step above the target level</span></label>
         <p id="i-plus-1-note" class="help">Set by the condition group, not by hand.</p>
         <p id="target-readout" class="readout" aria-live="polite" data-detected="{{ d.overall_level }}">Choose a condition group to see the effective target.</p>
+        <label class="check"><input type="checkbox" id="auto_explain" name="auto_explain" value="1">
+          <span>Explain restored keywords automatically</span></label>
+        <p class="help">Off by default in both experimental conditions: a keyword the model dropped is put back with no explanation, so only your “Explain in commas” choices add explanations.</p>
       </fieldset>
 
       <fieldset data-off="control">

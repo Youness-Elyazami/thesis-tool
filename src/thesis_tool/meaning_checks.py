@@ -59,6 +59,10 @@ CITATION = re.compile(
 )
 
 
+# The kinds of loss, in the order they rank attempts and are warned about.
+LOSS_KINDS = ("negation", "numbers", "caution")
+
+
 class Loss(NamedTuple):
     kind: str  # "negation", "caution" or "numbers"
     source: str  # the source sentence, or the changed numbers
