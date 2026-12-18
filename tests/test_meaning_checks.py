@@ -68,6 +68,8 @@ def test_every_listed_caution_word_is_detected(sents, word):
         "You may leave now.",  # permission
         "When he was young, he could swim very fast.",  # past ability
         "He could not find the key.",  # past ability, negated
+        # past perfect: the subject belongs to "been", not to the auxiliary "had"
+        "Infections that had once been deadly could suddenly be cured within days.",
         "He used all his might.",  # the noun
     ],
 )
@@ -76,7 +78,13 @@ def test_caution_exceptions_are_ignored(sents, text):
 
 
 @pytest.mark.parametrize(
-    "text", ["This could change the climate.", "It could have been worse."]
+    "text",
+    [
+        "This could change the climate.",
+        "It could have been worse.",
+        # spaCy tags "inked" VBD, but it has no subject: not a past-tense clause
+        "These could be arranged into pages, inked and pressed onto paper.",
+    ],
 )
 def test_could_as_possibility_counts(sents, text):
     assert caution_in(sents(text)[0])
@@ -161,3 +169,20 @@ def test_titles_and_citations_are_skipped():
     source = "As Smith (2010) shows in Book 7, the town grew (Jones et al., 1999, p. 4)."
     rewrite = "The town grew."
     assert number_changes(source, rewrite, ["Book 7"]) == []
+
+
+def test_stop_listed_verbs_count_when_matching_sentences(sents):
+    # Row 7 of the 16 December log: "last" is on spaCy's stop list, and position
+    # alone paired the negated sentence with the wrong rewrite.
+    source = (
+        "Researchers think humans may have spoken many languages. But that linguistic "
+        "abundance did not last. As states expanded, their languages spread. Many "
+        "languages vanished. They used models."
+    )
+    rewrite = (
+        "People speak many tongues. Researchers think people may have spoken many "
+        "languages. But that abundance did not last forever. As states grew big, their "
+        "languages spread too. This caused many tongues to disappear. Many languages "
+        "vanished. They use models."
+    )
+    assert lost_negations(sents(source), sents(rewrite)) == []

@@ -439,19 +439,22 @@
       keep(); // Back and Forward return to this screen as it is now
     }
 
-    // Step 3: a copy of the adapted text can be polished; the log keeps the original.
+    // Step 3: the adapted text can be edited, then approved as a new, linked record.
     function showEdit() {
       const box = byId("edit-box");
       if (!box) return;
       const shown = byId("adapted-text");
       const editing = !box.hidden;
-      const changed = shown.textContent !== box.defaultValue; // the logged text
+      // Against the latest approved text, or the generated one if none is approved.
+      const changed = shown.textContent !== box.defaultValue;
       shown.hidden = editing;
-      byId("edit").textContent = editing ? "Done editing" : "Edit adapted text";
+      if (byId("edit")) byId("edit").textContent = editing ? "Done editing" : "Edit adapted text";
       byId("revert").hidden = !changed;
       byId("edit-note").hidden = byId("edit-count").hidden = !(editing || changed);
-      // The reading view must show exactly the logged stimulus.
+      // The reading view shows exactly the text that is logged as shown.
       byId("read-only").disabled = editing || changed;
+      byId("read-note").hidden = !(editing || changed);
+      showApprove();
       const output = byId("edit-count");
       const original = Number(output.dataset.original), parity = Number(output.dataset.parity);
       const words = countWords(shown.textContent), change = words - original;
@@ -461,6 +464,63 @@
         `${within ? "within" : "OUTSIDE"} ±${parity}%. ` +
         `${signed(words - countWords(box.defaultValue))} words against the logged text.`;
       output.classList.toggle("over", !within);
+    }
+
+    const ticks = () => [...main.querySelectorAll("#review .checklist input")];
+
+    function showApprove() {
+      const button = byId("approve");
+      if (!button) return;
+      button.disabled = !byId("edit-box").hidden || !byId("reviewer_id").value.trim() ||
+        !ticks().every((box) => box.checked);
+    }
+
+    function measure(value) {
+      if (Array.isArray(value)) return value.length ? value.join(", ") : "none";
+      return value ?? "—";
+    }
+
+    async function approveText() {
+      const button = byId("approve"), status = byId("approve-status");
+      const text = byId("adapted-text").textContent;
+      button.disabled = true;
+      const form = new URLSearchParams({
+        event_id: byId("controls").dataset.eventId,
+        reviewer_id: byId("reviewer_id").value.trim(), text,
+      });
+      for (const box of ticks()) form.set(box.name, box.checked ? "1" : "");
+      try {
+        const response = await fetch("/approve", {
+          method: "POST", body: form, headers: { "X-STAT-Request": "1" },
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail ?? response.status);
+        for (const row of main.querySelectorAll("#approved-measures tr[data-measure]")) {
+          const name = row.dataset.measure, [raw, approved] = row.querySelectorAll("td");
+          if (name === "pair") { approved.textContent = data.pair ?? "not checked"; continue; }
+          if (name === "warnings") {
+            approved.textContent = data.approved.warnings.length
+              ? data.approved.warnings.join(" ") : "none";
+            continue;
+          }
+          raw.textContent = measure(data.raw[name]);
+          approved.textContent = measure(data.approved[name]);
+        }
+        byId("approved-measures").hidden = false;
+        byId("adapted-text").textContent = byId("edit-box").defaultValue = data.text;
+        byId("controls").dataset.shownEventId = data.approval_id;
+        byId("shown-version").textContent =
+          `Shows: approved text (record ${data.approval_id}${data.edited ? ", edited" : ""})`;
+        for (const box of ticks()) box.checked = false; // a new approval needs new ticks
+        status.textContent = `Approved as record ${data.approval_id}.`;
+        status.classList.remove("over");
+        showEdit();
+        keep();
+      } catch (error) {
+        status.textContent = `Not approved: ${error.message}`;
+        status.classList.add("over");
+        showApprove();
+      }
     }
 
     function editText(revert) {
@@ -502,6 +562,7 @@
           method: "POST",
           body: new URLSearchParams({
             event_id: byId("controls").dataset.eventId,
+            shown_event_id: byId("controls").dataset.shownEventId,
             reading_duration_ms: duration, interaction_count: clicks,
           }),
         });
@@ -785,6 +846,7 @@
       else if (hit("#read-exit")) closeReadingView();
       else if (hit("#edit")) editText(false);
       else if (hit("#revert")) editText(true);
+      else if (hit("#approve")) approveText();
       else if (hit("#model-download")) download();
       else if (hit("#ollama-connect")) connectOllama();
       // A second click on the already chosen, missing model downloads it too.
@@ -829,6 +891,7 @@
         showEdit();
         keep();
       }
+      if (field.id === "reviewer_id") showApprove();
       readouts();
     });
     main.addEventListener("change", (event) => {
@@ -841,6 +904,7 @@
       }
       remember(field);
       if (field.id === "model") chooseModel();
+      if (field.closest("#review")) showApprove();
       if (field.id === "condition_group") { showSetup(); render(); }
       if (field.id === "target_level" || field.matches("#depth-drawer input[type=radio]")) showSetup();
     });

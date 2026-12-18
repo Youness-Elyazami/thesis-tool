@@ -271,6 +271,36 @@ def _adaptation_record(
     }
 
 
+# An approval copies these from its adaptation; its adapted_* columns are measured
+# again, and the generated text's other measures are not carried over.
+APPROVAL_COPIES = (
+    "participant_id", "condition_group", "source_text_id", "source_text",
+    "target_vocabulary_lemmas", "slm_model_name", "generation_latency_ms",
+    "source_level", "selected_level", "i_plus_1", "target_level",
+    "original_word_count", "discipline", "source_composite_score",
+    "glossed_keywords", "preserved_titles", "auto_explain_restored",
+)  # fmt: skip
+# Raw and approved measures shown side by side on the result page.
+COMPARED = (
+    "adapted_level", "adapted_composite_score", "adapted_word_count", "word_diff_pct",
+    "missing_keywords",
+)  # fmt: skip
+REVIEW_ONLY = {"id", "reviewer_id", "review_checklist", "text_edited", "ref_event_id"}
+
+
+def pair_text(pair) -> str:
+    """The pair check in one sentence, as the result page shows it."""
+    if pair.status == "No partner yet":
+        return "No partner yet."
+    return (
+        f"{pair.status}: i+1 text {pair.with_.level} ({pair.with_.composite:.2f}"
+        f"{', approved' if pair.with_.approved else ''}) against “without i+1” text "
+        f"{pair.without.level} ({pair.without.composite:.2f}"
+        f"{', approved' if pair.without.approved else ''}), {pair.level_steps:+d} level "
+        f"step(s), gap {pair.gap:+.2f}."
+    )
+
+
 def parse_repairs(raw: str) -> str | None:
     """The Step 1 repair list as logged: JSON, or None if the form sent none."""
     if not raw.strip():
@@ -429,20 +459,100 @@ def create_app(
         event_id: Annotated[int, Form()],
         reading_duration_ms: Annotated[int, Form(ge=0, le=86_400_000)],
         interaction_count: Annotated[int, Form(ge=0, le=1_000_000)],
+        shown_event_id: Annotated[int | None, Form()] = None,
     ):
+        store = request.app.state.store
         source = _record(request, event_id)
-        del source["id"]
-        new_id = request.app.state.store.append(
-            source
+        # The reading view shows the latest approved text, else the generated one.
+        approvals = store.approvals(event_id)
+        shown = approvals[-1] if approvals else source
+        if shown_event_id is not None and shown_event_id != shown["id"]:
+            raise HTTPException(
+                409, "A newer approved text exists. Reload the result before reading."
+            )
+        row = {k: v for k, v in shown.items() if k not in REVIEW_ONLY}
+        new_id = store.append(
+            row
             | {
                 "event_type": "reading",
                 "ref_event_id": event_id,
                 "session_timestamp_utc": _now(),
                 "reading_duration_ms": reading_duration_ms,
                 "interaction_count": interaction_count,
+                "shown_version": "approved" if approvals else "raw",
+                "shown_event_id": shown["id"],
             }
         )
         return {"logged": True, "id": new_id}
+
+    @app.post("/approve", dependencies=[*HOST_ONLY, Depends(_require_stat_page)])
+    def approve(
+        request: Request,
+        event_id: Annotated[int, Form()],
+        reviewer_id: Annotated[str, Form()] = "",
+        text: Annotated[str, Form()] = "",
+        no_added_sentences: Annotated[str, Form()] = "",
+        no_missing_details: Annotated[str, Form()] = "",
+        no_changed_facts: Annotated[str, Form()] = "",
+        no_broken_fixed_expressions: Annotated[str, Form()] = "",
+    ):
+        """Append an approval event; the adaptation row itself is never changed."""
+        record = _record(request, event_id)
+        ticks = {
+            "no_added_sentences": no_added_sentences == "1",
+            "no_missing_details": no_missing_details == "1",
+            "no_changed_facts": no_changed_facts == "1",
+            "no_broken_fixed_expressions": no_broken_fixed_expressions == "1",
+        }
+        reviewer_id = reviewer_id.strip()
+        text = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+        if not all(ticks.values()):
+            raise HTTPException(422, "Tick all four checklist items before approving.")
+        if not PARTICIPANT_ID.fullmatch(reviewer_id):
+            raise HTTPException(
+                422, "Reviewer ID must be 1-64 letters, digits, '-' or '_'."
+            )
+        if not text:
+            raise HTTPException(422, "The text to approve is empty.")
+        edited = text != record["adapted_text"].strip()
+        if edited and record["condition_group"] == CONTROL:
+            raise HTTPException(422, "Control can be approved but not edited.")
+        measured = request.app.state.adapter.review(
+            record["source_text"],
+            text,
+            json.loads(record["target_vocabulary_lemmas"]),
+            record["condition_group"],
+            record["target_level"],
+            json.loads(record["preserved_titles"] or "[]"),
+        )
+        approval = {name: record[name] for name in APPROVAL_COPIES} | {
+            "event_type": "approval",
+            "ref_event_id": event_id,
+            "session_timestamp_utc": _now(),
+            "adapted_text": text,
+            "reviewer_id": reviewer_id,
+            "review_checklist": _json(ticks),
+            "text_edited": int(edited),
+            "measurement_version": MEASUREMENT_VERSION,
+            **{
+                name: _json(value) if isinstance(value, list) else value
+                for name, value in measured.items()
+            },
+        }
+        store = request.app.state.store
+        approval_id = store.append(approval)
+        pair = check_record(record, store.adaptations(), store.latest_approvals())
+        return {
+            "approval_id": approval_id,
+            "text": text,
+            "edited": edited,
+            "raw": {name: record[name] for name in COMPARED}
+            | {"missing_keywords": json.loads(record["missing_keywords"] or "[]")},
+            "approved": {name: measured[name] for name in COMPARED} | {
+                "warnings": measured["warnings"],
+            },
+            "pair": None if pair is None else pair_text(pair),
+        }
 
     @app.get("/api/models/status")
     def model_status(request: Request):
@@ -511,7 +621,9 @@ def create_app(
 
     @app.get("/api/history/{record_id}", dependencies=HOST_ONLY)
     def history_record(request: Request, record_id: int):
-        record = _record(request, record_id)
+        record = _record(request, record_id) | {
+            "approvals": request.app.state.store.approvals(record_id)
+        }
         # Measured again from the stored texts; the logged columns are unchanged.
         comparison = request.app.state.adapter.compare(
             record["source_text"],
@@ -537,8 +649,9 @@ def create_app(
     @app.get("/admin/export.xlsx", dependencies=HOST_ONLY)
     def export_xlsx(request: Request):
         adapter = request.app.state.adapter
+        store = request.app.state.store
         records = []
-        for record in request.app.state.store.adaptations():
+        for record in store.adaptations():
             if record["source_composite_score"] is None:  # logged before the export
                 measured = adapter.remeasure(
                     record["source_text"],
@@ -554,7 +667,7 @@ def create_app(
             records.append(record)
         name = f"STAT_study_export_{datetime.now():%Y-%m-%d}.xlsx"
         return Response(
-            exporter.workbook(records),
+            exporter.workbook(records, store.latest_approvals()),
             media_type=exporter.XLSX_TYPE,
             headers={"Content-Disposition": f'attachment; filename="{name}"'},
         )

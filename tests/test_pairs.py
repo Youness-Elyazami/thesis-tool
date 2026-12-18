@@ -112,3 +112,40 @@ def test_wilson_interval():
     low, high = wilson_interval(58, 100)
     assert (round(low, 3), round(high, 3)) == (0.482, 0.672)
     assert wilson_interval(0, 0) is None
+
+
+# --- approved texts (Session 3) ---
+
+
+def approval(ref, level, composite, id_=100):
+    return {"id": id_, "event_type": "approval", "ref_event_id": ref,
+            "adapted_level": level, "adapted_composite_score": composite}
+
+
+def test_the_pair_check_uses_the_approved_text_when_there_is_one():
+    records = [row(1, WITHOUT, "A2+", 2.4), row(2, WITH, "A2+", 2.5)]
+    approvals = {2: approval(2, "B1", 2.9)}
+
+    check = check_record(records[1], records, approvals)
+
+    assert (check.status, check.with_.composite, check.with_.approved) == ("Pass", 2.9, True)
+    assert check.without.approved is False
+    assert check_record(records[1], records).status == "Fail"  # raw texts
+
+
+def test_an_approved_partner_beats_a_later_unapproved_draft():
+    records = [
+        row(1, WITHOUT, "A2+", 2.4),  # approved study text
+        row(2, WITHOUT, "B1", 3.0),  # abandoned draft logged later
+        row(3, WITH, "B1", 2.9),
+    ]
+    approvals = {1: approval(1, "A2", 2.2)}
+
+    assert partner(records[2], records, approvals)["id"] == 1
+    check = check_record(records[2], records, approvals)
+    assert (check.status, check.without.composite) == ("Pass", 2.2)
+
+
+def test_without_an_approved_partner_the_latest_draft_counts():
+    records = [row(1, WITHOUT, "A2+", 2.4), row(2, WITHOUT, "A2", 2.1), row(3, WITH, "B1", 2.9)]
+    assert partner(records[2], records, {3: approval(3, "B1", 2.9)})["id"] == 2

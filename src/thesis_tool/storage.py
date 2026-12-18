@@ -8,8 +8,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 COLUMNS = {
-    "event_type": "TEXT NOT NULL",  # "adaptation" or "reading"
-    "ref_event_id": "INTEGER",  # reading -> its adaptation
+    "event_type": "TEXT NOT NULL",  # "adaptation", "approval" or "reading"
+    "ref_event_id": "INTEGER",  # approval or reading -> its adaptation
     "participant_id": "TEXT NOT NULL",
     "condition_group": "TEXT NOT NULL",
     "session_timestamp_utc": "TEXT NOT NULL",
@@ -74,6 +74,14 @@ COLUMNS = {
     # Session 3. "Explain restored keywords automatically": 1 or 0; empty for control
     # and for rows logged before it existed.
     "auto_explain_restored": "INTEGER",
+    # Approval rows: who approved, the four ticks (JSON) and whether the approved
+    # text differs from the generated one. Its adapted_* columns measure it again.
+    "reviewer_id": "TEXT",
+    "review_checklist": "TEXT",
+    "text_edited": "INTEGER",
+    # Reading rows: "approved" or "raw", and the id of the row whose text was shown.
+    "shown_version": "TEXT",
+    "shown_event_id": "INTEGER",
 }
 HEADER = ["id", *COLUMNS]
 HISTORY_COLUMNS = (
@@ -154,6 +162,21 @@ class StudyStore:
         query = "SELECT * FROM events WHERE event_type = 'adaptation' ORDER BY id"
         with self._connect() as db:
             return [dict(row) for row in db.execute(query)]
+
+    def approvals(self, event_id: int) -> list[dict]:
+        """Every approval of one adaptation, oldest first; the last one counts."""
+        query = (
+            "SELECT * FROM events WHERE event_type = 'approval' AND ref_event_id = ? "
+            "ORDER BY id"
+        )
+        with self._connect() as db:
+            return [dict(row) for row in db.execute(query, (event_id,))]
+
+    def latest_approvals(self) -> dict[int, dict]:
+        """Adaptation id -> its latest approval, for every approved adaptation."""
+        query = "SELECT * FROM events WHERE event_type = 'approval' ORDER BY id"
+        with self._connect() as db:
+            return {row["ref_event_id"]: dict(row) for row in db.execute(query)}
 
     def export_csv(self) -> str:
         buffer = io.StringIO()

@@ -17,7 +17,6 @@ from thesis_tool.adapter import (
     MAX_PROMPT_MWES,
     MAX_SOURCE_WORDS,
     MODELS,
-    NEGATION,
     Adapter,
     BlockRewrite,
     ItemTreatment,
@@ -37,7 +36,7 @@ from thesis_tool.adapter import (
     word_count,
 )
 from thesis_tool.meaning_checks import Loss
-from thesis_tool.profiler import GRANULAR_LEVELS, _corpus, american_spelling, get_profiler
+from thesis_tool.profiler import GRANULAR_LEVELS, _corpus, get_profiler
 from thesis_tool.storage import HEADER, StudyStore
 
 # 20 words. dog/plan A1, abandon B1, plausible C1, meticulous C2.

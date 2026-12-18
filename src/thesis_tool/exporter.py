@@ -46,6 +46,7 @@ CONDITION_LABELS = {
 FIT_TONES = {"Exact": "good", "Off": "caution"}  # Close keeps the row's own fill
 PAIR_TONES = {"Pass": "good", "Fail": "caution"}  # No partner yet keeps its fill
 PAIR = "pair_check"  # added to each record by workbook(); never stored
+APPROVAL = "latest_approval"  # the same: the adaptation's latest approval row, if any
 TREATMENTS = {"auto": "auto", "keep": "untouched", "comma": "explained in commas"}
 
 
@@ -85,6 +86,13 @@ def _pair(record: dict, field: str) -> object:
 
 def _setting(value: int | None) -> str | None:
     return None if value is None else _yes(bool(value))
+
+
+def _approved(record: dict, field: str) -> object:
+    """A column of the latest approval; blank for a text nobody approved. Approved
+    measures sit in their own columns: raw and approved texts are never pooled."""
+    approval = record.get(APPROVAL)
+    return None if approval is None else approval[field]
 
 
 def _protected(record: dict) -> int:
@@ -248,6 +256,17 @@ COLUMNS: list[tuple[str, str, Callable[[dict], object], str | None]] = [
         lambda r: _setting(r.get("auto_explain_restored")),
         None,
     ),
+    ("Approved", "metric", lambda r: _yes(r.get(APPROVAL) is not None), None),
+    ("Approved CEFR Level", "metric", lambda r: _approved(r, "adapted_level"), None),
+    (
+        "Approved Composite Score",
+        "metric",
+        lambda r: _approved(r, "adapted_composite_score"),
+        "0.00",
+    ),
+    ("Approved Words", "metric", lambda r: _approved(r, "adapted_word_count"), "0"),
+    ("Approved Text Edited", "metric", lambda r: _setting(_approved(r, "text_edited")), None),
+    ("Reviewer ID", "metric", lambda r: _approved(r, "reviewer_id"), None),
     ("Latency (ms)", "metric", _get("generation_latency_ms"), "#,##0"),
     ("Protected Keywords & Outcomes", "list", _outcomes, None),
     (
@@ -322,8 +341,10 @@ def _width(kind: str, header: str, values: list[object]) -> int:
     return min(max(longest + 2, low), high)
 
 
-def workbook(records: list[dict]) -> bytes:
-    """Adaptation records, oldest first, as an .xlsx file."""
+def workbook(records: list[dict], approvals: dict[int, dict] | None = None) -> bytes:
+    """Adaptation records, oldest first, as an .xlsx file; `approvals` maps an
+    adaptation id to its latest approval."""
+    approvals = approvals or {}
     book = Workbook()
     ws = book.active
     ws.title = SHEET_NAME
@@ -347,7 +368,10 @@ def workbook(records: list[dict]) -> bytes:
     passage = Alignment(wrap_text=True, vertical="top")
     metric = Alignment(wrap_text=True, vertical="center")
 
-    records = [r | {PAIR: check} for r, check in zip(records, check_all(records))]
+    records = [
+        r | {PAIR: check, APPROVAL: approvals.get(r["id"])}
+        for r, check in zip(records, check_all(records, approvals))
+    ]
     rows = [[_value(get, record) for _, _, get, _ in COLUMNS] for record in records]
     widths = [
         _width(kind, header, [row[i] for row in rows])

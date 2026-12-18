@@ -5,6 +5,11 @@ and still be equally hard. A pair is the latest "without i+1" and the latest "i+
 adaptation of the same source with the same base target, model, protected keywords
 and measurement version. It passes only if the i+1 text measures at least one level
 step higher AND at least MIN_PAIR_GAP composite points higher than its partner.
+
+Approved texts come first (Session 3): the partner is the latest adaptation that has
+an approval, and only without one the latest unapproved adaptation, so an abandoned
+draft cannot shadow an approved study text. A text with an approval is measured on
+its latest approved version.
 """
 
 import json
@@ -27,6 +32,7 @@ WILSON_Z = 1.959964  # two-sided 95%
 class PairText(NamedTuple):
     level: str
     composite: float
+    approved: bool = False  # measured on the latest approved text
 
 
 class PairCheck(NamedTuple):
@@ -64,13 +70,18 @@ def pair_key(record: dict) -> tuple | None:
     )
 
 
-def _latest(records: list[dict]) -> dict[tuple, dict]:
-    """The latest adaptation per experimental group and pair key."""
+def _latest(records: list[dict], approvals: dict[int, dict]) -> dict[tuple, dict]:
+    """Per experimental group and pair key, the latest approved adaptation, else the
+    latest one."""
     latest: dict[tuple, dict] = {}
+
+    def rank(r: dict) -> tuple[bool, int]:
+        return r["id"] in approvals, r["id"]
+
     for r in records:
         key = pair_key(r) if r["event_type"] == "adaptation" else None
         slot = (r["condition_group"], key)
-        if key is not None and (slot not in latest or r["id"] > latest[slot]["id"]):
+        if key is not None and (slot not in latest or rank(r) > rank(latest[slot])):
             latest[slot] = r
     return latest
 
@@ -80,34 +91,52 @@ def _partner(record: dict, latest: dict[tuple, dict]) -> dict | None:
     return None if key is None else latest.get((PARTNER[record["condition_group"]], key))
 
 
-def partner(record: dict, records: list[dict]) -> dict | None:
-    """The latest adaptation of the other experimental group with the same key."""
-    return _partner(record, _latest(records))
+def partner(
+    record: dict, records: list[dict], approvals: dict[int, dict] | None = None
+) -> dict | None:
+    """The other experimental group's latest approved, else latest, adaptation with
+    the same key."""
+    return _partner(record, _latest(records, approvals or {}))
 
 
-def _text(record: dict | None) -> PairText | None:
-    if record is None or record["adapted_composite_score"] is None:
+def _text(record: dict | None, approvals: dict[int, dict]) -> PairText | None:
+    if record is None:
         return None
-    return PairText(record["adapted_level"], record["adapted_composite_score"])
+    approval = approvals.get(record["id"])
+    row = approval or record
+    if row["adapted_composite_score"] is None:
+        return None
+    return PairText(row["adapted_level"], row["adapted_composite_score"], bool(approval))
 
 
-def _check(record: dict, latest: dict[tuple, dict]) -> PairCheck | None:
+def _check(
+    record: dict, latest: dict[tuple, dict], approvals: dict[int, dict]
+) -> PairCheck | None:
     if pair_key(record) is None:
         return None
-    texts = {record["condition_group"]: _text(record)}
-    texts[PARTNER[record["condition_group"]]] = _text(_partner(record, latest))
+    texts = {record["condition_group"]: _text(record, approvals)}
+    texts[PARTNER[record["condition_group"]]] = _text(_partner(record, latest), approvals)
     return pair_check(texts[EXPERIMENTAL], texts[EXPERIMENTAL_I_PLUS_1])
 
 
-def check_record(record: dict, records: list[dict]) -> PairCheck | None:
-    """The pair check for one logged adaptation; None for control and old rows."""
-    return _check(record, _latest(records))
+def check_record(
+    record: dict, records: list[dict], approvals: dict[int, dict] | None = None
+) -> PairCheck | None:
+    """The pair check for one logged adaptation; None for control and old rows.
+
+    `approvals` maps an adaptation id to its latest approval row.
+    """
+    approvals = approvals or {}
+    return _check(record, _latest(records, approvals), approvals)
 
 
-def check_all(records: list[dict]) -> list[PairCheck | None]:
+def check_all(
+    records: list[dict], approvals: dict[int, dict] | None = None
+) -> list[PairCheck | None]:
     """check_record for every record, reading the log once."""
-    latest = _latest(records)
-    return [_check(r, latest) for r in records]
+    approvals = approvals or {}
+    latest = _latest(records, approvals)
+    return [_check(r, latest, approvals) for r in records]
 
 
 def wilson_interval(passed: int, total: int) -> tuple[float, float] | None:

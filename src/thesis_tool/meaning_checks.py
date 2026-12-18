@@ -14,6 +14,8 @@ from typing import NamedTuple
 from spacy.tokens import Span, Token
 
 MIN_MATCH_WORDS = 2  # shared content words before a sentence match beats position
+OPEN_CLASS = frozenset({"NOUN", "PROPN", "VERB", "ADJ", "ADV", "NUM"})
+LIGHT_VERBS = frozenset({"be", "have", "do"})
 
 NEGATION = re.compile(
     r"(?i)\b(?:not|never|no|without|none|nobody|nothing|nowhere|neither|nor|cannot)\b"
@@ -25,6 +27,7 @@ NEGATIVE_ADVERBS = frozenset({"rarely", "seldom", "hardly", "barely", "scarcely"
 
 # Epistemic grounding (hedges and modals). maybe is the accepted plain equivalent.
 CAUTION_MODALS = frozenset({"may", "might", "could"})
+SUBJECTS = frozenset({"nsubj", "nsubjpass"})
 CAUTION_WORDS = frozenset(
     {"perhaps", "possibly", "probably", "likely", "unlikely", "maybe"}
 )
@@ -77,6 +80,21 @@ def content_lemmas(tokens) -> set[str]:
     return {t.lemma_.lower() for t in tokens if t.is_alpha and not t.is_stop}
 
 
+def meaning_lemmas(tokens) -> set[str]:
+    """Lemmas of the open-class words, for matching sentences in the meaning checks.
+
+    Unlike content_lemmas, words on spaCy's stop list count when they are nouns,
+    verbs, adjectives, adverbs or numbers: "did not last" shares "last" with its
+    rewrite. On the 100 saved stress pairs this cut lost-negation flags from 50
+    texts to 38.
+    """
+    return {
+        t.lemma_.lower()
+        for t in tokens
+        if t.pos_ in OPEN_CLASS and t.lemma_.lower() not in LIGHT_VERBS
+    }
+
+
 def match_window(
     wanted: set[str], contents: list[set[str]], index: int, total: int
 ) -> tuple[int, int]:
@@ -116,13 +134,22 @@ def _subject_after(token: Token) -> bool:
     )
 
 
+def _past_clause(token: Token) -> bool:
+    """A past-tense verb with its own subject ("he was young", "that had been").
+
+    The subject rule skips verbs spaCy mistags as past tense ("inked and pressed").
+    """
+    verb = token.head if token.dep_ in ("aux", "auxpass") else token
+    return token.tag_ == "VBD" and any(c.dep_ in SUBJECTS for c in verb.children)
+
+
 def _is_caution(token: Token) -> bool:
     """A hedge or epistemic modal; never the month May, permission may or past ability could.
 
     may: permission when inverted ("May I ...?") or with the subject "you" and a main
     verb other than be/have ("You may leave now").
-    could: past ability when negated ("could not find") or when a past-tense verb sits
-    in the same clause ("When he was young, he could swim"); "could have" is always
+    could: past ability when negated ("could not find") or when a past-tense verb with
+    its own subject sits in the same clause ("When he was young, he could swim"); "could have" is always
     caution.
     """
     word = token.lower_
@@ -141,7 +168,7 @@ def _is_caution(token: Token) -> bool:
         )
     if word == "could" and not follows_have:
         negated = any(c.dep_ == "neg" for c in head.children)
-        past = any(t.tag_ == "VBD" and t.i != token.i for t in head.subtree)
+        past = any(_past_clause(t) for t in head.subtree)
         return not (negated or past)
     return True
 
@@ -170,12 +197,12 @@ def sentence_losses(
     """Source sentences `marked` whose matched rewrite window is not `kept`."""
     if not rewrite:
         return []
-    contents = [content_lemmas(s) for s in rewrite]
+    contents = [meaning_lemmas(s) for s in rewrite]
     losses = []
     for index, sentence in enumerate(source):
         if not marked(sentence):
             continue
-        first, end = match_window(content_lemmas(sentence), contents, index, len(source))
+        first, end = match_window(meaning_lemmas(sentence), contents, index, len(source))
         window = rewrite[first : end + 1]
         if not any(map(kept, window)):
             losses.append(

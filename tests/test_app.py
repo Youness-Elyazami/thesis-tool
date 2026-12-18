@@ -1692,3 +1692,179 @@ def test_analysis_offers_auto_explain_unticked(client, fake):
 def test_the_auto_explain_setting_is_logged(client, fake, overrides, logged):
     adapt(client, fake, **overrides)
     assert export(client)[0]["auto_explain_restored"] == logged
+
+
+# --- review and approve (Session 3) ---
+
+TICKS = {
+    "no_added_sentences": "1", "no_missing_details": "1", "no_changed_facts": "1",
+    "no_broken_fixed_expressions": "1",
+}
+STAT_PAGE = {"X-STAT-Request": "1"}
+EDITED = (
+    "The careful researchers chose to stop the plausible plan, because the weather "
+    "was truly awful and their dog was sick."
+)
+
+
+def raw_row(db_path, event_id: int) -> tuple:
+    with sqlite3.connect(db_path) as db:
+        return db.execute("SELECT * FROM events WHERE id = ?", (event_id,)).fetchone()
+
+
+def approve(client, event_id, text, **overrides):
+    form = {"event_id": event_id, "reviewer_id": "R01", "text": text, **TICKS}
+    return client.post("/approve", data=form | overrides, headers=STAT_PAGE)
+
+
+def test_approve_appends_a_linked_event_and_leaves_the_raw_row_unchanged(client, fake, db_path):
+    first = event_id(adapt(client, fake))
+    before = raw_row(db_path, first)
+
+    response = approve(client, first, EDITED)
+
+    assert response.status_code == 200, response.text
+    assert raw_row(db_path, first) == before  # byte for byte
+    rows = export(client)
+    raw, approval = rows
+    assert approval["event_type"] == "approval"
+    assert approval["ref_event_id"] == str(first)
+    assert approval["adapted_text"] == EDITED
+    assert approval["reviewer_id"] == "R01" and approval["text_edited"] == "1"
+    assert json.loads(approval["review_checklist"]) == {k: True for k in TICKS}
+    assert approval["adapted_level"] and float(approval["adapted_composite_score"]) > 0
+    assert approval["adapted_word_count"] == str(len(EDITED.split()))
+    assert json.loads(approval["keyword_outcomes"]) == [
+        {"lemma": "plausible", "survived": True}, {"lemma": "dog", "survived": True},
+    ]
+    assert isinstance(json.loads(approval["warnings"]), list)
+    data = response.json()
+    assert data["approved"]["adapted_word_count"] == len(EDITED.split())
+    assert data["edited"] is True
+
+
+@pytest.mark.parametrize("missing", list(TICKS))
+def test_approval_needs_all_four_ticks(client, fake, missing):
+    first = event_id(adapt(client, fake))
+
+    response = approve(client, first, EDITED, **{missing: ""})
+
+    assert response.status_code == 422
+    assert len(export(client)) == 1
+
+
+@pytest.mark.parametrize("reviewer", ["", "Ann Smith", "a@b.c"])
+def test_approval_needs_a_reviewer_code(client, fake, reviewer):
+    first = event_id(adapt(client, fake))
+    assert approve(client, first, EDITED, reviewer_id=reviewer).status_code == 422
+
+
+def test_approval_is_refused_without_the_stat_page_header(client, fake):
+    first = event_id(adapt(client, fake))
+    form = {"event_id": first, "reviewer_id": "R01", "text": EDITED, **TICKS}
+    assert client.post("/approve", data=form).status_code == 403
+
+
+def test_control_can_be_approved_but_not_edited(client, fake):
+    page = adapt(client, fake, condition_group="control")
+    first = event_id(page)
+    assert 'id="edit"' not in page.text
+
+    assert approve(client, first, EDITED).status_code == 422
+    response = approve(client, first, SOURCE)
+    assert response.status_code == 200
+    assert export(client)[1]["text_edited"] == "0"
+
+
+def test_edit_approve_then_read_shows_the_approved_text(client, fake, db_path):
+    first = event_id(adapt(client, fake))
+    raw = raw_row(db_path, first)
+    approval_id = approve(client, first, EDITED).json()["approval_id"]
+
+    response = client.post("/reading", data={
+        "event_id": first, "shown_event_id": approval_id,
+        "reading_duration_ms": 900, "interaction_count": 1,
+    })
+
+    assert response.status_code == 200
+    reading = export(client)[-1]
+    assert reading["event_type"] == "reading" and reading["ref_event_id"] == str(first)
+    assert reading["adapted_text"] == EDITED
+    assert (reading["shown_version"], reading["shown_event_id"]) == ("approved", str(approval_id))
+    assert reading["reviewer_id"] == ""
+    assert raw_row(db_path, first) == raw
+
+
+def test_without_an_approval_the_reading_shows_the_raw_text(client, fake):
+    first = event_id(adapt(client, fake))
+    client.post("/reading", data={
+        "event_id": first, "shown_event_id": first,
+        "reading_duration_ms": 900, "interaction_count": 0,
+    })
+    raw, reading = export(client)
+    assert (reading["shown_version"], reading["shown_event_id"]) == ("raw", str(first))
+    assert reading["adapted_text"] == raw["adapted_text"]
+
+
+def test_a_second_approval_adds_an_event_and_the_latest_counts(client, fake):
+    first = event_id(adapt(client, fake))
+    one = approve(client, first, EDITED).json()["approval_id"]
+    two = approve(client, first, EDITED.replace("truly awful", "very bad")).json()["approval_id"]
+
+    stale = client.post("/reading", data={
+        "event_id": first, "shown_event_id": one,
+        "reading_duration_ms": 1, "interaction_count": 0,
+    })
+    assert stale.status_code == 409
+    client.post("/reading", data={
+        "event_id": first, "shown_event_id": two,
+        "reading_duration_ms": 1, "interaction_count": 0,
+    })
+    rows = export(client)
+    assert [r["event_type"] for r in rows] == ["adaptation", "approval", "approval", "reading"]
+    assert "very bad" in rows[-1]["adapted_text"]
+
+
+def test_result_page_has_the_review_checklist_and_reading_guard(client, fake):
+    page = adapt(client, fake).text
+
+    for label in (
+        "No added sentences", "No missing details", "No changed facts",
+        "No broken fixed expressions", "Approve final text", 'id="reviewer_id"',
+        "Approve or undo your edits first", 'fetch("/approve"', "shown_event_id",
+        "Shows: raw generated text (not approved)",
+    ):
+        assert label in page
+    assert re.search(r'<button type="button" id="approve"[^>]*disabled', page)
+
+
+def test_old_rows_still_open_and_export(tmp_path):
+    # The schema of the researcher's laptop log (rows 1-7), before Sessions 2 and 3.
+    path = tmp_path / "study_records.db"
+    before = list(COLUMNS).index("warnings") + 1
+    old = {name: kind for name, kind in list(COLUMNS.items())[:before]}
+    connection = sqlite3.connect(path)
+    with connection:
+        connection.execute(
+            "CREATE TABLE events (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            + ", ".join(f"{name} {kind}" for name, kind in old.items()) + ")"
+        )
+        record = {
+            name: 1 if "INTEGER" in kind else "x"
+            for name, kind in old.items() if "NOT NULL" in kind
+        } | {"event_type": "adaptation", "condition_group": "experimental_i_plus_1",
+             "target_vocabulary_lemmas": "[]", "adapted_text": "Old text.",
+             "source_text": "Old source.",
+             "session_timestamp_utc": "2026-12-16T10:00:00.000+00:00"}
+        connection.execute(
+            f"INSERT INTO events ({', '.join(record)}) VALUES ({', '.join('?' * len(record))})",
+            list(record.values()),
+        )
+    connection.close()
+    app = create_app(profiler=get_profiler(), client=FakeOllama(), db_path=path)
+    with TestClient(app, client=("127.0.0.1", 50000)) as local:
+        assert local.get("/api/history/1").json()["approvals"] == []
+        (row,) = export(local)
+        assert local.get("/admin/export.xlsx").status_code == 200
+    assert row["adapted_text"] == "Old text."
+    assert row["auto_explain_restored"] == row["reviewer_id"] == row["shown_version"] == ""

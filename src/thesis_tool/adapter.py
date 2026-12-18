@@ -1363,6 +1363,53 @@ class Adapter:
             "detected_glosses": self._glosses(lemmas, source, adapted, condition),
         }
 
+    def review(
+        self,
+        source: str,
+        text: str,
+        lemmas: list[str],
+        condition: str,
+        target: str | None,
+        titles: Iterable[str] = (),
+    ) -> dict:
+        """Measures and warnings of a text the researcher approves, without the model.
+
+        The text is measured again (level, composite, words, keyword survival) and
+        given the deterministic warnings: lost meaning, too hard, missing keywords
+        and words above the target. Control gets the measures only.
+        """
+        after = self._profiler.diagnose(text)
+        tokens = self._profiler.tokens(text)
+        survived = {lemma: bool(self._profiler.occurrences(lemma, tokens)) for lemma in lemmas}
+        missing = [lemma for lemma, kept in survived.items() if not kept]
+        original, count = word_count(source), word_count(text)
+        warnings = []
+        if condition != CONTROL and target:
+            numbered = [(1, loss) for loss in self.losses(source, text, titles)]
+            warnings += loss_warnings(numbered, 1)
+            if hard := self.difficulty(after, text, target, lemmas):
+                warnings.append(hard)
+            if missing:
+                warnings.append(
+                    f"Protected keywords missing after adaptation: {', '.join(missing)}."
+                )
+            if above := self._profiler.words_above(
+                _without(text, list(titles)), target, lemmas, source
+            ):
+                warnings.append(f"Non-target words above {target}: {_banded(above)}.")
+        return {
+            "adapted_level": after.overall_level,
+            "adapted_composite_score": after.composite_score,
+            "adapted_word_count": count,
+            "word_diff_pct": round((count - original) / original * 100, 2) if original else None,
+            "within_parity": within_parity(original, count),
+            "missing_keywords": missing,
+            "keyword_outcomes": [
+                {"lemma": lemma, "survived": kept} for lemma, kept in survived.items()
+            ],
+            "warnings": warnings,
+        }
+
     def _glosses(
         self, lemmas: list[str], source: str, adapted: str, condition: str
     ) -> dict[str, str]:

@@ -46,7 +46,9 @@ HEADERS = [
     "Source B2–C2 Content Words (%)", "Adapted B2–C2 Content Words (%)",
     "Keywords Protected (Count)", "Keywords Survived (Count)",
     "Comma Glosses Requested", "Comma Glosses Detected", "Model & Attempts",
-    "Explain Restored Keywords Automatically", "Latency (ms)", "Protected Keywords & Outcomes", "Preserved Titles & References",
+    "Explain Restored Keywords Automatically", "Approved", "Approved CEFR Level",
+    "Approved Composite Score", "Approved Words", "Approved Text Edited", "Reviewer ID",
+    "Latency (ms)", "Protected Keywords & Outcomes", "Preserved Titles & References",
     "Removed B2–C2 Words", "Introduced B2–C2 Words", "Warnings", "Text Repairs",
     "Source Text", "Adapted Text",
 ]  # fmt: skip
@@ -424,3 +426,29 @@ def test_pair_check_columns_compare_each_text_with_its_latest_partner(client, fa
     ]
     fills = [c.fill.fgColor.rgb[-6:] for c in cells(ws, "Pair Check")]
     assert fills[1] == exporter.GOOD[0]
+
+
+def test_approved_measures_have_their_own_columns_and_feed_the_pair_check(client, fake, db_path):
+    adapt(client, fake, condition_group="experimental_without_i_plus_1")
+    adapt(client, fake)
+    without, with_ = StudyStore(db_path).adaptations()
+    without |= {"adapted_level": "A2+", "adapted_composite_score": 2.70}
+    with_ |= {"adapted_level": "A2+", "adapted_composite_score": 2.75}
+    approval = {
+        "id": 50, "ref_event_id": with_["id"], "adapted_level": "B1",
+        "adapted_composite_score": 2.98, "adapted_word_count": 19, "text_edited": 1,
+        "reviewer_id": "R01",
+    }
+
+    ws = load_workbook(
+        io.BytesIO(exporter.workbook([without, with_], {with_["id"]: approval}))
+    ).active
+    first, second = rows(ws)
+
+    assert (first["Approved"], first["Approved CEFR Level"], first["Reviewer ID"]) == ("No", "—", "—")
+    assert (second["Approved"], second["Approved CEFR Level"]) == ("Yes", "B1")
+    assert (second["Approved Composite Score"], second["Approved Words"]) == (2.98, 19)
+    assert (second["Approved Text Edited"], second["Reviewer ID"]) == ("Yes", "R01")
+    assert second["Adapted CEFR Level"] == "A2+"  # the raw text keeps its own column
+    assert (second["Pair Check"], second["Pair Score i+1"]) == ("Pass", 2.98)
+    assert first["Explain Restored Keywords Automatically"] == "No"
