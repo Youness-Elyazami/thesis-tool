@@ -22,3 +22,5 @@ benchmarks/results/*
 !benchmarks/results/s3_check_15/
 # Session 2: source profiles before and after the lemma exception (no model run)
 !benchmarks/results/s2_measurement_change/
+# Session 3: meaning checks on the saved stress pairs (no model run)
+!benchmarks/results/s3_caution_check_v13_100_final/

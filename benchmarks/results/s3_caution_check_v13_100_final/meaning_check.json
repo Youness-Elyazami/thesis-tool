@@ -1,0 +1,1809 @@
+{
+  "settings": {
+    "condition": "experimental_i_plus_1",
+    "target_level": "A2",
+    "model": "qwen3.5:9b",
+    "corpus": "b2_stress_100.json",
+    "commit": "c8c4c3d"
+  },
+  "rows": [
+    {
+      "id": "STRESS-001",
+      "negation_count_differs": true,
+      "fewer_negations": true,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "The consequences are not only uncomfortable but dangerous.",
+          "rewrite": "Pictures taken at night show these warm areas clearly. They look like islands on a map."
+        },
+        {
+          "kind": "negation",
+          "source": "None of these measures is expensive on its own, but together they can lower the temperature of a neighbourhood by two or three degrees, which may be enough to save lives during the next heatwave.",
+          "rewrite": "Each idea costs little alone, but all together they drop the heat of a place by two or three steps. This might save lives in the next hot spell."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-002",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 3",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 30",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-003",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Not all of the pollution is visible.",
+          "rewrite": "They found them in sea salt. They even found them in human blood."
+        },
+        {
+          "kind": "negation",
+          "source": "The most effective response is not cleaning the oceans but improving waste management on land.",
+          "rewrite": "The best way to help is better waste management on land."
+        },
+        {
+          "kind": "negation",
+          "source": "However, without investment in basic infrastructure in the regions most affected, these measures will only treat the symptoms rather than the cause.",
+          "rewrite": "Laws in some places say makers must pay for recycling. This rule helps them design new boxes."
+        },
+        {
+          "kind": "caution",
+          "source": "International agreements to reduce single-use packaging could help as well.",
+          "rewrite": "Agreements between nations can help as well."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-004",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-005",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Meanwhile, the soil that is washed away does not simply vanish.",
+          "rewrite": "This hurts fish homes. It also takes food stuff into lakes."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-006",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "When these steps are followed, renewable energy and wildlife protection do not have to be opposing goals.",
+          "rewrite": "Instead, they help each other, since climate change stays one big threat to life. Sea bottom farms raise questions too."
+        },
+        {
+          "kind": "numbers",
+          "source": "lost 20",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "More recently, researchers have discovered that bats may be even more vulnerable than birds.",
+          "rewrite": "Recently, scientists found that bats are weaker than birds."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-007",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "There is no single solution, but many approaches can help.",
+          "rewrite": "Many ways can help us use water better now."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-008",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-009",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-010",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-011",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-012",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "A black hole is a region of space where matter has been squeezed into such a small volume that nothing, not even light, can escape from it.",
+          "rewrite": "A black hole is an area of space where a lot of matter gets pushed into a very small book."
+        },
+        {
+          "kind": "numbers",
+          "source": "added 10, 1901, 2000",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-013",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-014",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Wegener argued that the continents had once been joined and had slowly drifted apart, but other scientists rejected his ideas because he could not explain what force could move such enormous masses.",
+          "rewrite": "Wegener said continents were once joined but slowly moved away. Other scientists did not agree with him then."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-015",
+      "negation_count_differs": true,
+      "fewer_negations": true,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "It is therefore no exaggeration to say that this process makes complex life on our planet possible.",
+          "rewrite": "It is true to say this process makes life possible on our planet."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-016",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 1928",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 8, 39",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Health organisations now describe antibiotic resistance as one of the greatest threats to global health, warning that common infections could once again become life-threatening if current trends continue.",
+          "rewrite": "Health groups say antibiotic resistance is a big danger now. They warn that common sicknesses can kill again if things stay the same."
+        },
+        {
+          "kind": "caution",
+          "source": "In any large population of bacteria, a few individuals may carry small genetic differences that help them survive a particular drug.",
+          "rewrite": "In any large group of bacteria, some persons have special genes to live past a drug."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-017",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "REM sleep, in contrast, may help to connect new knowledge with existing memories and to process emotional experiences.",
+          "rewrite": "REM sleep is different."
+        },
+        {
+          "kind": "caution",
+          "source": "Sleep also allows the brain to remove waste products that build up during the day, a process that some scientists believe may protect against diseases such as dementia.",
+          "rewrite": "When we sleep deeply, the brain plays back what happened during the day."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-018",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Many experts fear that the technology could eventually be used to select desirable traits rather than to treat disease, increasing inequality between those who can afford it and those who cannot.",
+          "rewrite": "Many people fear bad uses of the tech."
+        },
+        {
+          "kind": "caution",
+          "source": "In agriculture, it could help to develop crops that tolerate drought or resist disease without adding genes from other species.",
+          "rewrite": "We do not add new parts from other groups."
+        },
+        {
+          "kind": "caution",
+          "source": "Researchers are even exploring whether it could be used to stop mosquitoes from spreading malaria.",
+          "rewrite": "This helps short lines for organs like kidneys. These ideas bring big worries about right and wrong."
+        },
+        {
+          "kind": "caution",
+          "source": "Some companies are also investigating whether the method could make pig organs safe for transplantation into human patients, which could help to reduce long waiting lists for hearts and kidneys.",
+          "rewrite": "Companies check if pig hearts work for people. This helps short lines for organs like kidneys."
+        },
+        {
+          "kind": "caution",
+          "source": "Editing the cells of an adult patient affects only that person, but editing human embryos would create changes that could be passed on to future generations.",
+          "rewrite": "Changing grown cells touches only one person. But changing baby humans changes future kids too."
+        },
+        {
+          "kind": "caution",
+          "source": "Many experts fear that the technology could eventually be used to select desirable traits rather than to treat disease, increasing inequality between those who can afford it and those who cannot.",
+          "rewrite": "Many people fear bad uses of the tech."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-019",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 2",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "When the droplets in a cloud join together and become too heavy to stay in the air, they fall as precipitation, which may take the form of rain, snow, sleet or hail.",
+          "rewrite": "This falling water is called precipitation. It can be rain, snow or hail."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-020",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 100",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-021",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "In recent years, artificial intelligence has emerged as a tool that could help them with this task.",
+          "rewrite": "In recent years, artificial intelligence has appeared as a tool that can help them with this job."
+        },
+        {
+          "kind": "caution",
+          "source": "Similar tools help to predict which patients are likely to return to hospital after leaving, so that extra support can be provided.",
+          "rewrite": "Other tools guess which people will go back to the hospital soon. This helps give extra care to those who need it most."
+        },
+        {
+          "kind": "caution",
+          "source": "In developing countries, where there are few specialists, simple apps on mobile phones could give health workers access to expert-level advice.",
+          "rewrite": "In poor countries, there are few special doctors. Simple apps on mobile phones can help health workers get good advice."
+        },
+        {
+          "kind": "caution",
+          "source": "If most of the images come from patients with light skin, for example, the system may perform poorly for people with darker skin.",
+          "rewrite": "If most pictures come from people with light skin, the system fails for those with dark skin."
+        },
+        {
+          "kind": "caution",
+          "source": "Similarly, records from wealthy hospitals may not reflect the conditions of poorer communities.",
+          "rewrite": "Also, notes from rich hospitals do not show life in poor areas."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-022",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 2",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-023",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Few users stop to ask why they see these particular items and not others.",
+          "rewrite": "Few users stop to ask why they see these special things first."
+        },
+        {
+          "kind": "negation",
+          "source": "However, it also means that the system rewards whatever attracts the most attention, whether or not it is accurate or useful.",
+          "rewrite": "However, it also means the system rewards whatever attracts most attention."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-024",
+      "negation_count_differs": true,
+      "fewer_negations": true,
+      "losses": []
+    },
+    {
+      "id": "STRESS-025",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Because each object is built directly from a digital file, a design can be changed and printed again within hours, without the need for new tools or moulds.",
+          "rewrite": "Because each thing is built from a digital file, a plan can change fast. A new 3D printing job can start within hours."
+        },
+        {
+          "kind": "negation",
+          "source": "That prediction has not come true, since printing is still too slow and expensive for most mass-produced items.",
+          "rewrite": "Printing is still slow and costs too much for many items."
+        },
+        {
+          "kind": "caution",
+          "source": "Researchers are even experimenting with printing houses from concrete and growing living tissue, which shows how far the idea of building layer by layer might eventually go.",
+          "rewrite": "They also grow living tissue too. This shows how far building layer by layer can go."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-026",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-027",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-028",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 3",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 10, 100",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Supporters believe this technology could transform transport, but progress has been slower and more complicated than many early predictions suggested.",
+          "rewrite": "But progress is slow and hard work."
+        },
+        {
+          "kind": "caution",
+          "source": "Powerful computers then analyse this information and decide how the car should move, predicting what other road users are likely to do next.",
+          "rewrite": "They decide how the car should move next."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-029",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "On the positive side, quantum computers could help scientists design better batteries, discover new drugs and understand complex chemical reactions.",
+          "rewrite": "On the good side, quantum computers can help scientists design better batteries. They can also discover new drugs and understand complex chemical reactions."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-030",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "Power cuts, technical problems or cyberattacks could leave people unable to buy food or medicine.",
+          "rewrite": "Then we cannot buy food or medicine."
+        },
+        {
+          "kind": "caution",
+          "source": "Elderly people, those on very low incomes and people living in rural areas with poor internet connections are most likely to be excluded.",
+          "rewrite": "The main reason to keep cash is about fairness, a cashless society, no paper or coins, everyone can use banks, financial inclusion, poor people get help."
+        },
+        {
+          "kind": "caution",
+          "source": "For these groups, the disappearance of cash could make everyday life much more difficult.",
+          "rewrite": "For them, losing cash makes life hard."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-031",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Without printing, his protest might have remained a local dispute, but instead it grew into the Reformation, a movement that divided Western Christianity and led to more than a century of conflict.",
+          "rewrite": "This move split Western Christianity and took people into long fights for years."
+        },
+        {
+          "kind": "numbers",
+          "source": "lost 200, 1500, 1517",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 5, 7",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Without printing, his protest might have remained a local dispute, but instead it grew into the Reformation, a movement that divided Western Christianity and led to more than a century of conflict.",
+          "rewrite": "This move split Western Christianity and took people into long fights for years."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-032",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 1500",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 200",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Caravans of camels crossed the Taklamakan Desert, one of the driest places in the world, and climbed high mountain passes where snow could block the way for months.",
+          "rewrite": "Trains of camels crossed the Taklamakan Desert. This place is very dry."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-033",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 100, 1700",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Steam engines burned coal to heat water, and the resulting steam drove pistons that could power pumps, machines and eventually trains and ships.",
+          "rewrite": "This engine burned coal to heat water."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-034",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-035",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "His body was carefully preserved through mummification and placed in a burial chamber, together with food, furniture, jewellery and other objects he might need.",
+          "rewrite": "It went into a burial chamber. Food, furniture, jewellery and other things were placed there too."
+        },
+        {
+          "kind": "caution",
+          "source": "The blocks were probably raised using ramps made of mud brick and rubble, although historians disagree about whether these ramps were straight, zigzagging or wrapped around the pyramid.",
+          "rewrite": "Blocks were raised using ramps made of mud brick. Historians disagree about ramp shapes."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-036",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 3",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-037",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Over the following centuries, plants, animals, people, ideas and diseases crossed the Atlantic Ocean in both directions on a scale never seen before.",
+          "rewrite": "Many plants and animals crossed the Atlantic Ocean then. People and ideas moved too in both directions."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-038",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Their builders had no pumps, so the entire system depended on gravity.",
+          "rewrite": "So the full system used gravity to move water."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-039",
+      "negation_count_differs": true,
+      "fewer_negations": true,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "It created connections between distant parts of the world that had previously had little or no contact with one another.",
+          "rewrite": "It made links between far parts of the world that had little contact with each other."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-040",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 1901, 2000",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Historians still debate which approach was more effective, and both probably contributed in different ways.",
+          "rewrite": "Experts still argue which way worked best, and both helped in different ways."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-041",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "It stores knowledge in organised structures, which psychologists call schemas, and these can be retrieved and used without much effort once they are well established.",
+          "rewrite": "It keeps facts in ordered groups called schemas. We can get these facts and use them easily once they are set well."
+        },
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "When this effort becomes too great, students may feel confused and learn very little, even if they are motivated and attentive.",
+          "rewrite": "If the work is too big, students feel lost and learn little."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-042",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 3",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "First, people tend to look for information that is likely to support their existing beliefs.",
+          "rewrite": "First, people look for facts that help their beliefs."
+        },
+        {
+          "kind": "caution",
+          "source": "Critical thinking skills, such as actively searching for evidence that could prove a belief wrong, can make a significant difference.",
+          "rewrite": "Critical thinking skills like looking for proof that shows an idea is wrong help a lot."
+        },
+        {
+          "kind": "caution",
+          "source": "Recognising that we are all vulnerable to this bias is perhaps the most important first step.",
+          "rewrite": "It is the very first step to take."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-043",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-044",
+      "negation_count_differs": true,
+      "fewer_negations": true,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "At the same time, functions that are not immediately necessary, such as digestion, are slowed down.",
+          "rewrite": "At the same time, things like eating are slowed down."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-045",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "When participants believed that they were the only person who could hear, most of them quickly left their room to get help.",
+          "rewrite": "When students felt they were alone, many left fast to help."
+        },
+        {
+          "kind": "caution",
+          "source": "The more people who were present, the less likely any single individual was to help.",
+          "rewrite": "More people meant less help from one person."
+        },
+        {
+          "kind": "caution",
+          "source": "Research shows that people are more likely to help when the emergency is clearly dangerous, when they feel competent to do something useful and when they know the victim or feel connected to them.",
+          "rewrite": "Helping works better if they know the victim or feel close to them."
+        },
+        {
+          "kind": "caution",
+          "source": "Interestingly, simply knowing about the bystander effect may make people more likely to overcome it.",
+          "rewrite": "Knowing about the bystander effect can help people overcome it too."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-046",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Unfortunately, the relief does not last, and the task remains.",
+          "rewrite": "Procrastination, delaying tasks until the last minute, is often seen simply as laziness or bad time control."
+        },
+        {
+          "kind": "caution",
+          "source": "Perhaps most importantly, researchers recommend treating oneself with kindness rather than harsh criticism after procrastinating, because guilt and self-blame tend to create more negative feelings, which in turn lead to further delay.",
+          "rewrite": "Guilt and blame make bad feelings. These lead to more delay in turn."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-047",
+      "negation_count_differs": true,
+      "fewer_negations": true,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Those who heard the word \"smashed\" estimated higher speeds and were more likely to remember seeing broken glass, although there was none in the film.",
+          "rewrite": "Those who heard the word ruin guessed higher speeds. They also remembered seeing broken glass."
+        },
+        {
+          "kind": "caution",
+          "source": "Those who heard the word \"smashed\" estimated higher speeds and were more likely to remember seeing broken glass, although there was none in the film.",
+          "rewrite": "Those who heard the word ruin guessed higher speeds. They also remembered seeing broken glass."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-048",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-049",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "They can form complex sentences, ask questions, tell stories and use thousands of words, all without formal lessons.",
+          "rewrite": "They ask questions and tell stories too. They use many words every day."
+        },
+        {
+          "kind": "negation",
+          "source": "Evidence comes from rare cases of children who grew up without exposure to language and later struggled to learn grammar, as well as from studies showing that people who learn a second language in childhood usually achieve a more native-like accent.",
+          "rewrite": "They later had trouble learning grammar rules. Studies also show people who learn a second tongue as children usually get a more native-like accent."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-050",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Loneliness, in contrast, is a subjective feeling: the painful sense that one's social relationships are not as close or meaningful as one would like.",
+          "rewrite": "Loneliness is a feeling inside your heart."
+        },
+        {
+          "kind": "caution",
+          "source": "It is perhaps not surprising, then, that feeling disconnected from others can be extremely painful.",
+          "rewrite": "It is not surprising that feeling split from others feels awful."
+        },
+        {
+          "kind": "caution",
+          "source": "People who feel lonely for long periods are more likely to experience depression, anxiety and poor sleep.",
+          "rewrite": "People who feel lonely for a long time often get sad feelings."
+        },
+        {
+          "kind": "caution",
+          "source": "Loneliness can also change the way people think about social situations, making them more alert to rejection and more likely to interpret others' behaviour negatively.",
+          "rewrite": "Loneliness can change how someone thinks about friends."
+        },
+        {
+          "kind": "caution",
+          "source": "This can create a vicious circle, as lonely individuals may withdraw further from social contact.",
+          "rewrite": "Social isolation means you have few friends or little contact."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-051",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "On the other hand, people who owe money may benefit, since the real value of their debts falls over time.",
+          "rewrite": "On the other side, people who owe money can gain because debt loses value over time."
+        },
+        {
+          "kind": "caution",
+          "source": "Once people expect prices to keep rising, they may demand higher wages, which can push prices up further.",
+          "rewrite": "If people think prices will grow, they ask for higher pay."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-052",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "A smartphone, for example, may be designed in the United States, contain chips produced in Taiwan, use minerals mined in Africa and South America and be assembled in China before being shipped to customers around the world.",
+          "rewrite": "It uses stones mined in Africa and South America."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-053",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "A famous study in the 1990s compared fast-food restaurants on either side of the border between two American states after one of them increased its minimum wage, and it found no significant loss of jobs.",
+          "rewrite": "A famous study in the 1990s looked at fast food places near a border. One American state raised its minimum wage there."
+        },
+        {
+          "kind": "negation",
+          "source": "The key question, therefore, is not whether a minimum wage should exist, but at what level it should be set.",
+          "rewrite": "The main question is the right pay level to set."
+        },
+        {
+          "kind": "numbers",
+          "source": "lost 2",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "A higher wage may also benefit businesses indirectly, because better-paid employees tend to be more motivated and less likely to leave, which reduces the costs of recruiting and training new staff.",
+          "rewrite": "A higher pay can also help business owners indirectly."
+        },
+        {
+          "kind": "caution",
+          "source": "Some businesses may also pass higher costs on to consumers through higher prices.",
+          "rewrite": "A higher pay can also help business owners indirectly."
+        },
+        {
+          "kind": "caution",
+          "source": "However, most economists agree that very large increases could cause problems, particularly in regions where average wages are low.",
+          "rewrite": "Most experts say big changes can cause trouble. This happens where average pay is low."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-054",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 15",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-055",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "Supporters believe it could reduce poverty, simplify complicated benefit systems and give people greater freedom in their lives.",
+          "rewrite": "People would gain more freedom in their daily lives too."
+        },
+        {
+          "kind": "caution",
+          "source": "Critics argue that it would be extremely expensive and might discourage people from working.",
+          "rewrite": "However, some critics argue the cost would be very high."
+        },
+        {
+          "kind": "caution",
+          "source": "If large numbers of people find it difficult to obtain stable employment, a guaranteed income could provide a basic level of security.",
+          "rewrite": "If many people cannot find steady jobs, a fixed amount of cash gives safety."
+        },
+        {
+          "kind": "caution",
+          "source": "Others are sceptical, pointing out that previous waves of technological change also destroyed jobs but eventually created new ones, often in industries that nobody could have predicted in advance.",
+          "rewrite": "They say old technology changes also lost work but made new kinds later. These new jobs were often in places nobody guessed before."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-056",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Tourism creates jobs not only in hotels and restaurants but also in related sectors, such as agriculture, construction and handicrafts.",
+          "rewrite": "Tourism makes jobs in hotels and eating places."
+        },
+        {
+          "kind": "numbers",
+          "source": "added 1000000000",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "In rural areas with few other industries, it may offer young people a reason to stay rather than moving to cities.",
+          "rewrite": "In areas far from cities with little work, it lets young folks stay home."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-057",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-058",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 2",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-059",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "Some economists argue that other approaches, such as helping farmers improve productivity or diversify their crops, might be more effective.",
+          "rewrite": "Some experts say other ways like helping farmers grow more crops work better."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-060",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 10, 40, 1980",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Studies suggest that countries with greater inequality often have lower mobility, meaning that children born into poor families are more likely to remain poor as adults.",
+          "rewrite": "Studies show that lands with more unfairness often have less movement. This means kids born in poor homes stay poor as adults."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-061",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-062",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "Walk down the main street of almost any large city today and you are likely to find sushi, pizza, tacos, curry and hamburgers within a few hundred metres of each other.",
+          "rewrite": "Walk down the important street of almost any big city today and you will find sushi, pizza, tacos, curry and hamburgers near each other."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-063",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "For many Nigerians, they represent not only beautiful works of art but also a painful reminder of violence and loss.",
+          "rewrite": "For many Nigerians, they mean more than just beautiful works of art. They also show a sad memory of violence and loss."
+        },
+        {
+          "kind": "negation",
+          "source": "Some museums have also begun returning human remains, which were often collected in the nineteenth century for scientific study without the consent of the communities concerned.",
+          "rewrite": "Some museums now return human bones."
+        },
+        {
+          "kind": "numbers",
+          "source": "added 1800",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-064",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "For several years, record companies struggled to find a business model that could compete with free content.",
+          "rewrite": "For many years, record companies had trouble finding a way to sell with free content."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-065",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Artists such as the anonymous British artist Banksy have used public space to comment on politics, war, consumerism and social inequality, reaching audiences who might never visit a gallery.",
+          "rewrite": "Artists like Banksy use public space for ideas."
+        },
+        {
+          "kind": "numbers",
+          "source": "lost 1960, 1970, 1980",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Yet the same activity that is celebrated in one place may be treated as a crime in another, and the debate about its value remains lively.",
+          "rewrite": "One city likes this activity."
+        },
+        {
+          "kind": "caution",
+          "source": "Artists such as the anonymous British artist Banksy have used public space to comment on politics, war, consumerism and social inequality, reaching audiences who might never visit a gallery.",
+          "rewrite": "Artists like Banksy use public space for ideas."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-066",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Prices rise, streets become overcrowded and decisions may be made by sponsors and tourism authorities rather than local communities.",
+          "rewrite": "Prices go up and streets get too full. Choices are made by sponsors and travel bosses instead of locals."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-067",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Mobile phones have expanded the audience further, attracting many people who would never describe themselves as gamers.",
+          "rewrite": "Mobile phones help many new fans join in."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-068",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-069",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "In literary translation, even the rhythm of a sentence or the sound of a word may be part of the meaning that the translator tries to preserve.",
+          "rewrite": "Translators must constantly decide how to preserve the meaning of a text without producing sentences that sound artificial in the target language."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-070",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "He hoped that sport could promote peace and understanding between nations, an ideal that remains central to the Olympic movement today.",
+          "rewrite": "He saw the old festival in Olympia in Greece and wanted sport to bring peace and understanding between nations, an idea that stays very important today."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-071",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-072",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Health organisations recommend around one hundred and fifty minutes of moderate activity per week, such as brisk walking or cycling, and even smaller amounts are better than none at all.",
+          "rewrite": "Health organisations recommend around one hundred and fifty minutes of moderate activity per week. Brisk walking or cycling works well for many different people."
+        },
+        {
+          "kind": "caution",
+          "source": "Regular physical activity reduces the risk of many serious diseases, improves mood, helps people sleep better and may even extend life by several years.",
+          "rewrite": "This helps reduce the risk of dementia later in life as well."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-073",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "Young people may be especially affected, since many mental health problems first appear during adolescence, a time when the opinions of others feel particularly important.",
+          "rewrite": "Many mental health problems start when a person is young. At that time, what others think feels very important to them."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-074",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "People living in southern Italy and on the Greek island of Crete appeared to suffer much less from heart attacks than people in the United States, even though their diets were not particularly low in fat.",
+          "rewrite": "People in south Italy and on the Greek island of Crete had fewer heart attacks. This was true even though their food had much fat."
+        },
+        {
+          "kind": "negation",
+          "source": "Adopting the Mediterranean diet elsewhere does not require expensive or unusual ingredients.",
+          "rewrite": "They ate a Mediterranean diet with extra olive oil or nuts."
+        },
+        {
+          "kind": "caution",
+          "source": "Perhaps the most characteristic ingredient is olive oil, which is used generously for cooking and as a dressing for salads and vegetables.",
+          "rewrite": "The most distinctive ingredient is olive oil for cooking. It is used for salads and vegetables too."
+        },
+        {
+          "kind": "caution",
+          "source": "The diet has also been associated with lower rates of type 2 diabetes, certain cancers and possibly dementia.",
+          "rewrite": "This way of eating also stops type 2 diabetes."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-075",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "In many wealthy countries, people living in poorer areas are more likely to be obese than those in wealthier neighbourhoods.",
+          "rewrite": "In many rich lands, people in poor places get fat more often than those in rich areas."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-076",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Practical obstacles, such as difficulty getting appointments or taking time off work, can also play a role, even among people who are not opposed to vaccination.",
+          "rewrite": "Real problems like hard booking or taking time off work can help cause this, even for those who want shots."
+        },
+        {
+          "kind": "numbers",
+          "source": "lost 1998",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 8, 109",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "People who distrust governments, pharmaceutical companies or the medical profession are more likely to question vaccines.",
+          "rewrite": "People who do not believe in governments, drug makers or medical workers often ask questions about shots."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-077",
+      "negation_count_differs": true,
+      "fewer_negations": true,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Imagine taking a pill that contains nothing but sugar and feeling your headache disappear.",
+          "rewrite": "Imagine taking a pill with only sugar inside and feeling your head hurt stop."
+        },
+        {
+          "kind": "negation",
+          "source": "In clinical trials, new medicines are usually compared with placebos rather than with no treatment at all.",
+          "rewrite": "The placebo effect is key for modern medicine research. In clinical trials, new drugs are compared with fake pills."
+        },
+        {
+          "kind": "caution",
+          "source": "This may sound impossible, but it happens surprisingly often.",
+          "rewrite": "This sounds strange but happens often."
+        },
+        {
+          "kind": "caution",
+          "source": "The placebo effect also has a negative counterpart, called the nocebo effect, in which people who expect side effects are more likely to experience them.",
+          "rewrite": "There is also a bad side called the nocebo effect. People who expect bad things often feel them."
+        },
+        {
+          "kind": "caution",
+          "source": "Understanding both effects may help doctors communicate with patients in ways that improve the results of real treatments.",
+          "rewrite": "Understanding both helps doctors talk to patients well. This improves the results of real treatments and keeps everyone safe."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-078",
+      "negation_count_differs": true,
+      "fewer_negations": true,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Yet hearing is fragile, and once it has been damaged, it usually cannot be restored.",
+          "rewrite": "We stay in touch with others. But hearing is weak."
+        },
+        {
+          "kind": "negation",
+          "source": "The decibel scale is not linear: an increase of ten decibels represents a sound that is ten times more intense.",
+          "rewrite": "Ten more decibels means ten times more power."
+        },
+        {
+          "kind": "negation",
+          "source": "Headphones and earphones are a particular concern, since many people listen to music at high volume for several hours a day without realising the risk.",
+          "rewrite": "Many listen to music loud all day."
+        },
+        {
+          "kind": "negation",
+          "source": "These cells are extremely delicate, and when they are destroyed by loud noise, the body cannot replace them.",
+          "rewrite": "Loud noise destroys them."
+        },
+        {
+          "kind": "caution",
+          "source": "A normal conversation is about sixty decibels, while heavy traffic may reach eighty-five.",
+          "rewrite": "Normal talk is sixty decibels. Heavy traffic hits eighty-five decibels."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-079",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "The idea is not entirely new, since doctors have given advice by telephone for decades, but the spread of smartphones and fast internet connections has made it far more practical.",
+          "rewrite": "But the spread of smartphones has made it far more practical now. Fast internet connections help connect people to medical care quickly."
+        },
+        {
+          "kind": "caution",
+          "source": "Telemedicine offers particular benefits for people living in rural areas, where hospitals and specialists may be hundreds of kilometres away.",
+          "rewrite": "Telemedicine helps people in rural areas."
+        },
+        {
+          "kind": "caution",
+          "source": "Mental health services have also expanded online, making therapy more accessible to people who might find it difficult to attend in person.",
+          "rewrite": "Mental health care is online now."
+        },
+        {
+          "kind": "caution",
+          "source": "Elderly people, those with low incomes and people in areas with poor internet connections may lack the devices or skills needed to use online services.",
+          "rewrite": "People in places with bad internet miss out. They lack the skills to use apps."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-080",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-081",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 2",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Older people produce less vitamin D than younger people, and those who spend most of their time indoors, cover their skin for cultural reasons or always use strong sunscreen may also produce very little.",
+          "rewrite": "They cover their skin for culture reasons or use strong sunscreen always. Because deficiency is common, health officials say take vitamin D supplements now."
+        },
+        {
+          "kind": "caution",
+          "source": "Researchers have also investigated whether vitamin D might protect against other conditions, including infections, heart disease, cancer and depression.",
+          "rewrite": "Scientists check if vitamin D helps stop other sicknesses. These include infections, heart disease, cancer and depression."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-082",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Pigs, chickens, cattle and farmed fish receive these drugs not only to cure illnesses but also, in some countries, to prevent disease in crowded conditions and to make animals grow faster.",
+          "rewrite": "Pigs, chickens, cows and fish get these drugs."
+        },
+        {
+          "kind": "negation",
+          "source": "Countries such as Denmark and the Netherlands have greatly reduced antibiotic use on farms without serious damage to their meat industries.",
+          "rewrite": "Places like Denmark and the Netherlands cut down drug use a lot."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-083",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-084",
+      "negation_count_differs": true,
+      "fewer_negations": true,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Many flowering plants cannot produce fruit or seeds unless pollen is carried from one flower to another, a process known as pollination.",
+          "rewrite": "Many plants need pollen to make fruit."
+        },
+        {
+          "kind": "numbers",
+          "source": "lost 3, 20000",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Without enough pollinators, harvests could fall and prices could rise.",
+          "rewrite": "If there are not enough helpers, harvests will fall."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-085",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 10, 100",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "Coastal cities such as Jakarta, Miami, Shanghai and Lagos face increased flooding, especially during storms, and some low-lying island nations in the Pacific could become uninhabitable.",
+          "rewrite": "Coastal cities like Jakarta, Miami, Shanghai and Lagos face more flooding."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-086",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 100",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-087",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-088",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "As more services, from education and banking to healthcare and government, move online, those without access risk being excluded from important opportunities.",
+          "rewrite": "As services like school, banking, health care and government move online, those shut out face missing important chances."
+        },
+        {
+          "kind": "negation",
+          "source": "One major debate concerns net neutrality, the principle that internet service providers should treat all data equally, without blocking, slowing down or charging extra for particular websites or services.",
+          "rewrite": "One big debate is about net neutrality. This rule says internet companies must treat all information the same way."
+        },
+        {
+          "kind": "numbers",
+          "source": "lost 5000000000",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 20",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-089",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "Similar patterns may appear in ordinary life, for example when people who have spent a long day at work choose an unhealthy takeaway meal instead of cooking.",
+          "rewrite": "Similar patterns happen in ordinary daily life. For example, workers choose unhealthy food instead of cooking."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-090",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "It allows people to transfer money across borders quickly and cheaply, which could benefit migrants sending money to their families.",
+          "rewrite": "It lets people send cash across borders fast and low cost."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-091",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "If they succeed, fusion could provide almost unlimited clean electricity, using fuel extracted from seawater and producing no greenhouse gases.",
+          "rewrite": "It does this using nuclear fusion."
+        },
+        {
+          "kind": "negation",
+          "source": "Fusion, by contrast, produces very little long-lived radioactive waste, and a fusion reaction cannot run out of control, because any disturbance causes it to stop immediately rather than accelerate.",
+          "rewrite": "Fusion makes very little bad waste."
+        },
+        {
+          "kind": "negation",
+          "source": "No material container could survive contact with such heat, so most experimental reactors use powerful magnetic fields to hold the plasma in place, keeping it away from the walls.",
+          "rewrite": "So many reactors use strong magnetic fields to keep the plasma safe. These fields hold it away from walls."
+        },
+        {
+          "kind": "numbers",
+          "source": "lost 4, 35",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "If they succeed, fusion could provide almost unlimited clean electricity, using fuel extracted from seawater and producing no greenhouse gases.",
+          "rewrite": "It does this using nuclear fusion."
+        },
+        {
+          "kind": "caution",
+          "source": "No material container could survive contact with such heat, so most experimental reactors use powerful magnetic fields to hold the plasma in place, keeping it away from the walls.",
+          "rewrite": "So many reactors use strong magnetic fields to keep the plasma safe. These fields hold it away from walls."
+        },
+        {
+          "kind": "caution",
+          "source": "Fusion is therefore unlikely to solve the climate crisis in time, but it could play an important role later this century.",
+          "rewrite": "Fusion will not fix climate problems soon. But it can help later in the century."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-092",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "New Zealand and Australia have some of the strictest systems in the world, and travellers can face heavy fines for bringing food or plants into these countries without declaring them.",
+          "rewrite": "New Zealand and Australia have very strong rules here. Travelers might pay big money for bad food or plants."
+        },
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-093",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": []
+    },
+    {
+      "id": "STRESS-094",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "It allowed information to be stored accurately for long periods, communicated across great distances and shared with people who would never meet the original author.",
+          "rewrite": "This allowed information to be kept safe for long times."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-095",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "caution",
+          "source": "Some researchers suggest that these differences may reflect how sensitive people's brains are to stimulation.",
+          "rewrite": "Some scientists say these differences show how sensitive brains are to stimulation."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-096",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 10",
+          "rewrite": ""
+        }
+      ]
+    },
+    {
+      "id": "STRESS-097",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 2021",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "On social media, people compare themselves with hundreds of others, including celebrities and influencers whose appearance and lifestyle may be far from ordinary.",
+          "rewrite": "Now, folks compare with hundreds of others, including stars whose looks are not normal."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-098",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "negation",
+          "source": "Scientists increasingly warn that sleep deprivation has serious consequences, not only for how people feel during the day but also for their long-term physical and mental health.",
+          "rewrite": "This affects how people feel during the day too. It also hurts their long-term physical and mental health."
+        },
+        {
+          "kind": "caution",
+          "source": "People who sleep too little tend to feel hungrier and are more likely to choose high-calorie foods, which helps explain the link between short sleep and weight gain.",
+          "rewrite": "People who do not get much sleep feel very hungry often. They choose foods with lots of energy, which explains why short sleep leads to weight gain."
+        },
+        {
+          "kind": "caution",
+          "source": "In one experiment, volunteers who slept less than six hours a night were several times more likely to catch a cold after being exposed to the virus than those who slept seven hours or more.",
+          "rewrite": "In one test, people who slept less than six hours caught colds easily. They got sick after meeting the virus more often than those who rested seven hours or more."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-099",
+      "negation_count_differs": false,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "added 1800",
+          "rewrite": ""
+        },
+        {
+          "kind": "caution",
+          "source": "They may have their mother's eyes, their father's hair colour or a grandparent's height.",
+          "rewrite": "They can have their mother's eyes or their father's hair color."
+        }
+      ]
+    },
+    {
+      "id": "STRESS-100",
+      "negation_count_differs": true,
+      "fewer_negations": false,
+      "losses": [
+        {
+          "kind": "numbers",
+          "source": "lost 2",
+          "rewrite": ""
+        },
+        {
+          "kind": "numbers",
+          "source": "added 20",
+          "rewrite": ""
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "texts": 100,
+    "negation_count_differs": 68,
+    "fewer_negations": 9,
+    "texts_with_lost_negation": 38,
+    "texts_with_changed_numbers": 39,
+    "texts_with_lost_caution": 54,
+    "lost_caution_sentences": 92
+  },
+  "sample": [
+    {
+      "id": "STRESS-085",
+      "kind": "caution",
+      "source": "Coastal cities such as Jakarta, Miami, Shanghai and Lagos face increased flooding, especially during storms, and some low-lying island nations in the Pacific could become uninhabitable.",
+      "rewrite": "Coastal cities like Jakarta, Miami, Shanghai and Lagos face more flooding."
+    },
+    {
+      "id": "STRESS-021",
+      "kind": "caution",
+      "source": "Similar tools help to predict which patients are likely to return to hospital after leaving, so that extra support can be provided.",
+      "rewrite": "Other tools guess which people will go back to the hospital soon. This helps give extra care to those who need it most."
+    },
+    {
+      "id": "STRESS-016",
+      "kind": "caution",
+      "source": "Health organisations now describe antibiotic resistance as one of the greatest threats to global health, warning that common infections could once again become life-threatening if current trends continue.",
+      "rewrite": "Health groups say antibiotic resistance is a big danger now. They warn that common sicknesses can kill again if things stay the same."
+    },
+    {
+      "id": "STRESS-045",
+      "kind": "caution",
+      "source": "When participants believed that they were the only person who could hear, most of them quickly left their room to get help.",
+      "rewrite": "When students felt they were alone, many left fast to help."
+    },
+    {
+      "id": "STRESS-041",
+      "kind": "caution",
+      "source": "When this effort becomes too great, students may feel confused and learn very little, even if they are motivated and attentive.",
+      "rewrite": "If the work is too big, students feel lost and learn little."
+    },
+    {
+      "id": "STRESS-035",
+      "kind": "caution",
+      "source": "His body was carefully preserved through mummification and placed in a burial chamber, together with food, furniture, jewellery and other objects he might need.",
+      "rewrite": "It went into a burial chamber. Food, furniture, jewellery and other things were placed there too."
+    },
+    {
+      "id": "STRESS-021",
+      "kind": "caution",
+      "source": "Similarly, records from wealthy hospitals may not reflect the conditions of poorer communities.",
+      "rewrite": "Also, notes from rich hospitals do not show life in poor areas."
+    },
+    {
+      "id": "STRESS-021",
+      "kind": "caution",
+      "source": "In recent years, artificial intelligence has emerged as a tool that could help them with this task.",
+      "rewrite": "In recent years, artificial intelligence has appeared as a tool that can help them with this job."
+    },
+    {
+      "id": "STRESS-091",
+      "kind": "caution",
+      "source": "Fusion is therefore unlikely to solve the climate crisis in time, but it could play an important role later this century.",
+      "rewrite": "Fusion will not fix climate problems soon. But it can help later in the century."
+    },
+    {
+      "id": "STRESS-075",
+      "kind": "caution",
+      "source": "In many wealthy countries, people living in poorer areas are more likely to be obese than those in wealthier neighbourhoods.",
+      "rewrite": "In many rich lands, people in poor places get fat more often than those in rich areas."
+    },
+    {
+      "id": "STRESS-018",
+      "kind": "caution",
+      "source": "Many experts fear that the technology could eventually be used to select desirable traits rather than to treat disease, increasing inequality between those who can afford it and those who cannot.",
+      "rewrite": "Many people fear bad uses of the tech."
+    },
+    {
+      "id": "STRESS-079",
+      "kind": "caution",
+      "source": "Telemedicine offers particular benefits for people living in rural areas, where hospitals and specialists may be hundreds of kilometres away.",
+      "rewrite": "Telemedicine helps people in rural areas."
+    },
+    {
+      "id": "STRESS-055",
+      "kind": "caution",
+      "source": "Others are sceptical, pointing out that previous waves of technological change also destroyed jobs but eventually created new ones, often in industries that nobody could have predicted in advance.",
+      "rewrite": "They say old technology changes also lost work but made new kinds later. These new jobs were often in places nobody guessed before."
+    },
+    {
+      "id": "STRESS-016",
+      "kind": "caution",
+      "source": "In any large population of bacteria, a few individuals may carry small genetic differences that help them survive a particular drug.",
+      "rewrite": "In any large group of bacteria, some persons have special genes to live past a drug."
+    },
+    {
+      "id": "STRESS-033",
+      "kind": "caution",
+      "source": "Steam engines burned coal to heat water, and the resulting steam drove pistons that could power pumps, machines and eventually trains and ships.",
+      "rewrite": "This engine burned coal to heat water."
+    },
+    {
+      "id": "STRESS-035",
+      "kind": "caution",
+      "source": "The blocks were probably raised using ramps made of mud brick and rubble, although historians disagree about whether these ramps were straight, zigzagging or wrapped around the pyramid.",
+      "rewrite": "Blocks were raised using ramps made of mud brick. Historians disagree about ramp shapes."
+    },
+    {
+      "id": "STRESS-070",
+      "kind": "caution",
+      "source": "He hoped that sport could promote peace and understanding between nations, an ideal that remains central to the Olympic movement today.",
+      "rewrite": "He saw the old festival in Olympia in Greece and wanted sport to bring peace and understanding between nations, an idea that stays very important today."
+    },
+    {
+      "id": "STRESS-079",
+      "kind": "caution",
+      "source": "Elderly people, those with low incomes and people in areas with poor internet connections may lack the devices or skills needed to use online services.",
+      "rewrite": "People in places with bad internet miss out. They lack the skills to use apps."
+    },
+    {
+      "id": "STRESS-077",
+      "kind": "caution",
+      "source": "This may sound impossible, but it happens surprisingly often.",
+      "rewrite": "This sounds strange but happens often."
+    },
+    {
+      "id": "STRESS-031",
+      "kind": "caution",
+      "source": "Without printing, his protest might have remained a local dispute, but instead it grew into the Reformation, a movement that divided Western Christianity and led to more than a century of conflict.",
+      "rewrite": "This move split Western Christianity and took people into long fights for years."
+    }
+  ]
+}
