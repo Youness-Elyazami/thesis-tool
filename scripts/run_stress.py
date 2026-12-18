@@ -10,8 +10,10 @@ Any JSON file {"passages": [{"id", "source_text", "target_keywords", ...}]} work
 measures (adaptation.measures), the target-word counts of source and adapted text
 ("exposure"), the auto-explain setting, the two text file IDs and every model
 attempt of every block ("attempts": block composite and level, hard words, missing
-keywords, meaning losses, and which attempt won). Recording the attempts only
-observes the adapter; generation and ranking are unchanged.
+keywords, meaning losses, and which attempt won) and every prompt sent to the
+model ("prompts": the prompt and any retry message, with their lengths in words and
+characters). Recording only observes the adapter; generation and ranking are
+unchanged.
 
     .venv/Scripts/python scripts/run_stress.py
     uv run python scripts/run_stress.py --limit 15 --out-dir benchmarks/results/baseline_15 \
@@ -72,6 +74,32 @@ def watch_attempts(adapter: Adapter) -> list[list]:
 
     adapter._rewrite, adapter._verify = rewrite_block, verify_attempt
     return blocks
+
+
+RETRY_MARKER = "\nCorrect your previous rewrite:"
+
+
+def watch_prompts(adapter: Adapter) -> list[dict]:
+    """Record every prompt the adapter sends to the model, as it sends it.
+
+    Wraps the instance's `_ask` and returns what it returns. A rewrite prompt is split
+    into the prompt itself and the retry message appended to it ("" on a first try).
+    """
+    prompts: list[dict] = []
+    ask = adapter._ask
+
+    def ask_model(system, prompt, schema, *args, **kwargs):
+        base, marker, retry = prompt.partition(RETRY_MARKER)
+        retry = (marker + retry).strip()
+        kind = "rewrite" if base.startswith("Rewrite the source text.") else schema.__name__
+        prompts.append({
+            "kind": kind, "prompt": base, "words": len(base.split()), "chars": len(base),
+            "retry": retry, "retry_words": len(retry.split()), "retry_chars": len(retry),
+        })  # fmt: skip
+        return ask(system, prompt, schema, *args, **kwargs)
+
+    adapter._ask = ask_model
+    return prompts
 
 
 def attempt_rows(profiler, blocks: list[list], attempt_log: list[dict]) -> list[dict]:
@@ -159,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     profiler = get_profiler()
     adapter = Adapter(profiler, chat_client(ollama_models.OLLAMA_URL))
     blocks = watch_attempts(adapter)
+    prompts = watch_prompts(adapter)
     passages = [{"discipline": "", "keywords": [], **p} for p in corpus["passages"][: args.limit]]
     pending = [p for p in passages if p["id"] not in done]
     print(f"{len(done)} done, {len(pending)} to run at commit {settings['commit']}.")
@@ -166,6 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[{number}/{len(pending)}] {passage['id']} ...", end=" ", flush=True)
         started = time.perf_counter()
         blocks.clear()
+        prompts.clear()
         try:
             result = run_passage(profiler, adapter, passage, settings)
         except OllamaUnavailable as error:
@@ -186,6 +216,7 @@ def main(argv: list[str] | None = None) -> int:
         result["attempts"] = attempt_rows(
             profiler, blocks, result["keyword_verification"]["attempt_log"]
         )
+        result["prompts"] = list(prompts)
         with jsonl_path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(result, ensure_ascii=False) + "\n")
             handle.flush()

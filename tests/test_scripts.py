@@ -38,7 +38,7 @@ def stress(monkeypatch, tmp_path):
         def _rewrite(self, *_):
             raise AssertionError
 
-        _verify = _rewrite
+        _verify = _ask = _rewrite
 
     monkeypatch.setattr(run_stress, "run_passage", run_passage)
     monkeypatch.setattr(run_stress, "get_profiler", lambda: None)
@@ -186,6 +186,45 @@ def test_attempt_logging_records_every_attempt_and_changes_nothing():
         "failed_checks", "won",
     }  # fmt: skip
     assert isinstance(first["block_composite"], float) and first["block_level"]
+
+
+def test_prompt_logging_records_every_prompt_and_changes_nothing():
+    from fakes import FakeOllama
+    from thesis_tool.adapter import Adapter
+    from thesis_tool.profiler import get_profiler
+
+    profiler = get_profiler()
+    source = (
+        "The meticulous researchers decided to abandon the plausible plan because "
+        "their dog was sick and the weather was very bad."
+    )
+    replies = [
+        {"adapted_text": source},
+        {"adapted_text": "The careful researchers chose to stop the plausible plan "
+                         "because their dog was ill and the weather was bad."},
+    ]  # fmt: skip
+    entry = {"id": "T1", "discipline": "", "source_text": source, "target_keywords": ["plausible"]}
+    settings = {"condition": "experimental_i_plus_1", "target_level": "A2+",
+                "model": "qwen3.5:9b", "auto_explain": False}  # fmt: skip
+    outcomes = []
+    for watched in (False, True):
+        fake = FakeOllama()
+        fake.replies.extend(replies * 4)
+        adapter = Adapter(profiler, fake)
+        prompts = run_stress.watch_prompts(adapter) if watched else None
+        result = run_stress.run_passage(profiler, adapter, entry, settings)
+        outcomes.append((result["adapted_text"], len(fake.calls)))
+
+    assert outcomes[0] == outcomes[1]  # watching changed neither the text nor the calls
+    assert len(prompts) == len(fake.calls)
+    rewrites = [p for p in prompts if p["kind"] == "rewrite"]
+    first, retry = rewrites[0], rewrites[1]
+    assert first["prompt"].startswith("Rewrite the source text.") and first["retry"] == ""
+    assert first["words"] == len(first["prompt"].split())
+    assert first["chars"] == len(first["prompt"])
+    assert retry["retry"].startswith("Correct your previous rewrite:")
+    assert retry["retry_words"] == len(retry["retry"].split())
+    assert retry["retry_chars"] == len(retry["retry"])
 
 
 def test_check_pairs_reads_a_jsonl_file_or_an_audit_file(tmp_path, capsys):

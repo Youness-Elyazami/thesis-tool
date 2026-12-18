@@ -1,0 +1,16 @@
+0 done, 15 to run at commit 53b044a.
+[1/15] STRESS-001 ... B1+ -> B1, missing [], 109274 ms
+[2/15] STRESS-002 ... B2 -> A2+, missing [], 37167 ms
+[3/15] STRESS-003 ... B1+ -> A2+, missing [], 40612 ms
+[4/15] STRESS-004 ... B1+ -> B1, missing [], 38471 ms
+[5/15] STRESS-005 ... B2 -> B1, missing [], 43268 ms
+[6/15] STRESS-006 ... B2 -> B1, missing [], 46204 ms
+[7/15] STRESS-007 ... B2 -> B1, missing [], 38690 ms
+[8/15] STRESS-008 ... B1+ -> B1, missing [], 30947 ms
+[9/15] STRESS-009 ... B2 -> B1, missing [], 33296 ms
+[10/15] STRESS-010 ... B1+ -> B1, missing [], 33487 ms
+[11/15] STRESS-011 ... B2 -> B1, missing [], 25993 ms
+[12/15] STRESS-012 ... B2 -> B1, missing [], 27583 ms
+[13/15] STRESS-013 ... B2 -> B1+, missing [], 26474 ms
+[14/15] STRESS-014 ... B2 -> B1, missing [], 31019 ms
+[15/15] STRESS-015 ... B2 -> B1, missing [], 26998 ms

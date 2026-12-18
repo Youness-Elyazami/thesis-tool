@@ -24,3 +24,8 @@ benchmarks/results/*
 !benchmarks/results/s2_measurement_change/
 # Session 3: meaning checks on the saved stress pairs (no model run)
 !benchmarks/results/s3_caution_check_v13_100_final/
+# Session 4b: before and after runs of the clause-linkage change (both conditions)
+!benchmarks/results/s4b_before_15_no_i1/
+!benchmarks/results/s4b_before_15_i1/
+!benchmarks/results/s4b_check_15_no_i1/
+!benchmarks/results/s4b_check_15_i1/
