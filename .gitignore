@@ -16,3 +16,7 @@ benchmarks/results/*
 # The 100-passage stress test at c8c4c3d is kept as the frozen evaluation record
 !benchmarks/results/stress_v13_100/
 !benchmarks/results/stress_v13_100_targetB1/
+# 15-passage development checks (Sessions 1 and 3)
+!benchmarks/results/baseline_15/
+!benchmarks/results/s1_check_15/
+!benchmarks/results/s3_check_15/
