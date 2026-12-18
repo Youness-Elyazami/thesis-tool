@@ -5,3 +5,7 @@
 src/thesis_tool/wordlists/*.csv -text
 # Bundled NLTK corpora are archives, never text.
 src/thesis_tool/data/nltk_data/** binary
+# 15-passage development checks stay byte for byte (LF), so checksums hold on Windows.
+benchmarks/results/baseline_15/** -text
+benchmarks/results/s1_check_15/** -text
+benchmarks/results/s3_check_15/** -text

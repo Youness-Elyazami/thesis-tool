@@ -326,12 +326,12 @@ def main() -> int:
         })  # fmt: skip
     if metrics:
         with (run_dir / "stress_v13_100_metrics.csv").open("w", encoding="utf-8", newline="") as f:
-            writer = csv.DictWriter(f, list(metrics[0]))
+            writer = csv.DictWriter(f, list(metrics[0]), lineterminator="\n")
             writer.writeheader()
             writer.writerows(metrics)
     (run_dir / "audit_findings.json").write_text(
         json.dumps({"failures": failures, "passages": findings}, ensure_ascii=False, indent=2, default=str),
-        encoding="utf-8",
+        encoding="utf-8", newline="\n",
     )
     write_tables(run_dir, metrics, kw_all, findings, failures)
     print(f"audited {len(results)} passages, {len(failures)} failures -> {run_dir}")
@@ -418,7 +418,9 @@ def write_tables(run_dir, metrics, kw_all, findings, failures) -> None:
             f"median {el['median']:.1f}, IQR {el['iqr']:.1f}, range {el['min']:.1f}–{el['max']:.1f}; "
             f"total {sum(m['elapsed_ms'] for m in metrics) / 3.6e6:.2f} h."
         )
-    (run_dir / "report_tables.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (run_dir / "report_tables.md").write_text(
+        "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 if __name__ == "__main__":

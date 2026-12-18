@@ -6,6 +6,8 @@ done: one line appended to results.jsonl and an atomic rewrite of the running
 stress_full_audit.json. An interrupted run resumes by skipping finished ids.
 
     .venv/Scripts/python scripts/run_stress.py
+    uv run python scripts/run_stress.py --limit 15 --out-dir benchmarks/results/baseline_15 \
+        --condition "Experimental i+1" --target-level A2 --model qwen3.5:9b
 """
 
 import argparse
@@ -34,7 +36,7 @@ JSONL_NAME = "results.jsonl"
 def commit() -> str:
     run = subprocess.run(
         ["git", "-C", str(PROJECT_DIR), "rev-parse", "--short", "HEAD"],
-        capture_output=True, text=True,
+        capture_output=True, text=True, encoding="utf-8",
     )  # fmt: skip
     return run.stdout.strip()
 
@@ -50,6 +52,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--condition", type=condition_value, default="Experimental i+1")
     parser.add_argument("--target-level", default="A2+")
     parser.add_argument("--model", default="qwen3.5:9b")
+    parser.add_argument(
+        "--limit", type=int, help="only the first N passages of the corpus, in corpus order"
+    )
     args = parser.parse_args(argv)
 
     corpus = json.loads(args.corpus.read_text(encoding="utf-8"))
@@ -57,6 +62,8 @@ def main(argv: list[str] | None = None) -> int:
         "condition": args.condition, "target_level": args.target_level,
         "model": args.model, "corpus": args.corpus.name, "commit": commit(),
     }  # fmt: skip
+    if args.limit is not None:  # older runs have no limit key, so they still resume
+        settings["limit"] = args.limit
     args.out_dir.mkdir(parents=True, exist_ok=True)
     audit_path, jsonl_path = args.out_dir / AUDIT_NAME, args.out_dir / JSONL_NAME
     if audit_path.exists():
@@ -68,7 +75,8 @@ def main(argv: list[str] | None = None) -> int:
     done = {r["id"] for r in audit["results"]}
     profiler = get_profiler()
     adapter = Adapter(profiler, chat_client(ollama_models.OLLAMA_URL))
-    pending = [p for p in corpus["passages"] if p["id"] not in done]
+    passages = corpus["passages"][: args.limit]
+    pending = [p for p in passages if p["id"] not in done]
     print(f"{len(done)} done, {len(pending)} to run at commit {settings['commit']}.")
     for number, passage in enumerate(pending, 1):
         print(f"[{number}/{len(pending)}] {passage['id']} ...", end=" ", flush=True)
@@ -89,7 +97,7 @@ def main(argv: list[str] | None = None) -> int:
             continue
         result["keyword_meta"] = passage["keywords"]
         result["settings"] = settings
-        with jsonl_path.open("a", encoding="utf-8") as handle:
+        with jsonl_path.open("a", encoding="utf-8", newline="\n") as handle:
             handle.write(json.dumps(result, ensure_ascii=False) + "\n")
             handle.flush()
         audit["failures"].pop(passage["id"], None)

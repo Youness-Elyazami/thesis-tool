@@ -213,7 +213,7 @@ def save(out_dir: Path, audit: dict) -> None:
     )
 
     def summary(handle) -> None:
-        writer = csv.DictWriter(handle, SUMMARY_COLUMNS, restval="")
+        writer = csv.DictWriter(handle, SUMMARY_COLUMNS, restval="", lineterminator="\n")
         writer.writeheader()
         for result in audit["results"]:
             writer.writerow(
