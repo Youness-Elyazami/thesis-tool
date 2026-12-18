@@ -1,0 +1,449 @@
+{
+  "settings": {
+    "condition": "experimental_i_plus_1",
+    "target_level": "A2",
+    "model": "qwen3.5:9b",
+    "corpus": "b2_stress_100.json",
+    "commit": "da2266f",
+    "limit": 15,
+    "commits": [
+      "785b1b9",
+      "da2266f"
+    ]
+  },
+  "before": {
+    "passages": 15,
+    "passages_with_copied_definition_wording": 2,
+    "copied_runs": 3,
+    "on_target": 1,
+    "within_half_level": 14,
+    "mean_steps_from_target": 1,
+    "mean_abs_steps_from_target": 1,
+    "keywords_survived": "59/60",
+    "mean_words_per_sentence": 10.86,
+    "mean_attempts": 2.27,
+    "mean_warnings": 3.33,
+    "dictionary_check_failed_in_some_attempt": 0,
+    "mean_instruction_words_first_prompt": 535.7
+  },
+  "after": {
+    "passages": 15,
+    "passages_with_copied_definition_wording": 0,
+    "copied_runs": 0,
+    "on_target": 8,
+    "within_half_level": 14,
+    "mean_steps_from_target": 0.4,
+    "mean_abs_steps_from_target": 0.53,
+    "keywords_survived": "59/60",
+    "mean_words_per_sentence": 9.87,
+    "mean_attempts": 2.33,
+    "mean_warnings": 3.53,
+    "dictionary_check_failed_in_some_attempt": 0,
+    "mean_instruction_words_first_prompt": 379.6
+  },
+  "per_passage": {
+    "STRESS-001": {
+      "before": {
+        "target": "A2+",
+        "level": "A2+",
+        "steps_from_target": 0,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 10.61,
+        "copies": [],
+        "attempts": 3,
+        "warnings": 3,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "A2",
+        "steps_from_target": -1,
+        "keywords": 4,
+        "survived": 3,
+        "words_per_sentence": 9.48,
+        "copies": [],
+        "attempts": 3,
+        "warnings": 3,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-002": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 11.03,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 5,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "A2+",
+        "steps_from_target": 0,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 8.47,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 3,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-003": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 10.89,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 4,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "A2+",
+        "steps_from_target": 0,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 8.93,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 4,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-004": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 8.46,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 2,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "A2+",
+        "steps_from_target": 0,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 9.23,
+        "copies": [],
+        "attempts": 3,
+        "warnings": 3,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-005": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 11.26,
+        "copies": [],
+        "attempts": 3,
+        "warnings": 5,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 10.32,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 2,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-006": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 3,
+        "words_per_sentence": 10.47,
+        "copies": [],
+        "attempts": 3,
+        "warnings": 4,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "A2+",
+        "steps_from_target": 0,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 9.14,
+        "copies": [],
+        "attempts": 3,
+        "warnings": 5,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-007": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 10.25,
+        "copies": [
+          "a small and inadequate amount",
+          "dry land with water by means"
+        ],
+        "attempts": 2,
+        "warnings": 3,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "B1+",
+        "steps_from_target": 2,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 10.91,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 3,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-008": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 9.93,
+        "copies": [],
+        "attempts": 3,
+        "warnings": 3,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "A2+",
+        "steps_from_target": 0,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 11.06,
+        "copies": [],
+        "attempts": 3,
+        "warnings": 3,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-009": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 10.1,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 3,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "A2+",
+        "steps_from_target": 0,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 9.88,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 2,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-010": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 15.43,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 3,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "A2+",
+        "steps_from_target": 0,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 9.3,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 3,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-011": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 11.11,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 3,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 9.84,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 4,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-012": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 12.74,
+        "copies": [
+          "the century from 1901 to 2000"
+        ],
+        "attempts": 2,
+        "warnings": 4,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 12.38,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 4,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-013": {
+      "before": {
+        "target": "A2+",
+        "level": "B1+",
+        "steps_from_target": 2,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 10.85,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 2,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "A2+",
+        "steps_from_target": 0,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 9.22,
+        "copies": [],
+        "attempts": 3,
+        "warnings": 5,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-014": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 10.54,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 3,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 11.29,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 5,
+        "dictionary_failed": false
+      }
+    },
+    "STRESS-015": {
+      "before": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 9.3,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 3,
+        "dictionary_failed": false
+      },
+      "after": {
+        "target": "A2+",
+        "level": "B1",
+        "steps_from_target": 1,
+        "keywords": 4,
+        "survived": 4,
+        "words_per_sentence": 8.61,
+        "copies": [],
+        "attempts": 2,
+        "warnings": 4,
+        "dictionary_failed": false
+      }
+    }
+  },
+  "pairs_seed": 42,
+  "pairs": [
+    "STRESS-011",
+    "STRESS-002",
+    "STRESS-001",
+    "STRESS-012",
+    "STRESS-005"
+  ]
+}
