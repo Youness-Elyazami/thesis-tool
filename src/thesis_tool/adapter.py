@@ -140,16 +140,17 @@ SYNTAX_TARGETS = {
     "A1": "average about 9-12 words. Use simple sentences, joined where natural with "
     "the basic coordinators and, but, so.",
     # 12-16 words measured B1 in the 50-passage benchmark; A2+ results averaged 11.5.
-    "A2": "average about 9-12 words. Split each sentence with more than one clause "
-    "into shorter single-clause sentences, joining two short related ideas with "
-    "and, but or so only where the link would otherwise be lost; never chop them "
-    "into fragments under 6 words.",
+    # Shared by A2 and A2+: clause linkage stays inside the sentence (Session 4b).
+    "A2": "average about 9-12 words. Break up long, heavy sentences, but keep cause, "
+    "contrast and condition links inside a sentence (because, so, but, if, when); "
+    "avoid runs of very short sentences.",
     "B1": "average about 15-19 words. Keep a natural flow of compound and complex "
     "sentences with cohesive transitions (however, for example, as a result); "
     "simplify B2-C2 words instead of breaking sentences apart.",
 }
-# Shortest average sentence accepted, where the source's sentences reached it.
-MIN_SENTENCE_LENGTH = {"A2+": 9.5, "B1": 11.5, "B1+": 11.5}
+# Shortest average sentence accepted, where the source's sentences reached it. A2's
+# 9.5 is an a priori value (Session 4b): testphase4 averaged 8.4 and read as chopped.
+MIN_SENTENCE_LENGTH = {"A2": 9.5, "A2+": 9.5, "B1": 11.5, "B1+": 11.5}
 # Longest average accepted, where the source's sentences exceeded it: in the benchmark,
 # sentence length, not vocabulary, kept A2+ rewrites at B1.
 MAX_SENTENCE_LENGTH = {"A2": 12.0, "A2+": 12.0}
@@ -445,10 +446,16 @@ class BlockRewrite(NamedTuple):
     copies: tuple[str, ...] = ()  # WordNet definition wording the source does not have
     # Meaning lost against the source, found by sentence matching: never retry feedback.
     losses: tuple[Loss, ...] = ()
+    over: int = 0  # half-steps the attempt measures above its effective target
 
     @property
     def score(self) -> tuple:
-        """Checks passed, compared from the most to the least important."""
+        """Checks passed, compared from the most to the least important.
+
+        Level fit comes right after hard words, and choppiness after long sentences
+        and undershoot, so choppiness never lets an attempt above the target beat
+        one on it.
+        """
         failed = self.failures
         return (
             "leak" not in failed,  # copied instructions are never delivered
@@ -461,14 +468,16 @@ class BlockRewrite(NamedTuple):
             # Real losses found by sentence matching, never raw count differences.
             *(-sum(loss.kind == kind for loss in self.losses) for kind in LOSS_KINDS),
             -len(self.above),
+            -self.over,  # level fit
             "long" not in failed,
+            "undershoot" not in failed,
+            "choppy" not in failed,
             "sense" not in failed,
             "gloss" not in failed,
             "gloss_shape" not in failed,
             "dictionary" not in failed,
             "negation" not in failed,
             "cefr" not in failed,
-            "undershoot" not in failed,
             "parity" not in failed,
             "breaks" not in failed,
             -self.gap,
@@ -659,32 +668,38 @@ def _validation_metrics(
 def _undershoot(
     before: TextDiagnosis, after: TextDiagnosis, target: str
 ) -> str | None:
-    """Retry feedback if the rewrite is simpler or choppier than the target allows.
+    """Retry feedback if the rewrite measures below the target's whole band.
 
-    A rewrite undershoots when it measures below the target's whole band (more than
-    one half-step below an "X+" target, any step below "X"), or when its sentences
-    average under the target's floor. Neither applies to a source already below it.
+    That is more than one half-step below an "X+" target, any step below "X". It
+    never applies to a source already below the band.
     """
-    problems = []
     floor = GRANULAR_LEVELS.index(target.removesuffix("+"))
     level = after.overall_level
-    if (
-        level is not None
-        and GRANULAR_LEVELS.index(level) < floor
-        <= GRANULAR_LEVELS.index(before.overall_level)
+    if level is None or not (
+        GRANULAR_LEVELS.index(level) < floor <= GRANULAR_LEVELS.index(before.overall_level)
     ):
-        problems.append(f"measured {level}, below the {target} target")
-    length = after.syntactic.mean_sentence_length
-    shortest = MIN_SENTENCE_LENGTH.get(target, 0.0)
-    if length < shortest <= before.syntactic.mean_sentence_length:
-        problems.append(
-            f"averaged {length:.1f} words per sentence (at least {shortest})"
-        )
-    if not problems:
         return None
     return (
-        f"it {' and '.join(problems)}, so combine choppy micro-sentences with natural "
-        "conjunctions (and, but, so, because, when)"
+        f"it measured {level}, below the {target} target, so combine choppy "
+        "micro-sentences with natural conjunctions (and, but, so, because, when)"
+    )
+
+
+def _choppy(before: TextDiagnosis, after: TextDiagnosis, target: str) -> str | None:
+    """Retry feedback if the sentences average under the target's floor.
+
+    Never for a source whose own sentences average under it. Where the target also
+    has a ceiling (A2, A2+), the feedback repeats it, so a retry does not overshoot.
+    """
+    length = after.syntactic.mean_sentence_length
+    shortest = MIN_SENTENCE_LENGTH.get(target, 0.0)
+    if not length < shortest <= before.syntactic.mean_sentence_length:
+        return None
+    longest = MAX_SENTENCE_LENGTH.get(target)
+    return (
+        f"its sentences averaged {length:.1f} words (at least {shortest:g}), so link "
+        "related ideas inside a sentence with because, so, but, if or when"
+        + (f", keeping the average at most {longest:g} words" if longest else "")
     )
 
 
@@ -1942,8 +1957,8 @@ class Adapter:
         failed = {
             check: [n for n, r in enumerate(rewrites, 1) if check in r.failures]
             for check in (
-                "copy", "cefr", "undershoot", "negation", "sense", "leak", "long",
-                "dictionary", "near_copy", "gloss_shape",
+                "copy", "cefr", "undershoot", "choppy", "negation", "sense", "leak",
+                "long", "dictionary", "near_copy", "gloss_shape",
             )  # fmt: skip
         }
         copied = failed["copy"]
@@ -2002,7 +2017,13 @@ class Adapter:
             warnings.append(
                 "The text is simpler than requested"
                 f"{_in_blocks(failed['undershoot'], len(blocks))}: it measures below "
-                f"the {target} band or its sentences are too short; review before use."
+                f"the {target} band; review before use."
+            )
+        if failed["choppy"]:
+            warnings.append(
+                "Sentences are shorter than the target allows"
+                f"{_in_blocks(failed['choppy'], len(blocks))}: they average under "
+                f"{MIN_SENTENCE_LENGTH.get(target)} words; review before use."
             )
         if failed["leak"]:
             warnings.append(
@@ -2291,12 +2312,14 @@ class Adapter:
         after = self._profiler.diagnose(adapted)
         if undershoot := _undershoot(before, after, target):
             failures["undershoot"] = undershoot
+        if choppy := _choppy(before, after, target):
+            failures["choppy"] = choppy
         longest = MAX_SENTENCE_LENGTH.get(target)
         length = after.syntactic.mean_sentence_length
         if longest and length > longest and before.syntactic.mean_sentence_length > longest:
             failures["long"] = (
                 f"its sentences averaged {length:.1f} words (at most {longest:g}), so "
-                "split each sentence with more than one clause into two short sentences"
+                "break up heavy sentences, keeping because, so, but, if and when links"
             )
         if _steps_down(before.overall_level, target):
             score = after.composite_score
@@ -2322,9 +2345,13 @@ class Adapter:
                 else "keep 1 paragraph, with no blank line"
             )
         gap = abs(count - original)
+        level = after.overall_level
         return BlockRewrite(
             adapted, 0, missing, failures, gap, ceiling, above, overlap=overlap,
             copies=tuple(copies), losses=tuple(self.losses(source, adapted, titles)),
+            over=max(0, GRANULAR_LEVELS.index(level) - GRANULAR_LEVELS.index(target))
+            if level in GRANULAR_LEVELS and target in GRANULAR_LEVELS
+            else 0,
         )
 
     def _sentences(self, text: str) -> list:
@@ -2867,7 +2894,7 @@ class Adapter:
             "profession, food and specific object (such as scientists, coffee, hash "
             'browns); never replace one with a vague word like "people", "someone" '
             'or "things". Simplify abstract verbs and adjectives, idioms and '
-            "multi-clause sentences instead of erasing concrete nouns.",
+            "heavy sentences instead of erasing concrete nouns.",
             "All non-target words, including every word inside an inline definition, "
             f"must be at or below CEFR {target}. "
             + (

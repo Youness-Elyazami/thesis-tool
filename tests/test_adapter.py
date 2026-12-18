@@ -1488,9 +1488,10 @@ def test_no_simplification_rules_without_lowering(profiler):
     [
         ("A1", ["9-12 words", "simple sentences", "and, but, so"]),
         ("A1+", ["9-12 words"]),
-        ("A2", ["9-12 words", "single-clause sentences", "and, but or so",
-                "never chop"]),
-        ("A2+", ["9-12 words", "single-clause sentences"]),
+        ("A2", ["9-12 words", "Break up long, heavy sentences",
+                "keep cause, contrast and condition links inside a sentence",
+                "(because, so, but, if, when)", "avoid runs of very short sentences"]),
+        ("A2+", ["9-12 words", "Break up long, heavy sentences"]),
         ("B1", ["15-19 words", "compound and complex",
                 "however, for example, as a result", "B2-C2"]),
         ("B1+", ["15-19 words"]),
@@ -1502,6 +1503,8 @@ def test_prompt_sets_level_calibrated_syntax_targets(profiler, level, targets):
     for target in targets:
         assert target in client.prompt()
     assert "short clauses" not in client.prompt()
+    assert "single-clause" not in client.prompt()
+    assert "multi-clause" not in client.prompt()
 
 
 def test_lowering_to_b1_keeps_b1_vocabulary_available(profiler):
@@ -1542,20 +1545,55 @@ def test_a_level_below_the_target_is_retried_with_feedback(profiler):
     assert not any("simpler than requested" in w for w in result.warnings)
 
 
-@pytest.mark.parametrize(("level", "floor"), [("B1", "11.5"), ("A2+", "9.5")])
+CHOPPY = "so link related ideas inside a sentence with because, so, but, if or when"
+
+
+@pytest.mark.parametrize(
+    ("level", "floor"), [("B1", "11.5"), ("A2+", "9.5"), ("A2", "9.5")]
+)
 def test_choppy_sentences_are_retried_even_at_the_right_level(profiler, level, floor):
     _, client = run(profiler, [reply(CHOPPY_HARD), reply(REWRITE)], level=level)
 
-    assert f"averaged 4.5 words per sentence (at least {floor})" in correction(client)
-    assert UNDERSHOOT in correction(client)
+    assert f"its sentences averaged 4.5 words (at least {floor})" in correction(client)
+    assert CHOPPY in correction(client)
+    assert UNDERSHOOT not in correction(client)  # choppiness is its own check
     assert f"below the {level} target" not in correction(client)
 
 
-@pytest.mark.parametrize("level", ["A1", "A2"])
-def test_levels_without_a_sentence_floor_accept_short_sentences(profiler, level):
-    _, client = run(profiler, [reply(CHOPPY_HARD)] * 2, level=level)
+@pytest.mark.parametrize("level", ["A2", "A2+"])
+def test_the_a2_choppiness_retry_repeats_the_12_word_maximum(profiler, level):
+    _, client = run(profiler, [reply(CHOPPY_HARD), reply(REWRITE)], level=level)
 
-    assert UNDERSHOOT not in client.prompt(1)
+    assert f"{CHOPPY}, keeping the average at most 12 words" in correction(client)
+
+
+def test_b1_choppiness_retry_names_no_maximum(profiler):
+    _, client = run(profiler, [reply(CHOPPY_HARD), reply(REWRITE)], level="B1")
+
+    assert "at most 12 words" not in correction(client)
+
+
+def test_levels_without_a_sentence_floor_accept_short_sentences(profiler):
+    _, client = run(profiler, [reply(CHOPPY_HARD)] * 2, level="A1")
+
+    assert CHOPPY not in client.prompt(1)
+
+
+def test_a_choppy_attempt_stays_within_the_attempt_cap(profiler):
+    result, client = run(profiler, [reply(CHOPPY_HARD)] * 4, level="A2")
+
+    assert MAX_ATTEMPTS == 2
+    assert len(client.calls) == MAX_ATTEMPTS == result.attempts
+    assert any("Sentences are shorter than the target allows" in w for w in result.warnings)
+
+
+def test_a_short_sentence_source_is_never_called_choppy_at_a2(profiler):
+    text = "The dog was sick. The day was bad. We did not go."
+
+    result, client = run(profiler, [reply(text)] * 2, text=text, level="A2")
+
+    assert CHOPPY not in client.prompt(len(client.calls) - 1)
+    assert not any("shorter than the target allows" in w for w in result.warnings)
 
 
 def test_a_remaining_undershoot_is_flagged(profiler):
@@ -1592,6 +1630,7 @@ def test_a_choppy_source_sets_no_sentence_floor(profiler):
     )
 
     assert not any("words per sentence (at least" in w for w in result.warnings)
+    assert not any("shorter than the target allows" in w for w in result.warnings)
 
 
 # --- corpus-backed synonym hints ---
@@ -3066,7 +3105,10 @@ def test_long_sentences_at_an_a2_target_are_retried_and_flagged(profiler):
     result, client = run(profiler, [reply(REWRITE)] * 2, level="A2+")
 
     assert "averaged 20.0 words (at most 12)" in retry_line(client)
-    assert "split each sentence with more than one clause" in retry_line(client)
+    assert "break up heavy sentences, keeping because, so, but, if and when links" in (
+        retry_line(client)
+    )
+    assert "more than one clause" not in retry_line(client)
     assert any("Sentences are longer than the target allows" in w for w in result.warnings)
     assert all("long" in e["failed_checks"] for e in result.attempt_log)
 
@@ -3263,8 +3305,9 @@ def test_a_repair_that_skips_the_requested_gloss_is_not_logged_as_glossed(profil
     [
         # STRESS-040: a relative clause after the keyword.
         ("plausible, something that is easy to believe,", "gloss_shape", "full clause"),
-        # STRESS-090: spaced doubled marks after the gloss.
-        ("plausible, easy to believe, .", "gloss_shape", "malformed punctuation"),
+        # STRESS-090: spaced doubled marks after the gloss. (", ." splits the sentence
+        # and so changes the measured level; see the level-fit test below.)
+        ("plausible, easy to believe, ,", "gloss_shape", "malformed punctuation"),
         # STRESS-047: gloss words above the B2 ceiling of a B1 target.
         ("plausible, a meticulous idea,", "gloss_shape", "hard words: meticulous"),
     ],
@@ -3283,6 +3326,19 @@ def test_a_malformed_gloss_in_a_full_rewrite_is_retried_and_flagged(
     assert reason in retry_line(client)
     assert result.adapted_text == GLOSSED_REWRITE
     assert result.keywords[0].glossed is True
+
+
+def test_a_malformed_gloss_nearer_the_target_wins_on_level_fit_and_is_flagged(profiler):
+    # Session 4b: level fit ranks before gloss shape. The stray "." splits the
+    # sentence, so the malformed attempt measures B1+ and the clean one B2 (target B1).
+    bad = GLOSSED_REWRITE.replace("plausible, easy to believe,", "plausible, easy to believe, .")
+
+    result, _ = run(
+        profiler, [reply(bad), reply(GLOSSED_REWRITE)], treatments=[comma("plausible")]
+    )  # fmt: skip
+
+    assert result.adapted_text == bad
+    assert any("A comma gloss is malformed" in w for w in result.warnings)
 
 
 def test_a_malformed_gloss_left_in_every_attempt_is_warned_about(profiler):
@@ -3541,6 +3597,67 @@ def test_a_real_loss_outranks_a_raw_negation_count_difference():
     counted = _attempt(text="a", failures={"negation": "note"})
     lost = _attempt(text="b", losses=(NEG,))
     assert max([lost, counted], key=lambda a: a.score).text == "a"
+
+
+# --- level fit and choppiness in the ranking (Session 4b) ---
+
+CHOP = {"choppy": "its sentences averaged 6.0 words (at least 9.5)"}
+
+
+def test_a_choppy_on_target_a2_attempt_beats_a_smooth_a2_plus_one():
+    # Effective target A2: the A2+ attempt measures one half-step above it.
+    on_target = _attempt(text="a2", failures=CHOP, over=0)
+    above = _attempt(text="a2+", over=1)
+    assert max([above, on_target], key=lambda a: a.score).text == "a2"
+
+
+def test_a_smooth_attempt_beats_a_choppy_one_at_the_same_level():
+    smooth, choppy = _attempt(text="smooth"), _attempt(text="choppy", failures=CHOP)
+    assert max([choppy, smooth], key=lambda a: a.score).text == "smooth"
+
+
+def test_a_choppy_on_target_a2_plus_attempt_beats_a_smooth_undershooting_one():
+    # Undershoot (below the target band) ranks before choppiness.
+    choppy = _attempt(text="choppy", failures=CHOP, over=0)
+    under = _attempt(text="under", failures={"undershoot": "measured below"}, over=0)
+    assert max([under, choppy], key=lambda a: a.score).text == "choppy"
+
+
+@pytest.mark.parametrize(
+    "smooth_fields",
+    [
+        {"missing": ["plan"]},
+        {"losses": (NEG,)},
+        {"above": {"meticulous": "C2"}},
+    ],
+    ids=["keyword", "negation", "hard word"],
+)
+def test_a_choppy_attempt_keeping_an_earlier_entry_beats_a_smooth_one(smooth_fields):
+    choppy = _attempt(text="choppy", failures=CHOP, over=1)
+    smooth = _attempt(text="smooth", **smooth_fields)
+    assert max([smooth, choppy], key=lambda a: a.score).text == "choppy"
+
+
+def test_level_fit_ranks_after_hard_words_and_before_long_sentences():
+    fewer_hard = _attempt(text="a", over=2)
+    more_hard = _attempt(text="b", above={"meticulous": "C2"})
+    assert max([more_hard, fewer_hard], key=lambda a: a.score).text == "a"
+    on_target_long = _attempt(text="a", failures={"long": "too long"})
+    above_short = _attempt(text="b", over=1)
+    assert max([above_short, on_target_long], key=lambda a: a.score).text == "a"
+
+
+def test_verify_counts_the_half_steps_above_the_effective_target(profiler):
+    adapter = Adapter(profiler, FakeOllama())
+    before = profiler.diagnose(SOURCE)
+    measured = profiler.diagnose(WITHIN).overall_level
+
+    checked = adapter._verify(SOURCE, before, WITHIN, "A2", [], [])
+    on_target = adapter._verify(SOURCE, before, WITHIN, measured, [], [])
+
+    steps = GRANULAR_LEVELS.index(measured) - GRANULAR_LEVELS.index("A2")
+    assert steps > 0 and checked.over == steps
+    assert on_target.over == 0
 
 
 def test_an_attempt_with_only_meaning_losses_is_not_retried(profiler):
