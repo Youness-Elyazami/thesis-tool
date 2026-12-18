@@ -285,6 +285,14 @@ def test_keyword_level_is_the_hardest_content_word(profiler, text, keyword, leve
     assert result.keywords[0].cefr_level == level
 
 
+def test_keyword_data_is_rated_as_written_not_as_datum(profiler):
+    text = "The data show a clear change in the city."
+
+    result, _ = run(profiler, [reply(text)] * 2, text=text, keywords=["data"])
+
+    assert result.keywords[0].cefr_level == "B2"
+
+
 def test_proper_name_keyword_is_unrated_and_not_glossed(profiler):
     text = "Yesterday we met Zbigniew in the park."
 

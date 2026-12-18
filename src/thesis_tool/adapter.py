@@ -39,6 +39,7 @@ from thesis_tool.profiler import (
     american_spelling,
     cue_follows,
     level_band,
+    rated_lemma,
     resolve_target_level,
     unwrap_lines,
 )
@@ -1190,7 +1191,7 @@ class Adapter:
                 return None
             rated = [(t, "NOUN") for t in names]
         levels = [
-            self._profiler.lookup(token.lemma_.lower(), pos)[0] for token, pos in rated
+            self._profiler.lookup(rated_lemma(token), pos)[0] for token, pos in rated
         ]
         return max(levels).name if levels else None
 
@@ -2028,7 +2029,7 @@ class Adapter:
             # model can find each one; protected keywords and names are never listed.
             written: dict[str, str] = {}
             for token in tokens:
-                written.setdefault(token.lemma_.lower(), token.text)
+                written.setdefault(rated_lemma(token), token.text)
             offenders = {written.get(word, word): level for word, level in above.items()}
             hints = {written.get(word, word): found for word, found in hints.items()}
             failures["lexis"] = (
@@ -2375,7 +2376,7 @@ class Adapter:
                     t.text
                     for s in sentences[first : end + 1]
                     for t in s
-                    if t.lemma_.lower() in last.above
+                    if rated_lemma(t) in last.above
                 )
             )[:MAX_SENTENCE_OFFENDERS]
             prompt = self._sentence_repair_prompt(

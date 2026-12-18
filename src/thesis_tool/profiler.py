@@ -37,6 +37,15 @@ EVERYDAY_ZIPF = 4.5
 # Informal everyday words that wordfreq counts below that threshold.
 EVERYDAY_WORDS = {"anytime": CEFRLevel.B1, "combo": CEFRLevel.B1}
 
+# Written forms that spaCy lemmatises to a different word or a non-word that is at
+# least ten times rarer (data -> datum, C2; species -> specie, "coins"; taxes -> taxis;
+# diabetes -> diabete). They are rated, counted and listed as written, so "data" is
+# B2. Found by auditing the 100 stress sources (scripts/measurement_change.py audit);
+# methodology_rationale.md, S2-3, gives the criteria. Levels still come from cefrpy.
+FORM_RATED = frozenset(
+    {"data", "diabetes", "mathematics", "politics", "relies", "species", "taxes"}
+)
+
 # NLTK corpora, bundled in data/nltk_data; STAT also runs without them.
 CORPORA = ("wordnet", "names")
 WORDNET_LOCK = threading.Lock()  # the reader shares file handles between threads
@@ -344,6 +353,12 @@ def cue_follows(window: list[Token]) -> bool:
         return True
     appositive = APPOSITIVE_AFTER.match(rest)
     return bool(appositive) and appositive[1].split()[0].lower() not in NOT_GLOSS_OPENERS
+
+
+def rated_lemma(token: Token) -> str:
+    """The lowercase word a token is rated and listed by: its lemma, or as written."""
+    form = token.lower_
+    return form if form in FORM_RATED else token.lemma_.lower()
 
 
 def _is_word(token: Token) -> bool:
@@ -1277,7 +1292,7 @@ class LexicalProfiler:
                     or (not token.is_lower and token.lower_ in names)
                 ):
                     continue
-                lemma = token.lemma_.lower()
+                lemma = rated_lemma(token)
                 level = self.lookup(lemma, token.pos_)[0]
                 limit = above.get(lemma, ceiling)
                 # A concrete noun may sit one band higher: "scientist" must not
@@ -1316,7 +1331,7 @@ class LexicalProfiler:
                 continue
             content += 1
 
-            lemma = token.lemma_.lower()
+            lemma = rated_lemma(token)
             rating = self.lookup(lemma, token.pos_)
             level = rating[0]
             if level <= baseline_level:
@@ -1388,7 +1403,7 @@ class LexicalProfiler:
         seen: dict[tuple[str, str], tuple[CEFRLevel, float, bool]] = {}
         jargon: dict[str, TargetWord] = {}
         for token in content:
-            lemma = token.lemma_.lower()
+            lemma = rated_lemma(token)
             key = lemma, token.pos_
             if (rating := seen.get(key)) is None:
                 rating = seen[key] = self.lookup(*key)

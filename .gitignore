@@ -20,3 +20,5 @@ benchmarks/results/*
 !benchmarks/results/baseline_15/
 !benchmarks/results/s1_check_15/
 !benchmarks/results/s3_check_15/
+# Session 2: source profiles before and after the lemma exception (no model run)
+!benchmarks/results/s2_measurement_change/

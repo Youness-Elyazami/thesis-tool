@@ -1,0 +1,30 @@
+form,spacy_lemma,pos,zipf_form,zipf_lemma,level_by_lemma,level_by_form,tokens,passages,passage_ids,decision
+diabetes,diabete,NOUN,4.17,0.0,C2,B2,3,2,STRESS-062 STRESS-071,rated as written (FORM_RATED)
+data,datum,NOUN,5.34,2.52,C2,B2,13,9,STRESS-012 STRESS-021 STRESS-023 STRESS-024 STRESS-026 STRESS-053 STRESS-079 STRESS-088 STRESS-093,rated as written (FORM_RATED)
+relies,relie,NOUN,3.81,1.18,C2,B1,1,1,STRESS-059,rated as written (FORM_RATED)
+species,specie,NOUN,4.85,2.44,C2,B2,18,6,STRESS-002 STRESS-004 STRESS-016 STRESS-018 STRESS-084 STRESS-092,rated as written (FORM_RATED)
+mathematics,mathematic,NOUN,4.15,2.03,C2,B1,2,2,STRESS-043 STRESS-090,rated as written (FORM_RATED)
+politics,politic,NOUN,4.87,2.79,C2,B1,4,4,STRESS-040 STRESS-042 STRESS-065 STRESS-070,rated as written (FORM_RATED)
+taxes,taxis,NOUN,4.65,3.44,A1,B1,7,7,STRESS-030 STRESS-040 STRESS-055 STRESS-056 STRESS-080 STRESS-094 STRESS-100,rated as written (FORM_RATED)
+storytelling,storytelle,VERB,3.66,0.0,C2,C2,1,1,STRESS-067,unchanged: same level either way
+pancreas,pancrea,NOUN,3.14,0.0,C2,C2,2,1,STRESS-071,unchanged: same level either way
+phishing,phishe,VERB,2.95,0.0,C2,C2,1,1,STRESS-024,unchanged: same level either way
+cryptocurrencies,cryptocurrencie,NOUN,2.69,0.0,C2,C2,4,1,STRESS-090,unchanged: same level either way
+outdated,outdate,VERB,3.66,1.09,C2,C2,1,1,STRESS-100,unchanged: same level either way
+installed,instal,VERB,4.4,2.0,B1,B1,1,1,STRESS-027,unchanged: same level either way
+measles,measle,NOUN,3.33,1.08,C2,C2,5,3,STRESS-011 STRESS-037 STRESS-076,unchanged: same level either way
+overgrazing,overgraze,VERB,2.09,0.0,C2,C2,1,1,STRESS-005,unchanged: same level either way
+clothes,clothe,NOUN,4.72,2.75,A1,A1,3,3,STRESS-007 STRESS-089 STRESS-096,unchanged: same level either way
+sideways,sideway,NOUN,3.54,1.61,C2,C2,1,1,STRESS-086,unchanged: same level either way
+rewilding,rewilde,VERB,1.89,0.0,C2,C2,2,1,STRESS-009,unchanged: same level either way
+entitled,entitle,VERB,4.51,2.71,B2,B2,1,1,STRESS-055,unchanged: same level either way
+mumps,mump,NOUN,2.81,1.3,C2,C2,1,1,STRESS-076,unchanged: same level either way
+rickets,ricket,NOUN,2.41,1.02,C2,C2,2,1,STRESS-081,unchanged: same level either way
+inhabitants,inhabitant,NOUN,4.07,2.76,B1,B1,1,1,STRESS-034,unchanged: same level either way
+earplugs,earplug,NOUN,2.63,1.56,C2,C2,1,1,STRESS-078,unchanged: same level either way
+antibodies,antibodie,VERB,3.56,0.0,C2,A1,1,1,STRESS-011,"unchanged: tagged VERB, outside the noun-only exception"
+united,unite,VERB,5.47,3.9,B1,B2,1,1,STRESS-036,"unchanged: tagged VERB, outside the noun-only exception"
+underlying,underlie,VERB,4.17,2.68,C2,A1,1,1,STRESS-100,"unchanged: tagged VERB, outside the noun-only exception"
+according,accord,VERB,5.28,3.81,C2,B2,10,10,STRESS-014 STRESS-025 STRESS-041 STRESS-046 STRESS-048 STRESS-053 STRESS-057 STRESS-062 STRESS-075 STRESS-078,"unchanged: tagged VERB, outside the noun-only exception"
+frustrated,frustrate,VERB,4.08,2.99,C2,B1,1,1,STRESS-048,"unchanged: tagged VERB, outside the noun-only exception"
+statistics,statistic,NOUN,4.6,3.45,B1,B2,1,1,STRESS-076,unchanged: the lemma is this noun's own dictionary form

@@ -9,3 +9,4 @@ src/thesis_tool/data/nltk_data/** binary
 benchmarks/results/baseline_15/** -text
 benchmarks/results/s1_check_15/** -text
 benchmarks/results/s3_check_15/** -text
+benchmarks/results/s2_measurement_change/** -text

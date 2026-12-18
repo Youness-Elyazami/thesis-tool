@@ -1149,3 +1149,54 @@ def test_semcor_prior_beats_a_weak_overlap_for_a_rare_sense(profiler, monkeypatc
     chosen = profiler._best_sense(set(), "thing", [rare, core])
 
     assert chosen is core
+
+
+# --- Session 2, Part B: words whose spaCy lemma is a different, rarer word ---
+
+DATA = "Researchers collected data on the species of birds in the park."
+
+
+@pytest.mark.parametrize(
+    ("form", "level", "wrong_lemma"),
+    [("data", "B2", "datum"), ("species", "B2", "specie")],
+)
+def test_a_listed_form_is_rated_and_named_as_written(profiler, form, level, wrong_lemma):
+    lexical = profiler.diagnose(DATA).lexical
+    assert form in lexical.cefr_examples[level]
+    assert all(wrong_lemma not in words for words in lexical.cefr_examples.values())
+
+
+def test_words_above_name_the_form_used(profiler):
+    assert profiler.words_above(DATA, "A2") == {"data": "B2", "species": "B2"}
+
+
+@pytest.mark.parametrize(
+    ("sentence", "form", "level"),
+    [
+        ("The politics of the city changed.", "politics", "B1"),
+        ("Children learn mathematics at school.", "mathematics", "B1"),
+        ("Many people pay taxes every year.", "taxes", "B1"),
+        ("The old man has diabetes.", "diabetes", "B2"),
+    ],
+)
+def test_every_confirmed_form_is_rated_as_written(profiler, sentence, form, level):
+    assert form in profiler.diagnose(sentence).lexical.cefr_examples[level]
+
+
+@pytest.mark.parametrize(
+    ("sentence", "lemma", "level"),
+    [
+        # A correct lemma keeps its rating, even when the form is rarer or commoner.
+        ("The statistics were clear.", "statistic", "B1"),
+        ("The workers went home.", "worker", "A1"),
+        ("The children read books.", "child", "A1"),
+    ],
+)
+def test_unlisted_words_are_still_rated_by_their_lemma(profiler, sentence, lemma, level):
+    assert lemma in profiler.diagnose(sentence).lexical.cefr_examples[level]
+
+
+def test_form_rated_words_are_a_short_documented_list():
+    assert profiler_module.FORM_RATED == {
+        "data", "diabetes", "mathematics", "politics", "relies", "species", "taxes",
+    }  # fmt: skip
