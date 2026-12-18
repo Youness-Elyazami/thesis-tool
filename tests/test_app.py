@@ -21,7 +21,7 @@ from thesis_tool.app import (
     WINDOW_QUIPS,
     create_app,
 )
-from thesis_tool.profiler import LexicalProfiler, get_profiler
+from thesis_tool.profiler import MEASUREMENT_VERSION, LexicalProfiler, get_profiler
 from thesis_tool.storage import COLUMNS, StudyStore
 
 SOURCE = (
@@ -1581,9 +1581,9 @@ def test_invalid_repair_list_is_rejected(client, fake):
 
 
 def row_text(page: str, header: str) -> str:
-    """The plain text of the Verification row with this header."""
+    """The plain text of the Verification row with this header, as a browser shows it."""
     match = re.search(rf'<th scope="row">{re.escape(header)}</th><td[^>]*>(.*?)</td>', page, re.S)
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", match[1])).split())
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", "", match[1])).split())
 
 
 def test_step_2_shows_the_base_and_effective_target_before_generating(client, fake):
@@ -1627,3 +1627,47 @@ def test_control_result_has_no_target_or_fit(client, fake):
     assert row_text(page, "Base target") == "none (control)"
     assert row_text(page, "Effective target") == "none (control)"
     assert "Target fit" not in page
+
+
+# --- Pair check and measurement version (Session 2, Part D) ---
+
+
+def test_adaptations_log_the_measurement_version(client, fake):
+    adapt(client, fake)
+    (row,) = export(client)
+    assert row["measurement_version"] == str(MEASUREMENT_VERSION) == "2"
+
+
+def test_first_experimental_text_has_no_partner_yet(client, fake):
+    page = adapt(client, fake).text  # i+1, nothing else logged
+
+    assert row_text(page, "Pair check").startswith(
+        "No partner yet: no “without i+1” text of this source with the same base "
+        "target, model, protected keywords and measurement version"
+    )
+
+
+def test_pair_check_shows_both_scores_and_the_gap(client, fake):
+    adapt(client, fake, condition_group="experimental_without_i_plus_1")
+    page = adapt(client, fake).text  # the same rewrite: no level step, no gap
+
+    text = row_text(page, "Pair check")
+    assert re.fullmatch(
+        r"Fail: i\+1 text (\S+) \((\d\.\d\d)\) against “without i\+1” text \1 \(\2\), "
+        r"\+0 level steps, gap \+0\.00\. Passing needs at least \+1 level step and a "
+        r"gap of at least \+0\.25\.",
+        text,
+    ), text
+
+
+def test_texts_with_other_keywords_are_not_partners(client, fake):
+    adapt(client, fake, condition_group="experimental_without_i_plus_1",
+          protected_keywords="plausible")
+    page = adapt(client, fake).text  # keywords: plausible, dog
+
+    assert row_text(page, "Pair check").startswith("No partner yet")
+
+
+def test_control_shows_no_pair_check(client, fake):
+    page = adapt(client, fake, condition_group="control").text
+    assert "Pair check" not in page

@@ -19,6 +19,7 @@ from openpyxl.worksheet.properties import PageSetupProperties
 
 from thesis_tool.adapter import CONTROL, EXPERIMENTAL, EXPERIMENTAL_I_PLUS_1
 from thesis_tool.fit import base_target, effective_target, target_fit
+from thesis_tool.pairs import PairCheck, check_all
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 SHEET_NAME = "STAT Study Data"
@@ -43,6 +44,8 @@ CONDITION_LABELS = {
     "i_plus_1_targeted": "Targeted i+1 (earlier version)",
 }
 FIT_TONES = {"Exact": "good", "Off": "caution"}  # Close keeps the row's own fill
+PAIR_TONES = {"Pass": "good", "Fail": "caution"}  # No partner yet keeps its fill
+PAIR = "pair_check"  # added to each record by workbook(); never stored
 TREATMENTS = {"auto": "auto", "keep": "untouched", "comma": "explained in commas"}
 
 
@@ -68,6 +71,16 @@ def _timestamp(record: dict) -> datetime:
 def _fit(record: dict, field: str) -> str | int | None:
     fit = target_fit(record)
     return None if fit is None else getattr(fit, field)
+
+
+def _pair(record: dict, field: str) -> object:
+    check: PairCheck | None = record.get(PAIR)
+    if check is None:
+        return None
+    if field in ("without", "with_"):
+        text = getattr(check, field)
+        return None if text is None else text.composite
+    return getattr(check, field)
 
 
 def _protected(record: dict) -> int:
@@ -179,6 +192,13 @@ COLUMNS: list[tuple[str, str, Callable[[dict], object], str | None]] = [
     # Describes this one text; it does not show that the two groups differ.
     ("Target Fit", "metric", lambda r: _fit(r, "label"), None),
     ("Level Difference (half-steps)", "metric", lambda r: _fit(r, "difference"), "+0;-0;0"),
+    # Latest "without i+1" text against the latest i+1 text with the same source,
+    # base target, model, keywords and measurement version (thesis_tool.pairs).
+    ("Pair Check", "metric", lambda r: _pair(r, "status"), None),
+    ("Pair Score without i+1", "metric", lambda r: _pair(r, "without"), "0.00"),
+    ("Pair Score i+1", "metric", lambda r: _pair(r, "with_"), "0.00"),
+    ("Pair Composite Gap", "metric", lambda r: _pair(r, "gap"), "+0.00;-0.00;0.00"),
+    ("Measurement Version", "metric", _get("measurement_version"), "0"),
     ("Source Words", "metric", _get("original_word_count"), "0"),
     ("Adapted Words", "metric", _get("adapted_word_count"), "0"),
     ("Word Count Change (%)", "metric", _get("word_diff_pct"), '0.0"%"'),
@@ -317,6 +337,7 @@ def workbook(records: list[dict]) -> bytes:
     passage = Alignment(wrap_text=True, vertical="top")
     metric = Alignment(wrap_text=True, vertical="center")
 
+    records = [r | {PAIR: check} for r, check in zip(records, check_all(records))]
     rows = [[_value(get, record) for _, _, get, _ in COLUMNS] for record in records]
     widths = [
         _width(kind, header, [row[i] for row in rows])
@@ -349,6 +370,8 @@ def workbook(records: list[dict]) -> bytes:
             tone = None
             if header == "Target Fit" and value in FIT_TONES:
                 tone = FIT_TONES[value]
+            elif header == "Pair Check" and value in PAIR_TONES:
+                tone = PAIR_TONES[value]
             elif header == "Warnings" and value not in (MISSING, "No warnings"):
                 tone = "caution"
             if tone:

@@ -39,7 +39,13 @@ from thesis_tool.adapter import (
     parse_titles,
     parse_treatments,
 )
-from thesis_tool.profiler import GRANULAR_LEVELS, LexicalProfiler, get_profiler
+from thesis_tool.pairs import MIN_PAIR_GAP, check_record
+from thesis_tool.profiler import (
+    GRANULAR_LEVELS,
+    MEASUREMENT_VERSION,
+    LexicalProfiler,
+    get_profiler,
+)
 from thesis_tool.storage import StudyStore
 from thesis_tool.text_repairs import TextRepair
 
@@ -159,6 +165,7 @@ templates = Jinja2Templates(
 )
 templates.env.globals |= {
     "levels": GRANULAR_LEVELS,
+    "min_pair_gap": MIN_PAIR_GAP,
     "conditions": CONDITIONS,
     "condition_text": CONDITION_TEXT,
     "default_discipline": DEFAULT_DISCIPLINE,
@@ -250,6 +257,7 @@ def _adaptation_record(
             ]
         ),
         "warnings": _json(result.warnings),
+        "measurement_version": MEASUREMENT_VERSION,
         **result.model_dump(
             include={
                 "source_text", "source_level", "selected_level", "i_plus_1",
@@ -395,7 +403,8 @@ def create_app(
         record = _adaptation_record(result, participant_id, discipline, treatments) | {
             "text_repairs": repairs
         }
-        event_id = request.app.state.store.append(record)
+        store = request.app.state.store
+        event_id = store.append(record)
         return templates.TemplateResponse(
             request,
             "result.html",
@@ -405,6 +414,7 @@ def create_app(
                 "event_id": event_id,
                 "discipline": discipline,
                 "fit": target_fit(record),
+                "pair": check_record(store.get(event_id), store.adaptations()),
             },
         )
 

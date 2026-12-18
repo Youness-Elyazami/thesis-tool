@@ -46,6 +46,11 @@ FORM_RATED = frozenset(
     {"data", "diabetes", "mathematics", "politics", "relies", "species", "taxes"}
 )
 
+# Version of the measurement (lemma rules, word ratings, composite). Raise it with
+# any change to how a text is scored. Texts measured with different versions are
+# never paired or pooled. Rows logged before Session 2 (18 December 2026) store none.
+MEASUREMENT_VERSION = 2
+
 # NLTK corpora, bundled in data/nltk_data; STAT also runs without them.
 CORPORA = ("wordnet", "names")
 WORDNET_LOCK = threading.Lock()  # the reader shares file handles between threads

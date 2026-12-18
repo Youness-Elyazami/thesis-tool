@@ -70,3 +70,39 @@ def test_results_jsonl_uses_unix_line_endings(stress):
     raw = (out / run_stress.JSONL_NAME).read_bytes()
     assert raw.count(b"\n") == 2 and b"\r\n" not in raw
     assert not raw.startswith(b"\xef\xbb\xbf")
+
+
+import check_pairs  # noqa: E402
+
+
+def write_run(folder: Path, texts: dict[str, tuple[str, str, float]]) -> Path:
+    """A results.jsonl with, per passage id, (target, adapted level, composite)."""
+    folder.mkdir()
+    lines = [
+        json.dumps({
+            "id": pid,
+            "settings": {"condition": "experimental_i_plus_1"},
+            "adaptation": {"target_level": target, "adapted_level": level},
+            "after_profile": {"composite_score": composite},
+        })
+        for pid, (target, level, composite) in texts.items()
+    ]  # fmt: skip
+    (folder / "results.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return folder
+
+
+def test_check_pairs_prints_rates_with_wilson_intervals(tmp_path, capsys):
+    lower = write_run(tmp_path / "a", {"P1": ("A2+", "A2+", 2.5), "P2": ("A2+", "A2+", 2.6),
+                                       "P3": ("A2+", "B1", 2.76)})  # fmt: skip
+    upper = write_run(tmp_path / "b", {"P1": ("B1", "B1", 2.9), "P2": ("B1", "B1", 2.8),
+                                       "P3": ("B1", "B1", 3.1)})  # fmt: skip
+
+    assert check_pairs.main([str(lower), str(upper)]) == 0
+
+    out = capsys.readouterr().out
+    assert "Pass (both parts): 1 of 3 (33%; 95% Wilson CI 6.1% to 79.2%)" in out
+    assert "Level part alone: 2 of 3" in out
+    assert "Gap part alone: 2 of 3" in out
+    assert "3 of 3 pairs have both texts within one half-step" in out
+    assert "1 of those 3 measure the same level or reverse" in out
+    assert "P2: A2+ 2.60 -> B1 2.80 (steps +1, gap +0.20)" in out

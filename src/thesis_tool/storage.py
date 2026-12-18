@@ -69,6 +69,8 @@ COLUMNS = {
     # Step 1 clean-up (Session 2): JSON list of the repairs listed for the source,
     # each with "applied"; empty in rows logged before it existed.
     "text_repairs": "TEXT",
+    # profiler.MEASUREMENT_VERSION that scored the row; empty before Session 2.
+    "measurement_version": "INTEGER",
 }
 HEADER = ["id", *COLUMNS]
 HISTORY_COLUMNS = (

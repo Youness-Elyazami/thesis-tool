@@ -37,7 +37,8 @@ HEADERS = [
     "Timestamp", "Participant ID", "Condition Group", "Discipline",
     "Source CEFR Level", "Source Composite Score", "Base Target", "Effective Target",
     "Adapted CEFR Level", "Adapted Composite Score", "Target Fit",
-    "Level Difference (half-steps)",
+    "Level Difference (half-steps)", "Pair Check", "Pair Score without i+1",
+    "Pair Score i+1", "Pair Composite Gap", "Measurement Version",
     "Source Words", "Adapted Words", "Word Count Change (%)",
     "Source Words per Sentence", "Adapted Words per Sentence",
     "Source Subordinate Clauses per Sentence",
@@ -395,3 +396,31 @@ def test_text_repairs_are_listed_with_what_the_researcher_decided(client, fake):
     ]
     assert none == "None"
     assert missing == "—"
+
+
+def test_pair_check_columns_compare_each_text_with_its_latest_partner(client, fake, db_path):
+    adapt(client, fake, condition_group="control")
+    adapt(client, fake, condition_group="experimental_without_i_plus_1")
+    adapt(client, fake)
+    control, without, with_ = StudyStore(db_path).adaptations()
+    without |= {"adapted_level": "A2+", "adapted_composite_score": 2.70}
+    with_ |= {"adapted_level": "B1", "adapted_composite_score": 2.98}
+    lonely = with_ | {"id": 99, "source_text_id": "other"}
+    old = with_ | {"id": 100, "measurement_version": None}
+
+    ws = load_workbook(io.BytesIO(exporter.workbook([control, without, with_, lonely, old]))).active
+    found = [
+        (r["Pair Check"], r["Pair Score without i+1"], r["Pair Score i+1"],
+         r["Pair Composite Gap"], r["Measurement Version"])
+        for r in rows(ws)
+    ]  # fmt: skip
+
+    assert found == [
+        ("—", "—", "—", "—", 2),
+        ("Pass", 2.70, 2.98, 0.28, 2),
+        ("Pass", 2.70, 2.98, 0.28, 2),
+        ("No partner yet", "—", 2.98, "—", 2),
+        ("—", "—", "—", "—", "—"),
+    ]
+    fills = [c.fill.fgColor.rgb[-6:] for c in cells(ws, "Pair Check")]
+    assert fills[1] == exporter.GOOD[0]
