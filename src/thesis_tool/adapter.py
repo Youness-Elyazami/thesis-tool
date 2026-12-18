@@ -26,6 +26,7 @@ from thesis_tool.meaning_checks import (
     LOSS_KINDS,
     NEGATION,
     Loss,
+    added_ending,
     content_lemmas,
     lost_cautions,
     lost_negations,
@@ -1503,6 +1504,8 @@ class Adapter:
         if condition != CONTROL and target:
             numbered = [(1, loss) for loss in self.losses(source, text, titles)]
             warnings += loss_warnings(numbered, 1)
+            if ending := self.ending_cue(source, text):
+                warnings.append(ending)
             if hard := self.difficulty(after, text, target, lemmas):
                 warnings.append(hard)
             if missing:
@@ -2026,6 +2029,8 @@ class Adapter:
             )
         numbered = [(n, loss) for n, r in enumerate(rewrites, 1) for loss in r.losses]
         warnings += loss_warnings(numbered, len(blocks))
+        if not is_control and (ending := self.ending_cue(text, adapted)):
+            warnings.append(ending)
         # A count difference alone is mostly a paraphrase ("rarely" -> "does not"):
         # a low-priority note, left out where a lost negation is already quoted.
         if counted := [
@@ -2342,6 +2347,17 @@ class Adapter:
             *number_changes(source, adapted, list(titles)),
             *lost_cautions(before, after),
         ]
+
+    def ending_cue(self, source: str, adapted: str) -> str | None:
+        """The added-ending note for the reviewer, or None. Shown only: never a loss,
+        a ranking entry or retry feedback."""
+        ending = added_ending(self._sentences(source), self._sentences(adapted))
+        if ending is None:
+            return None
+        return (
+            "Possible added ending: the last sentence shares no content word with the "
+            f"source. Check that it was not invented: “{ending}”"
+        )
 
     def difficulty(
         self, after: TextDiagnosis, adapted: str, target: str, protected: list[str]

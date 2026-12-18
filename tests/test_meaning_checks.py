@@ -3,6 +3,8 @@
 import pytest
 
 from thesis_tool.meaning_checks import (
+    NEGATION,
+    added_ending,
     caution_in,
     lost_cautions,
     lost_negations,
@@ -116,6 +118,37 @@ def test_lost_negation_is_flagged(sents):
 )
 def test_kept_or_weakened_negation_is_not_lost(sents, rewrite):
     assert lost_negations(sents("He does not eat meat."), sents(rewrite)) == []
+
+
+@pytest.mark.parametrize("word", ["only", "just", "merely"])
+def test_not_before_only_just_or_merely_is_not_a_negation(sents, word):
+    source = f"This is not {word} a game; it is a sport."
+    assert lost_negations(sents(source), sents("This game is also a sport.")) == []
+    assert NEGATION.findall(source) == []
+
+
+def test_not_only_without_a_negation_in_the_rewrite_gives_no_warning(sents):
+    source = "Not only are prices high, but wages are low."
+    assert lost_negations(sents(source), sents("Prices are high and wages are low.")) == []
+
+
+def test_a_real_negation_beside_not_only_is_still_lost(sents):
+    source = "Not only did prices rise, but wages did not."
+    [loss] = lost_negations(sents(source), sents("Prices and wages rose."))
+    assert loss.source == source
+    assert len(NEGATION.findall(source)) == 1  # the sentence is never skipped
+
+
+def test_not_only_in_a_rewrite_does_not_keep_a_real_negation(sents):
+    source = "Wages did not rise last year."
+    rewrite = "Not only did wages stay the same last year, but prices rose too."
+    [loss] = lost_negations(sents(source), sents(rewrite))
+    assert loss.rewrite == rewrite
+
+
+def test_only_the_word_not_is_exempt(sents):
+    # "n't just" and "not" followed by anything else still count.
+    assert len(NEGATION.findall("He didn't just win. It is not, only later, done.")) == 2
 
 
 def test_rarely_to_does_not_is_not_a_lost_negation(sents):
@@ -287,3 +320,24 @@ def test_stop_listed_verbs_count_when_matching_sentences(sents):
         "vanished. They use models."
     )
     assert lost_negations(sents(source), sents(rewrite)) == []
+
+
+# --- added ending (a reviewer cue, never a loss) ---
+
+
+def test_a_last_sentence_sharing_no_meaning_word_is_a_possible_added_ending(sents):
+    source = "The river flooded the old town in May. Many houses were damaged."
+    adapted = "The river flooded the old town in May. Many houses broke. Everyone was happy."
+    assert added_ending(sents(source), sents(adapted)) == "Everyone was happy."
+
+
+def test_a_last_sentence_sharing_a_meaning_word_is_not_flagged(sents):
+    source = "The river flooded the old town in May. Many houses were damaged."
+    adapted = "The river flooded the old town in May. Many houses were hurt."
+    assert added_ending(sents(source), sents(adapted)) is None
+
+
+def test_a_last_sentence_without_meaning_words_is_not_flagged(sents):
+    source = "The river flooded the old town in May."
+    assert added_ending(sents(source), sents("The river flooded the town. That is it.")) is None
+

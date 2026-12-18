@@ -3585,6 +3585,56 @@ def test_a_real_loss_outranks_a_raw_negation_count_difference():
     assert max([lost, counted], key=lambda a: a.score).text == "a"
 
 
+# --- "not only" and the added-ending cue (Session 4b) ---
+
+
+def test_not_only_is_ignored_by_the_count_and_both_sentence_checks(profiler):
+    adapter = Adapter(profiler, FakeOllama())
+    source = "Not only are prices high in the city, but wages are low there."
+    rewrite = "Prices are high in the city, and wages are low there."
+
+    checked = adapter._verify(source, profiler.diagnose(source), rewrite, "B1", [], [])
+
+    assert "negation" not in checked.failures
+    assert checked.losses == ()
+
+
+ENDING = "Possible added ending: the last sentence shares no content word with the source."
+INVENTED = f"{REWRITE} Everyone felt happy about it."
+
+
+def test_an_invented_last_sentence_is_shown_to_the_reviewer(profiler):
+    result, _ = run(profiler, [reply(INVENTED)] * 4, level="C2")
+
+    [cue] = [w for w in result.warnings if w.startswith(ENDING)]
+    assert "Check that it was not invented" in cue
+    assert "“Everyone felt happy about it.”" in cue
+
+
+def test_the_added_ending_cue_changes_no_ranking_retry_or_model_call(profiler, monkeypatch):
+    outcomes = []
+    for cue in (True, False):
+        if not cue:
+            monkeypatch.setattr(adapter_module, "added_ending", lambda *_: None)
+        result, client = run(profiler, [reply(INVENTED), reply(REWRITE)] * 2, level="C2")
+        outcomes.append((
+            result.adapted_text, result.attempts, len(client.calls), result.attempt_log,
+            [w for w in result.warnings if not w.startswith(ENDING)],
+        ))  # fmt: skip
+    assert outcomes[0] == outcomes[1]
+    assert "ending" not in str(BlockRewrite._fields)
+
+
+def test_the_approved_text_gets_the_added_ending_cue_but_control_does_not(profiler):
+    adapter = Adapter(profiler, FakeOllama())
+    lemmas = []
+    review = adapter.review(SOURCE, INVENTED, lemmas, "experimental_without_i_plus_1", "B1")
+    control = adapter.review(SOURCE, INVENTED, lemmas, "control", "B1")
+
+    assert any(w.startswith(ENDING) for w in review["warnings"])
+    assert not any(w.startswith(ENDING) for w in control["warnings"])
+
+
 # --- level fit and choppiness in the ranking (Session 4b) ---
 
 CHOP = {"choppy": "its sentences averaged 6.0 words (at least 9.5)"}

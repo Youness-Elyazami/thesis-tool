@@ -17,9 +17,12 @@ MIN_MATCH_WORDS = 2  # shared content words before a sentence match beats positi
 OPEN_CLASS = frozenset({"NOUN", "PROPN", "VERB", "ADJ", "ADV", "NUM"})
 LIGHT_VERBS = frozenset({"be", "have", "do"})
 
+# "not" directly before "only", "just" or "merely" adds, it does not negate ("not only
+# high but rising"): that one token is skipped, never the sentence, so a real negation
+# beside it still counts. Shared by the count and both sentence checks.
 NEGATION = re.compile(
-    r"(?i)\b(?:not|never|no|without|none|nobody|nothing|nowhere|neither|nor|cannot)\b"
-    r"|n['\u2019]t\b"
+    r"(?i)\b(?:not(?!\s+(?:only|just|merely)\b)|never|no|without|none|nobody|nothing"
+    r"|nowhere|neither|nor|cannot)\b|n['\u2019]t\b"
 )
 # Words that keep a negated meaning in a rewrite although NEGATION does not count
 # them: "never" -> "rarely" weakens, but does not reverse, the statement.
@@ -251,6 +254,20 @@ def lost_negations(source: list[Span], rewrite: list[Span]) -> list[Loss]:
     none. A reduced count within one sentence (two negations to one) is not flagged.
     """
     return sentence_losses(source, rewrite, "negation", _source_negated, negation_in)
+
+
+def added_ending(source: list[Span], rewrite: list[Span]) -> str | None:
+    """The rewrite's last sentence if it shares no open-class lemma with the source.
+
+    A cue for the reviewer only, never a Loss: it does not rank attempts or trigger a
+    retry. It misses an invented ending that reuses a source word, and invented
+    sentences elsewhere; a last sentence with no open-class word is never flagged.
+    """
+    if not rewrite or not (words := meaning_lemmas(rewrite[-1])):
+        return None
+    if words & set().union(*map(meaning_lemmas, source)):
+        return None
+    return rewrite[-1].text.strip()
 
 
 def lost_cautions(source: list[Span], rewrite: list[Span]) -> list[Loss]:
