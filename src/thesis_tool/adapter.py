@@ -33,6 +33,7 @@ from thesis_tool.meaning_checks import (
 )
 from thesis_tool.ollama_models import DIRECT
 from thesis_tool.profiler import (
+    ADVANCED_BANDS,
     CAPTURED_BREAK,
     LINE_WRAP,
     CONTENT_POS,
@@ -46,6 +47,7 @@ from thesis_tool.profiler import (
     TextDiagnosis,
     WORDNET_LOCK,
     _corpus,
+    advanced_pct,
     american_spelling,
     cue_follows,
     level_band,
@@ -176,7 +178,6 @@ WORD = re.compile(r"\w+(?:'\w+)*")
 # A code fence opening or closing a string.
 FENCE = re.compile(r"\A```[\w-]*|```\Z")
 
-ADVANCED_BANDS = ("B2", "C1", "C2")
 # Text right after a keyword that reads as an inline gloss: ", x," "(x)" or "— x —".
 APPOSITIVE = re.compile(
     r"\s*(?:,\s*([^,.;:!?()\n]+)(?=[,.;:!?]|$)"
@@ -1077,11 +1078,6 @@ def _table_rows(
     ]
 
 
-def _advanced_pct(diagnosis: TextDiagnosis) -> float:
-    """Share of distinct content words at B2, C1 or C2."""
-    return sum(diagnosis.lexical.cefr_distribution_pct[b] for b in ADVANCED_BANDS)
-
-
 def _advanced_only(here: TextDiagnosis, there: TextDiagnosis) -> set[str]:
     """B2-C2 lemmas of one text that the other text does not use at any level."""
     advanced = {w for b in ADVANCED_BANDS for w in here.lexical.cefr_examples[b]}
@@ -1093,8 +1089,8 @@ def text_measures(before: TextDiagnosis, after: TextDiagnosis) -> dict:
     return {
         "source_composite_score": before.composite_score,
         "adapted_composite_score": after.composite_score,
-        "source_advanced_pct": round(_advanced_pct(before), 2),
-        "adapted_advanced_pct": round(_advanced_pct(after), 2),
+        "source_advanced_pct": round(advanced_pct(before), 2),
+        "adapted_advanced_pct": round(advanced_pct(after), 2),
         "removed_advanced_words": sorted(_advanced_only(before, after)),
         "introduced_advanced_words": sorted(_advanced_only(after, before)),
     }
@@ -1116,7 +1112,7 @@ def _change_summary(
         f"{_trend(old.clauses_per_sentence, new.clauses_per_sentence)}, and the "
         f"sentence count {_trend(old.sentence_count, new.sentence_count)}."
     ]
-    shares = [round(_advanced_pct(d)) for d in (before, after)]
+    shares = [round(advanced_pct(d)) for d in (before, after)]
     parts.append(
         "Vocabulary: the percentage of distinct content words at B2–C2 "
         f"{_trend(*shares)}."
@@ -2232,19 +2228,9 @@ class Adapter:
             f"{target}, {steps} half-step{'s' if steps > 1 else ''} above. Main cause: "
             f"{cause} (vocabulary score {lexical:.2f}, sentence score {syntactic:.2f})."
         )
-        tokens = self._profiler.tokens(adapted)
-        spans = sorted(
-            (window[0].idx, window[-1].idx + len(window[-1]))
-            for keyword in protected
-            for window in self._profiler.occurrences(keyword, tokens)
-        )
-        if not spans:
+        if (rest := self._profiler.without_keywords(adapted, protected)) == adapted:
             return message
-        kept, start = [], 0
-        for begin, end in spans:
-            kept.append(adapted[start:begin])
-            start = max(start, end)
-        floor = self._profiler.diagnose("".join([*kept, adapted[start:]]))
+        floor = self._profiler.diagnose(rest)
         if floor.overall_level is None:
             return message
         above = GRANULAR_LEVELS.index(floor.overall_level) > GRANULAR_LEVELS.index(target)

@@ -28,6 +28,7 @@ GRANULAR_LEVELS = (
 
 # Content-word POS -> base Penn tag used for the cefrpy lookup of a lemma.
 CONTENT_POS = {"NOUN": "NN", "VERB": "VB", "ADJ": "JJ", "ADV": "RB"}
+ADVANCED_BANDS = ("B2", "C1", "C2")
 
 # Content lemmas rarer than this are jargon candidates. CEFR level is ignored so
 # that proficiency and domain register stay separate dimensions.
@@ -513,8 +514,9 @@ def _word_families(path: Path) -> frozenset[str] | None:
     )
 
 
-def _connective_density(sentences: list[list[Token]]) -> float:
-    found = total = 0
+def connective_matches(sentences: list[list[Token]]) -> list[str]:
+    """Every connective of the sentences (lists of word tokens), lowercase, in order."""
+    found = []
     for words in sentences:
         # "_" hides prepositions and the intensifier "so" from the pattern.
         text = " ".join(
@@ -525,9 +527,28 @@ def _connective_density(sentences: list[list[Token]]) -> float:
             else token.lower_
             for token in words
         )
-        found += len(CONNECTIVES.findall(text))
-        total += len(words)
-    return round(found / total, 4) if total else 0.0
+        found += CONNECTIVES.findall(text)
+    return found
+
+
+def _connective_density(sentences: list[list[Token]]) -> float:
+    total = sum(map(len, sentences))
+    return round(len(connective_matches(sentences)) / total, 4) if total else 0.0
+
+
+def word_sentences(docs: Iterable[Doc]) -> list[list[Token]]:
+    """Each sentence of the documents as its word tokens; sentences without words go."""
+    return [
+        words
+        for doc in docs
+        for sent in doc.sents
+        if (words := [token for token in sent if _is_word(token)])
+    ]
+
+
+def doc_tokens(doc: Doc) -> list[Token]:
+    """A parsed text's tokens without spaces and hyphens, as keyword matching sees them."""
+    return [token for token in doc if not (token.is_space or token.text == "-")]
 
 
 def _add_form(
@@ -691,6 +712,11 @@ def resolve_target_level(
 
 def _percentage(part: int, whole: int) -> float:
     return round(part / whole * 100, 2) if whole else 0.0
+
+
+def advanced_pct(diagnosis: TextDiagnosis) -> float:
+    """Share of distinct content words at B2, C1 or C2."""
+    return sum(diagnosis.lexical.cefr_distribution_pct[b] for b in ADVANCED_BANDS)
 
 
 def _explain_level(
@@ -1218,10 +1244,37 @@ class LexicalProfiler:
 
     def tokens(self, text: str) -> list[Token]:
         """Parsed tokens without spaces and hyphens, as keyword matching sees them."""
+        return doc_tokens(self.parse(text))
+
+    def paragraphs(self, text: str) -> list[Doc]:
+        """Each paragraph parsed on its own, so unpunctuated headings stay sentences."""
+        return list(self._nlp.pipe(PARAGRAPH_BREAK.split(unwrap_lines(text))))
+
+    def without_keywords(self, text: str, keywords: Iterable[str]) -> str:
+        """`text` with every occurrence of the keywords cut out (the lexical floor)."""
+        tokens = self.tokens(text)
+        spans = sorted(
+            (window[0].idx, window[-1].idx + len(window[-1]))
+            for keyword in keywords
+            for window in self.occurrences(keyword, tokens)
+        )
+        kept, start = [], 0
+        for begin, end in spans:
+            kept.append(text[start:begin])
+            start = max(start, end)
+        return "".join([*kept, text[start:]])
+
+    def rated_words(self, tokens: list[Token]) -> list[Token]:
+        """The content words that are rated: no names, numbers or function words."""
+        return [token for token in self._ordinary(tokens) if _is_content(token)]
+
+    def _ordinary(self, tokens: list[Token]) -> list[Token]:
+        """Words that are not names: the vocabulary that is rated and covered."""
+        names = self._name_forms(tokens)
         return [
             token
-            for token in self.parse(text)
-            if not (token.is_space or token.text == "-")
+            for token in tokens
+            if token.pos_ != "PROPN" and (token.is_lower or token.lower_ not in names)
         ]
 
     def occurrences(self, keyword: str, tokens: list[Token]) -> list[list[Token]]:
@@ -1369,22 +1422,9 @@ class LexicalProfiler:
         )
 
     def diagnose(self, text: str) -> TextDiagnosis:
-        # Parse paragraphs separately so unpunctuated headings stay own sentences.
-        sentences = [
-            words
-            for doc in self._nlp.pipe(PARAGRAPH_BREAK.split(unwrap_lines(text)))
-            for sent in doc.sents
-            if (words := [token for token in sent if _is_word(token)])
-        ]
+        sentences = word_sentences(self.paragraphs(text))
         tokens = [token for words in sentences for token in words]
-        names = self._name_forms(tokens)
-        # Words that are not names: the vocabulary that is rated and covered.
-        ordinary = [
-            token
-            for token in tokens
-            if token.pos_ != "PROPN"
-            and (token.is_lower or token.lower_ not in names)
-        ]
+        ordinary = self._ordinary(tokens)
         content = [token for token in ordinary if _is_content(token)]
         lexical = self._lexical_metrics(content, ordinary)
         syntactic = _syntactic_metrics(sentences)
