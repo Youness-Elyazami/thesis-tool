@@ -234,6 +234,10 @@
         // The result page shows the discipline as logged with the adaptation.
         if (here() === 2) draft.discipline ||= byId("discipline").value;
       }
+      // A result's own address: a reload reads the log instead of sending the form
+      // again (on the host only, where the log can be read).
+      const result = here() === 3 && byId("history") && `/result/${byId("controls").dataset.eventId}`;
+      if (result && location.pathname !== result) history.replaceState(history.state, "", result);
       keep();
     }
 
@@ -475,11 +479,6 @@
         !ticks().every((box) => box.checked);
     }
 
-    function measure(value) {
-      if (Array.isArray(value)) return value.length ? value.join(", ") : "none";
-      return value ?? "—";
-    }
-
     async function approveText() {
       const button = byId("approve"), status = byId("approve-status");
       const text = byId("adapted-text").textContent;
@@ -495,19 +494,12 @@
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.detail ?? response.status);
-        for (const row of main.querySelectorAll("#approved-measures tr[data-measure]")) {
-          const name = row.dataset.measure, [raw, approved] = row.querySelectorAll("td");
-          if (name === "pair") { approved.textContent = data.pair ?? "not checked"; continue; }
-          if (name === "warnings") {
-            approved.textContent = data.approved.warnings.length
-              ? data.approved.warnings.join(" ") : "none";
-            continue;
-          }
-          raw.textContent = measure(data.raw[name]);
-          approved.textContent = measure(data.approved[name]);
-        }
+        // Every part that describes the shown text now describes the approved text:
+        // the banner, words, words above target, keywords, sentences, Raw | Approved.
+        // The server rendered and escaped each part, exactly as a reload shows it.
+        for (const [id, html] of Object.entries(data.sections)) byId(id).innerHTML = html;
         byId("approved-measures").hidden = false;
-        // Every row of "What changed" now describes the approved text.
+        byId("adapted-level").textContent = data.adapted_level ?? "—";
         byId("changes").innerHTML = data.changes_html;
         byId("adapted-text").textContent = byId("edit-box").defaultValue = data.text;
         byId("controls").dataset.shownEventId = data.approval_id;
@@ -1007,22 +999,29 @@
             ...(row.advanced_words && text !== "none"
               ? text.split(", ").map((word) => el("span", { className: "highlight" }, word))
               : [el("span", {}, text)])));
+          const shown = record.shown;
+          // Server-rendered and escaped: the same parts Step 3 shows for this text.
+          const parts = el("section", {}, el("h3", {}, "Review of the shown text"));
+          parts.insertAdjacentHTML("beforeend", Object.values(shown.sections).join(""));
           body.replaceChildren(
             el("div", { className: "actions" }, back,
+              el("a", { className: "button", href: `/result/${record.id}` }, "Open in Step 3"),
               el("a", { className: "button", href: `/?record_id=${record.id}` }, "Reopen source text"),
               copy),
             el("p", { className: "muted" },
-              `${when(record.session_timestamp_utc)}. Participant ${record.participant_id}, ${named(record.condition_group)}, model ${record.slm_model_name}.`),
+              `${when(record.session_timestamp_utc)}. Participant ${record.participant_id}, ${named(record.condition_group)}, model ${record.slm_model_name}. ` +
+              (shown.approval_id ? `Shows: approved text (record ${shown.approval_id}).` : "Shows: raw generated text (not approved).")),
             el("section", {},
               el("h3", {}, "What changed"),
               el("p", {}, record.comparison.change_summary),
               el("div", { className: "table" }, el("table", { className: "compare" },
-                el("tr", {}, ...["Measure", "Before: source", "After: raw text"].map((name) => el("th", { scope: "col" }, name))),
+                el("tr", {}, ...["Measure", "Before: source", `After: ${shown.version} text`].map((name) => el("th", { scope: "col" }, name))),
                 ...record.comparison.rows.map((row) => el("tr", { className: row.advanced_words ? "advanced" : "" },
                   el("th", { scope: "row" }, row.metric), cell(row, row.before), cell(row, row.after)))))),
             el("section", {}, el("h3", {}, "Before"), el("div", { className: "text" }, record.source_text)),
             el("section", {}, el("h3", {}, "After"),
-              el("div", { className: "text", id: "history-adapted" }, record.adapted_text)),
+              el("div", { className: "text", id: "history-adapted" }, shown.text)),
+            parts,
           );
         });
       };

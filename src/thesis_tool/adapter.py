@@ -26,12 +26,14 @@ from thesis_tool.meaning_checks import (
     LOSS_KINDS,
     NEGATION,
     Loss,
+    SentencePair,
     added_ending,
     content_lemmas,
     lost_cautions,
     lost_negations,
     match_window,
     number_changes,
+    sentence_pairs,
 )
 from thesis_tool.ollama_models import DIRECT
 from thesis_tool.profiler import (
@@ -1512,9 +1514,7 @@ class Adapter:
                 warnings.append(
                     f"Protected keywords missing after adaptation: {', '.join(missing)}."
                 )
-            if above := self._profiler.words_above(
-                _without(text, list(titles)), target, lemmas, source
-            ):
+            if above := self.above_target(source, text, lemmas, target, titles):
                 warnings.append(f"Non-target words above {target}: {_banded(above)}.")
         return {
             "adapted_level": after.overall_level,
@@ -1530,6 +1530,16 @@ class Adapter:
             ],
             "warnings": warnings,
         }
+
+    def above_target(
+        self, source: str, text: str, lemmas: list[str], target: str, titles: Iterable[str] = ()
+    ) -> dict[str, str]:
+        """Non-target words of a whole text above the target, as the review counts them."""
+        return self._profiler.words_above(_without(text, list(titles)), target, lemmas, source)
+
+    def alignment(self, source: str, adapted: str) -> list[SentencePair]:
+        """The source and adapted sentences side by side, as the meaning checks match them."""
+        return sentence_pairs(self._sentences(source), self._sentences(adapted))
 
     def _glosses(
         self, lemmas: list[str], source: str, adapted: str, condition: str

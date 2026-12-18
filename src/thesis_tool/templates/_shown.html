@@ -1,0 +1,72 @@
+{# Step 3 parts that describe ONE version of the adapted text: the generated text until
+   the researcher approves, then the latest approved text. `view` comes from
+   app._result_view or app._record_view; the page, the approval response, a reload
+   and History all render these same macros. Jinja escapes every value. #}
+{% from "_macros.html" import icon %}
+
+{% macro warnings(view) -%}
+{% for warning in view.warnings %}<section class="alert researcher" role="status">{{ icon("alert") }}<div>{{ warning }}</div></section>
+{% endfor %}
+{%- endmacro %}
+
+{% macro shown_measures(view) -%}
+<table>
+  <caption>Of the shown text ({{ "approved" if view.version == "approved" else "raw generated" }})</caption>
+  <tr><th scope="row">Non-target words above target</th><td>
+    {%- if view.above is none %}not checked (source text unchanged)
+    {%- elif not view.above %}<span class="survival">✓ none</span>
+    {%- else %}<div class="words">{% for word, band in view.above.items() %}<span class="survival lost">{{ word }} ({{ band }})</span> {% endfor %}</div>
+    {%- endif %}</td></tr>
+  <tr><th scope="row">Words</th><td class="readout">{% if view.words %}{{ view.words.original }} → {{ view.words.adapted }}
+    ({{ "%+d"|format(view.words.diff) }}{% if view.words.pct is not none %}, {{ "%+.2f"|format(view.words.pct) }}%{% endif %})
+    <span class="survival{{ ' lost' if not view.words.within }}">{{ "within" if view.words.within else "OUTSIDE" }} ±{{ parity_pct }}%</span>{% else %}not logged{% endif %}</td></tr>
+  <tr><th scope="row">Comma glosses</th><td>{{ view.requested }} / {{ max_comma_glosses }} requested
+    ({{ view.comparison.glosses|length }} detected)</td></tr>
+</table>
+{%- endmacro %}
+
+{% macro keywords(view) -%}
+{% if view.keywords %}
+<h3>Protected keywords</h3>
+<div class="table">
+  <table>
+    <tr><th scope="col">Keyword</th><th scope="col">CEFR</th><th scope="col">Sense / confirmed meaning</th><th scope="col">Treatment</th><th scope="col">Comma gloss detected</th><th scope="col">Survived</th></tr>
+    {% for k in view.keywords %}
+    <tr>
+      <td>{{ k.keyword }}{% if k.multiword %} <span class="badge">idiom / MWE</span>{% endif %}</td>
+      <td>{{ k.cefr_level or "unrated" }}</td>
+      <td>{% if k.meaning %}{{ k.meaning }} <span class="badge">researcher-confirmed</span>{% elif k.sense %}{{ k.sense }} <span class="muted">(auto, not sent)</span>{% if k.secondary %} <span class="badge">secondary sense</span>{% endif %}{% else %}n/a{% endif %}</td>
+      <td>{{ "comma gloss" if k.glossed else "untouched" }}</td>
+      <td>{{ k.gloss }}</td>
+      <td>{% if not k.in_source %}<span class="survival absent">not in source</span>{% elif k.survived %}<span class="survival">{{ icon("check") }}yes</span>{% else %}<span class="survival lost">{{ icon("close") }}NO</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro alignment(view) -%}
+<table class="aligned">
+  <tr><th scope="col">Source sentence</th><th scope="col">Adapted sentence(s), {{ "approved" if view.version == "approved" else "raw generated" }} text</th></tr>
+  {% for pair in view.alignment %}
+  <tr{% if pair.source is none %} class="unmatched"{% endif %}>
+    <td>{% if pair.source is none %}<span class="survival lost">no clear match in the source</span>{% else %}{{ pair.source }}{% endif %}</td>
+    <td>{% for sentence in pair.rewrite %}<p>{{ sentence }}</p>{% else %}<span class="muted">none</span>{% endfor %}{% if pair.weak %}<small class="muted">matched by position only</small>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{%- endmacro %}
+
+{% macro approved_measures(view) -%}
+{% if view.compared %}{% set raw, approved = view.compared.raw, view.compared.approved %}
+<table class="compare">
+  <tr><th scope="col">Measure</th><th scope="col">Raw (generated)</th><th scope="col">Approved</th></tr>
+  {% for name, label in (("adapted_level", "CEFR level"), ("adapted_composite_score", "Composite"), ("adapted_word_count", "Words"), ("word_diff_pct", "Word count change (%)"), ("missing_keywords", "Keywords missing")) %}
+  <tr><th scope="row">{{ label }}</th>{% for value in (raw[name], approved[name]) %}<td>{% if value is sequence and value is not string %}{{ value|join(", ") or "none" }}{% elif value is none %}—{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>
+  {% endfor %}
+  <tr><th scope="row">Warnings</th><td>{{ raw.warnings }}</td><td>{{ approved.warnings|length }}</td></tr>
+  <tr><th scope="row">Pair rule</th><td></td><td>{{ view.compared.pair or "not checked" }}</td></tr>
+</table>
+{% endif %}
+{%- endmacro %}

@@ -5,6 +5,7 @@ import pytest
 from thesis_tool.meaning_checks import (
     NEGATION,
     added_ending,
+    sentence_pairs,
     caution_in,
     lost_cautions,
     lost_negations,
@@ -341,3 +342,26 @@ def test_a_last_sentence_without_meaning_words_is_not_flagged(sents):
     source = "The river flooded the old town in May."
     assert added_ending(sents(source), sents("The river flooded the town. That is it.")) is None
 
+
+# --- sentence by sentence (the Step 3 review view) ---
+
+
+def test_every_rewritten_sentence_appears_and_an_invented_one_has_no_source(sents):
+    source = "The river flooded the old town in May. Many houses were damaged."
+    rewrite = (
+        "Everyone sang a song. The river flooded the old town in May. "
+        "Many houses were damaged badly. A dog barked loudly."
+    )
+    pairs = sentence_pairs(sents(source), sents(rewrite))
+    assert [(p.source, p.rewrite) for p in pairs] == [
+        (None, ("Everyone sang a song.",)),
+        ("The river flooded the old town in May.", ("The river flooded the old town in May.",)),
+        ("Many houses were damaged.", ("Many houses were damaged badly.",)),
+        (None, ("A dog barked loudly.",)),
+    ]
+    assert not any(p.weak for p in pairs)
+
+
+def test_a_match_by_position_only_is_marked_weak(sents):
+    [pair] = sentence_pairs(sents("Species thrive here."), sents("Animals grow very well."))
+    assert pair.weak and pair.rewrite == ("Animals grow very well.",)

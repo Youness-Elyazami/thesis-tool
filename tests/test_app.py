@@ -1957,3 +1957,133 @@ def test_every_descriptive_measure_has_a_nullable_column():
     for prefix in ("source", "adapted"):
         for name in MEASURES:
             assert "NOT NULL" not in COLUMNS[f"{prefix}_{name}"]
+
+
+# --- Session 4b: Step 3 describes one text version at a time ---
+
+# EDITED without the protected keyword "plausible".
+KEYWORD_GONE = EDITED.replace("the plausible plan", "the likely plan")
+SHOWN = ("warnings", "shown-measures", "keywords", "alignment", "approved-measures")
+
+
+def part(page: str, name: str) -> str:
+    """The inner HTML of the Step 3 part `name`, between its two markers."""
+    start = page.index(f'<div id="{name}"')
+    start = page.index(">", start) + 1
+    return page[start : page.index(f"<!-- /{name} -->", start)]
+
+
+def keyword_row(fragment: str, keyword: str) -> str:
+    row = re.search(rf"<tr>\s*<td>{keyword}\b.*?</tr>", fragment, re.S)
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", row.group())).split())
+
+
+def visible(fragment: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", fragment)).split())
+
+
+def test_after_approval_every_shown_value_describes_the_approved_text(client, fake):
+    response = adapt(client, fake)
+    first = event_id(response)
+    assert keyword_row(part(response.text, "keywords"), "plausible").endswith("yes")
+
+    data = approve(client, first, KEYWORD_GONE).json()
+
+    sections = data["sections"]
+    gone = keyword_row(sections["keywords"], "plausible")
+    assert gone.endswith("NO") and " none " in f" {gone} "  # no comma gloss detected
+    assert keyword_row(sections["keywords"], "dog").endswith("yes")
+    words = len(KEYWORD_GONE.split())
+    assert f"20 → {words}" in visible(sections["shown-measures"])
+    assert "Protected keywords missing after adaptation: plausible." in visible(
+        sections["warnings"]
+    )
+    compared = visible(sections["approved-measures"])
+    assert "Raw (generated)" in compared and "Approved" in compared
+    # The same values after a reload, from History, and from the shown text.
+    reloaded = client.get(f"/result/{first}")
+    assert reloaded.status_code == 200
+    for name in SHOWN:
+        assert part(reloaded.text, name) == sections[name], name
+    assert f'data-shown-event-id="{data["approval_id"]}"' in reloaded.text
+    assert "Shows: approved text" in reloaded.text
+    history = client.get(f"/api/history/{first}").json()
+    assert history["shown"]["approval_id"] == data["approval_id"]
+    assert history["shown"]["text"] == KEYWORD_GONE
+    for name in SHOWN:
+        assert history["shown"]["sections"][name] == sections[name], name
+
+
+def test_a_second_approval_replaces_every_shown_value(client, fake):
+    first = event_id(adapt(client, fake))
+    approve(client, first, KEYWORD_GONE)
+
+    data = approve(client, first, EDITED).json()
+
+    assert keyword_row(data["sections"]["keywords"], "plausible").endswith("yes")
+    assert "missing after adaptation" not in data["sections"]["warnings"]
+    reloaded = client.get(f"/result/{first}").text
+    for name in SHOWN:
+        assert part(reloaded, name) == data["sections"][name], name
+
+
+def test_before_approval_a_reload_shows_the_raw_text(client, fake):
+    response = adapt(client, fake)
+    first = event_id(response)
+
+    reloaded = client.get(f"/result/{first}").text
+
+    assert "Shows: raw generated text (not approved)" in reloaded
+    assert keyword_row(part(reloaded, "keywords"), "plausible").endswith("yes")
+    assert part(reloaded, "approved-measures") == ""
+    assert "history.replaceState" in response.text and "/result/" in response.text
+
+
+def test_the_result_page_stays_on_the_host_computer(client, fake, remote):
+    first = event_id(adapt(client, fake))
+    assert remote.get(f"/result/{first}").status_code == 403
+    assert client.get("/result/99").status_code == 404
+
+
+def test_sentences_are_shown_side_by_side_and_an_invented_one_is_unmatched(client, fake):
+    invented = f"{REWRITE['adapted_text']} Everyone sang a song at the party."
+    fake.replies += [{"adapted_text": invented}] * 3
+
+    page = client.post("/adapt", data=FORM).text
+
+    aligned = part(page, "alignment")
+    assert page.index('id="alignment"') < page.index('class="checklist"')
+    assert "Source and adapted, sentence by sentence" in page
+    assert "The matching is automatic and can be wrong." in page
+    assert "Source sentence" in aligned and "Adapted sentence(s)" in aligned
+    row = re.search(r"<tr[^>]*>(?:(?!</tr>).)*Everyone sang a song(?:(?!</tr>).)*</tr>", aligned, re.S)
+    assert "no clear match in the source" in row.group()
+    assert "researchers" in visible(aligned)  # the matched pair is shown too
+
+
+def test_the_alignment_follows_the_approved_text(client, fake):
+    first = event_id(adapt(client, fake))
+    data = approve(client, first, f"{EDITED} Everyone sang a song.").json()
+
+    aligned = data["sections"]["alignment"]
+    assert "Everyone sang a song." in aligned and "no clear match in the source" in aligned
+
+
+def test_automatic_meanings_are_labelled_as_not_sent(client, fake):
+    confirmed = treatments(("plausible", "keep", "seeming likely to be true"), confirmed=True)
+    page = adapt(client, fake, item_treatments=confirmed).text
+
+    table = part(page, "keywords")
+    assert "Sense / confirmed meaning" in table
+    assert "researcher-confirmed" in keyword_row(table, "plausible")
+    assert "(auto, not sent)" not in keyword_row(table, "plausible")
+    assert "(auto, not sent)" in keyword_row(table, "dog")
+
+
+def test_every_shown_text_is_escaped(client, fake):
+    first = event_id(adapt(client, fake))
+    data = approve(client, first, f"{EDITED} <b>Bold</b> & <script>x</script>.").json()
+
+    for name in ("alignment", "warnings", "keywords", "shown-measures"):
+        assert "<script>" not in data["sections"][name]
+    assert "&lt;b&gt;Bold&lt;/b&gt;" in data["sections"]["alignment"]

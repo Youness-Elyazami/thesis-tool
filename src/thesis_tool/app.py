@@ -8,6 +8,7 @@ import zipfile
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated
 
 import ollama
@@ -41,6 +42,7 @@ from thesis_tool.adapter import (
     parse_keywords,
     parse_titles,
     parse_treatments,
+    within_parity,
 )
 from thesis_tool.pairs import MIN_PAIR_GAP, check_record
 from thesis_tool.profiler import (
@@ -291,6 +293,8 @@ COMPARED = (
     "missing_keywords",
 )  # fmt: skip
 REVIEW_ONLY = {"id", "reviewer_id", "review_checklist", "text_edited", "ref_event_id"}
+# Step 3 parts that describe the shown text version (templates/_shown.html macros).
+SHOWN = ("warnings", "shown-measures", "keywords", "alignment", "approved-measures")
 
 
 def pair_text(pair) -> str:
@@ -312,6 +316,124 @@ def exposure_text(pair) -> str:
     if not pair.exposure:
         return ""
     return f" Input exposure differs: readers meet {'; '.join(pair.exposure)}."
+
+
+def _loads(value: str | None, empty: object = ()) -> object:
+    """A stored JSON column, or `empty` for a blank one."""
+    return json.loads(value) if value else empty
+
+
+def _result_view(adapter: Adapter, result: AdaptationResult) -> dict:
+    """What Step 3 shows about a text just generated (the raw version)."""
+    glosses = result.comparison.glosses
+    return {
+        "version": "raw", "approval_id": None, "edited": False,
+        "text": result.adapted_text, "adapted_level": result.adapted_level,
+        "warnings": result.warnings,
+        "above": None if result.condition == CONTROL else result.above_target,
+        "words": {
+            "original": result.original_word_count, "adapted": result.adapted_word_count,
+            "diff": result.word_diff, "pct": result.word_diff_pct,
+            "within": result.within_parity,
+        },
+        "keywords": [
+            {
+                "keyword": k.keyword, "lemma": k.lemma, "cefr_level": k.cefr_level,
+                "meaning": k.meaning, "sense": k.sense.label if k.sense else None,
+                "secondary": bool(k.sense and k.sense.secondary),
+                "multiword": bool(k.sense and k.sense.multiword), "glossed": k.glossed,
+                "gloss": glosses.get(k.lemma, "none"), "in_source": k.in_source,
+                "survived": k.survived,
+            }
+            for k in result.keywords
+        ],
+        "requested": sum(k.glossed for k in result.keywords),
+        "comparison": result.comparison,
+        "alignment": adapter.alignment(result.source_text, result.adapted_text),
+        "compared": None,
+    }  # fmt: skip
+
+
+def _record_view(
+    adapter: Adapter, store: StudyStore, record: dict, approval: dict | None
+) -> dict:
+    """What Step 3 shows about a logged adaptation: its latest approved text, else the
+    generated one. Built from the stored rows, so the approval response, a reload and
+    History show the same values. Only the words above the target, the glosses and the
+    sentence matching are worked out again (they are not stored)."""
+    shown = approval or record
+    text, condition = shown["adapted_text"], record["condition_group"]
+    lemmas = _loads(record["target_vocabulary_lemmas"], [])
+    requested = _loads(record["glossed_keywords"], [])
+    comparison = adapter.compare(record["source_text"], text, lemmas, requested, condition)
+    survived = {o["lemma"]: o.get("survived") for o in _loads(shown["keyword_outcomes"])}
+    original, count = record["original_word_count"], shown["adapted_word_count"]
+    checked = condition != CONTROL and record["target_level"]
+    compared = None
+    if approval:
+        pair = check_record(record, store.adaptations(), store.latest_approvals())
+        compared = {
+            "raw": {name: record[name] for name in COMPARED} | {
+                "missing_keywords": _loads(record["missing_keywords"], []),
+                "warnings": len(_loads(record["warnings"], [])),
+            },
+            "approved": {name: approval[name] for name in COMPARED} | {
+                "missing_keywords": _loads(approval["missing_keywords"], []),
+                "warnings": _loads(approval["warnings"], []),
+            },
+            "pair": None if pair is None else pair_text(pair),
+        }  # fmt: skip
+    return {
+        "version": "approved" if approval else "raw",
+        "approval_id": approval["id"] if approval else None,
+        "edited": bool(approval and approval["text_edited"]),
+        "text": text, "adapted_level": shown["adapted_level"],
+        "warnings": _loads(shown["warnings"], []),
+        "above": adapter.above_target(
+            record["source_text"], text, lemmas, record["target_level"],
+            _loads(record["preserved_titles"], []),
+        ) if checked else None,
+        "words": None if None in (original, count) else {  # rows from before 16 Dec
+            "original": original, "adapted": count, "diff": count - original,
+            "pct": shown["word_diff_pct"],
+            "within": within_parity(original, count) if shown["within_parity"] is None
+            else bool(shown["within_parity"]),
+        },
+        "keywords": [
+            {
+                "keyword": o.get("keyword") or o["lemma"], "lemma": o["lemma"],
+                "cefr_level": o.get("cefr_level"), "meaning": o.get("meaning"),
+                "sense": o.get("sense"), "secondary": False, "multiword": False,
+                "glossed": bool(o.get("glossed")),
+                "gloss": comparison.glosses.get(o["lemma"], "none"), "in_source": True,
+                "survived": survived.get(o["lemma"], o.get("survived")),
+            }
+            for o in _loads(record["keyword_outcomes"])
+        ],
+        "requested": len(requested),
+        "comparison": comparison,
+        "alignment": adapter.alignment(record["source_text"], text),
+        "compared": compared,
+    }  # fmt: skip
+
+
+def _sections(view: dict) -> dict[str, str]:
+    """The HTML of every Step 3 part that describes the shown text."""
+    macros = templates.get_template("_shown.html").module
+    return {name: str(getattr(macros, name.replace("-", "_"))(view)) for name in SHOWN}
+
+
+def _stored_result(record: dict) -> SimpleNamespace:
+    """The facts of a logged adaptation that result.html shows besides the text."""
+    return SimpleNamespace(
+        condition=record["condition_group"], source_text=record["source_text"],
+        source_level=record["source_level"], selected_level=record["selected_level"],
+        i_plus_1=bool(record["i_plus_1"]), target_level=record["target_level"],
+        adapted_level=record["adapted_level"],
+        original_word_count=record["original_word_count"],
+        model=record["slm_model_name"], attempts=record["attempts"],
+        latency_ms=record["generation_latency_ms"],
+    )  # fmt: skip
 
 
 def parse_repairs(raw: str) -> str | None:
@@ -513,6 +635,7 @@ def create_app(
             "result.html",
             {
                 "result": result,
+                "view": _result_view(request.app.state.adapter, result),
                 "participant_id": participant_id,
                 "event_id": event_id,
                 "discipline": discipline,
@@ -609,16 +732,12 @@ def create_app(
         }
         store = request.app.state.store
         approval_id = store.append(approval)
-        pair = check_record(record, store.adaptations(), store.latest_approvals())
+        view = _record_view(
+            request.app.state.adapter, store, record, store.get(approval_id)
+        )
         # The whole "What changed" block, measured again on the approved text.
         changes = templates.get_template("_changes.html").render(
-            comparison=request.app.state.adapter.compare(
-                record["source_text"],
-                text,
-                json.loads(record["target_vocabulary_lemmas"]),
-                json.loads(record["glossed_keywords"] or "[]"),
-                record["condition_group"],
-            ),
+            comparison=view["comparison"],
             before_level=record["source_level"],
             after_level=measured["adapted_level"],
             version="approved",
@@ -627,14 +746,38 @@ def create_app(
             "approval_id": approval_id,
             "text": text,
             "edited": edited,
-            "raw": {name: record[name] for name in COMPARED}
-            | {"missing_keywords": json.loads(record["missing_keywords"] or "[]")},
-            "approved": {name: measured[name] for name in COMPARED} | {
-                "warnings": measured["warnings"],
-            },
-            "pair": None if pair is None else pair_text(pair),
+            **view["compared"],  # raw, approved and pair, as a reload shows them
             "changes_html": changes,
+            "sections": _sections(view),
+            "adapted_level": view["adapted_level"],
         }
+
+    @app.get("/result/{event_id}", response_class=HTMLResponse, dependencies=HOST_ONLY)
+    def result_page(request: Request, event_id: int):
+        """Step 3 for a logged adaptation, showing its latest approved text if any.
+
+        The result screen's address after an adaptation, so a reload reads the log
+        instead of sending the form again.
+        """
+        store = request.app.state.store
+        record = _record(request, event_id)
+        approvals = store.approvals(event_id)
+        return templates.TemplateResponse(
+            request,
+            "result.html",
+            {
+                "result": _stored_result(record),
+                "view": _record_view(
+                    request.app.state.adapter, store, record,
+                    approvals[-1] if approvals else None,
+                ),
+                "participant_id": record["participant_id"],
+                "event_id": event_id,
+                "discipline": record["discipline"],
+                "fit": target_fit(record),
+                "pair": check_record(record, store.adaptations()),
+            },
+        )
 
     @app.get("/api/models/status")
     def model_status(request: Request):
@@ -703,18 +846,21 @@ def create_app(
 
     @app.get("/api/history/{record_id}", dependencies=HOST_ONLY)
     def history_record(request: Request, record_id: int):
-        record = _record(request, record_id) | {
-            "approvals": request.app.state.store.approvals(record_id)
-        }
-        # Measured again from the stored texts; the logged columns are unchanged.
-        comparison = request.app.state.adapter.compare(
-            record["source_text"],
-            record["adapted_text"],
-            json.loads(record["target_vocabulary_lemmas"]),
-            json.loads(record["glossed_keywords"] or "[]"),
-            record["condition_group"],
+        store = request.app.state.store
+        approvals = store.approvals(record_id)
+        record = _record(request, record_id) | {"approvals": approvals}
+        # The latest approved text, else the generated one, measured as Step 3 shows
+        # it; the logged columns are unchanged.
+        view = _record_view(
+            request.app.state.adapter, store, record, approvals[-1] if approvals else None
         )
-        return record | {"comparison": comparison.model_dump()}
+        return record | {
+            "comparison": view["comparison"].model_dump(),
+            "shown": {
+                "version": view["version"], "approval_id": view["approval_id"],
+                "text": view["text"], "sections": _sections(view),
+            },
+        }
 
     @app.post("/quit", dependencies=HOST_ONLY)
     def quit_stat(

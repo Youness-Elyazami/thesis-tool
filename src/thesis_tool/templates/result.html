@@ -1,14 +1,13 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, ruler, winbtns %}
+{% import "_shown.html" as shown %}
 {% block step %}3{% endblock %}
 {% block content %}
 {% set condition_label = condition_text[result.condition][0] %}
-{% for warning in result.warnings %}
-<section class="alert researcher" role="status">{{ icon("alert") }}<div>{{ warning }}</div></section>
-{% endfor %}
+<div id="warnings">{{ shown.warnings(view) }}<!-- /warnings --></div>
 <textarea data-source hidden>{{ result.source_text }}</textarea>
 
-<div id="controls" class="card" data-event-id="{{ event_id }}" data-shown-event-id="{{ event_id }}">
+<div id="controls" class="card" data-event-id="{{ event_id }}" data-shown-event-id="{{ view.approval_id or event_id }}">
   <div class="bar step researcher"><h2>Step 3: Reading view</h2>{{ winbtns() }}</div>
   <p class="researcher">Hides diagnostics and metrics so only the adapted passage is shown on screen.</p>
   <div class="actions">
@@ -21,7 +20,7 @@
       {% if result.condition != "control" %}<span class="badge">{% if result.selected_level %}Base {{ result.selected_level }}{% else %}Base: detected {{ result.source_level }}{% endif %} → Effective {{ result.target_level }}</span>{% endif %}
       {% if result.i_plus_1 %}<span class="badge plus">i+1</span>{% endif %}
     </span>
-    <span id="shown-version" class="badge">Shows: raw generated text (not approved)</span>
+    <span id="shown-version" class="badge">{% if view.approval_id %}Shows: approved text (record {{ view.approval_id }}{{ ", edited" if view.edited }}){% else %}Shows: raw generated text (not approved){% endif %}</span>
   </div>
   <p id="read-note" class="help researcher" hidden>Approve or undo your edits first</p>
 </div>
@@ -29,7 +28,7 @@
 <section class="card researcher">
   <div class="bar"><h2>What changed</h2>{{ winbtns() }}</div>
   <div id="changes">
-  {% with comparison=result.comparison, before_level=result.source_level, after_level=result.adapted_level, version="raw" %}{% include "_changes.html" %}{% endwith %}
+  {% with comparison=view.comparison, before_level=result.source_level, after_level=view.adapted_level, version=view.version %}{% include "_changes.html" %}{% endwith %}
   </div>
 </section>
 
@@ -41,10 +40,10 @@
       <div class="text">{{ result.source_text }}</div>
     </div>
     <div id="reading-pane">
-      <h3 class="researcher">Adapted ({{ result.adapted_level }})</h3>
-      <div class="text" id="adapted-text">{{ result.adapted_text }}</div>
+      <h3 class="researcher">Adapted (<span id="adapted-level">{{ view.adapted_level }}</span>)</h3>
+      <div class="text" id="adapted-text">{{ view.text }}</div>
       <div class="editor researcher">
-        <textarea id="edit-box" rows="12" aria-label="Edit adapted text" hidden>{{ result.adapted_text }}</textarea>
+        <textarea id="edit-box" rows="12" aria-label="Edit adapted text" hidden>{{ view.text }}</textarea>
         <output id="edit-count" for="edit-box" class="readout" data-original="{{ result.original_word_count }}" data-parity="{{ parity_pct }}" hidden></output>
         <p id="edit-note" class="help" hidden>Edits are measured again only when you approve them.
           The generated text stays in the study log unchanged; approving adds a new, linked record.</p>
@@ -55,6 +54,12 @@
       </div>
     </div>
   </div>
+</section>
+
+<section class="card researcher">
+  <div class="bar"><h2>Source and adapted, sentence by sentence</h2>{{ winbtns() }}</div>
+  <p class="muted">Each source sentence beside the adapted sentence(s) matched to it. The matching is automatic and can be wrong. Every adapted sentence is listed; one with no clear match in the source may be invented.</p>
+  <div id="alignment" class="table">{{ shown.alignment(view) }}<!-- /alignment --></div>
 </section>
 
 <section class="card researcher" id="review">
@@ -73,18 +78,7 @@
     <button type="button" id="approve" class="primary" disabled>Approve final text</button>
     <output id="approve-status" class="readout" aria-live="polite"></output>
   </div>
-  <div class="table" id="approved-measures" hidden>
-    <table class="compare">
-      <tr><th scope="col">Measure</th><th scope="col">Raw (generated)</th><th scope="col">Approved</th></tr>
-      <tr data-measure="adapted_level"><th scope="row">CEFR level</th><td></td><td></td></tr>
-      <tr data-measure="adapted_composite_score"><th scope="row">Composite</th><td></td><td></td></tr>
-      <tr data-measure="adapted_word_count"><th scope="row">Words</th><td></td><td></td></tr>
-      <tr data-measure="word_diff_pct"><th scope="row">Word count change (%)</th><td></td><td></td></tr>
-      <tr data-measure="missing_keywords"><th scope="row">Keywords missing</th><td></td><td></td></tr>
-      <tr data-measure="warnings"><th scope="row">Warnings</th><td>{{ result.warnings|length }}</td><td></td></tr>
-      <tr data-measure="pair"><th scope="row">Pair rule</th><td></td><td></td></tr>
-    </table>
-  </div>
+  <div id="approved-measures" class="table"{% if not view.compared %} hidden{% endif %}>{{ shown.approved_measures(view) }}<!-- /approved-measures --></div>
 </section>
 
 <section class="card researcher">
@@ -101,45 +95,17 @@
       {% else %}
       <tr><th scope="row">Base target</th><td>{{ result.selected_level or "none (detected level " ~ result.source_level ~ " used)" }}</td></tr>
       <tr><th scope="row">Effective target</th><td>{{ result.target_level }}{% if result.i_plus_1 %} (i+1 adds one half-step){% endif %}</td></tr>
-      <tr><th scope="row">Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>
+      <tr><th scope="row">Adapted level (measured)</th><td>{{ result.adapted_level }} (raw generated text)</td></tr>
       {% if pair %}<tr><th scope="row">Pair check</th><td>
         {%- if pair.status == "No partner yet" %}No partner yet: no “{{ "without i+1" if result.i_plus_1 else "i+1" }}” text of this source with the same base target, model, protected keywords and measurement version has been logged.
         {%- else %}<span class="survival{{ '' if pair.status == 'Pass' else ' lost' }}">{{ pair.status }}</span>: i+1 text {{ pair.with_.level }} ({{ "%.2f"|format(pair.with_.composite) }}) against “without i+1” text {{ pair.without.level }} ({{ "%.2f"|format(pair.without.composite) }}), {{ "%+d"|format(pair.level_steps) }} level step{{ "" if pair.level_steps|abs == 1 else "s" }}, gap {{ "%+.2f"|format(pair.gap) }}. Passing needs at least +1 level step and a gap of at least +{{ "%.2f"|format(min_pair_gap) }}.{% if pair.exposure %}<br><span class="survival lost">Input exposure differs</span>: readers meet {{ pair.exposure|join("; ") }}.{% endif %}
         {%- endif %}</td></tr>{% endif %}
       {% if fit %}<tr><th scope="row">Target fit</th><td>{{ fit.label }} ({{ "%+d"|format(fit.difference) if fit.difference else "0" }} half-step{{ "" if fit.difference|abs == 1 else "s" }}) <small class="muted">This describes this one text against its own target; it does not show that the two groups differ.</small></td></tr>{% endif %}
       {% endif %}
-      <tr><th scope="row">Non-target words above target</th><td>
-        {%- if result.condition == "control" %}not checked (source text unchanged)
-        {%- elif not result.above_target %}<span class="survival">✓ none</span>
-        {%- else %}<div class="words">{% for word, band in result.above_target.items() %}<span class="survival lost">{{ word }} ({{ band }})</span> {% endfor %}</div>
-        {%- endif %}</td></tr>
-      <tr><th scope="row">Words</th><td class="readout">{{ result.original_word_count }} → {{ result.adapted_word_count }}
-        ({{ "%+d"|format(result.word_diff) }}, {{ "%+.2f"|format(result.word_diff_pct) }}%)
-        <span class="survival{{ ' lost' if not result.within_parity }}">{{ "within" if result.within_parity else "OUTSIDE" }} ±{{ parity_pct }}%</span></td></tr>
-      <tr><th scope="row">Comma glosses</th><td>{{ result.keywords|selectattr("glossed")|list|length }} / {{ max_comma_glosses }} requested
-        ({{ result.comparison.glosses|length }} detected)</td></tr>
       <tr><th scope="row">Model</th><td>{{ result.model }}, {{ result.attempts }} attempt(s), {{ result.latency_ms }} ms</td></tr>
     </table>
   </div>
-  {% if result.keywords %}
-  <div class="block">
-  <h3>Protected keywords</h3>
-  <div class="table">
-    <table>
-      <tr><th scope="col">Keyword</th><th scope="col">CEFR</th><th scope="col">Sense / confirmed meaning</th><th scope="col">Treatment</th><th scope="col">Comma gloss detected</th><th scope="col">Survived</th></tr>
-      {% for k in result.keywords %}
-      <tr>
-        <td>{{ k.keyword }}{% if k.sense and k.sense.multiword %} <span class="badge">idiom / MWE</span>{% endif %}</td>
-        <td>{{ k.cefr_level or "unrated" }}</td>
-        <td>{% if k.meaning %}{{ k.meaning }} <span class="badge">researcher-confirmed</span>{% elif k.sense %}{{ k.sense.label }}{% if k.sense.secondary %} <span class="badge">secondary sense</span>{% endif %}{% else %}n/a{% endif %}</td>
-        <td>{{ "comma gloss" if k.glossed else "untouched" }}</td>
-        <td>{{ result.comparison.glosses.get(k.lemma, "none") }}</td>
-        <td>{% if not k.in_source %}<span class="survival absent">not in source</span>{% elif k.survived %}<span class="survival">{{ icon("check") }}yes</span>{% else %}<span class="survival lost">{{ icon("close") }}NO</span>{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </table>
-  </div>
-  </div>
-  {% endif %}
+  <div id="shown-measures" class="table">{{ shown.shown_measures(view) }}<!-- /shown-measures --></div>
+  <div id="keywords" class="block">{{ shown.keywords(view) }}<!-- /keywords --></div>
 </section>
 {% endblock %}

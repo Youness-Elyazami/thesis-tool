@@ -223,6 +223,41 @@ def split_window(
     return first, end
 
 
+class SentencePair(NamedTuple):
+    source: str | None  # None: a rewritten sentence with no clear match in the source
+    rewrite: tuple[str, ...]
+    weak: bool = False  # matched by position only, sharing too few words
+
+
+def sentence_pairs(source: list[Span], rewrite: list[Span]) -> list[SentencePair]:
+    """Each source sentence beside the rewritten sentence(s) the meaning checks match
+    it with (`split_window`), in source order, for the reviewer to read side by side.
+
+    Every rewritten sentence appears: one that no window holds gets its own pair with
+    no source sentence, placed before the first source sentence matched after it.
+    """
+    contents = [meaning_lemmas(s) for s in rewrite]
+    windows = [
+        split_window(meaning_lemmas(s), contents, i, len(source)) if rewrite else (0, -1)
+        for i, s in enumerate(source)
+    ]
+    held = {j for first, end in windows for j in range(first, end + 1)}
+    loose = [j for j in range(len(rewrite)) if j not in held]
+    pairs = []
+    for sentence, (first, end) in zip(source, windows):
+        while loose and loose[0] < first:
+            pairs.append(SentencePair(None, (rewrite[loose.pop(0)].text.strip(),)))
+        window = rewrite[first : end + 1]
+        shared = meaning_lemmas(sentence) & set().union(*contents[first : end + 1])
+        pairs.append(SentencePair(
+            sentence.text.strip(),
+            tuple(s.text.strip() for s in window),
+            weak=bool(window) and len(shared) < MIN_MATCH_WORDS,
+        ))  # fmt: skip
+    pairs += [SentencePair(None, (rewrite[j].text.strip(),)) for j in loose]
+    return pairs
+
+
 def sentence_losses(
     source: list[Span],
     rewrite: list[Span],

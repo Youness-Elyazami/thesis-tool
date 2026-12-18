@@ -262,6 +262,13 @@ th[scope=col] { background: var(--shell); box-shadow: var(--raised); }
 .bands th[scope=row] { width: 6rem; font-family: var(--mono); }
 tr.advanced > th:first-child { background: var(--muted-tone); }
 table.compare { table-layout: fixed; overflow-wrap: anywhere; }
+table.aligned { table-layout: fixed; overflow-wrap: anywhere; }
+table.aligned td { width: 50%; vertical-align: top; }
+table.aligned p { margin: 0 0 .4em; }
+table.aligned small { display: block; }
+table.aligned tr.unmatched td { background: var(--hover); }
+#shown-measures { margin-top: 12px; }
+#shown-measures caption { caption-side: top; text-align: left; padding: 4px 8px; font-weight: 700; }
 table.compare th:first-child { width: 28%; }
 table.compare .words { max-height: 12rem; }
 table.compare th small.note { display: block; margin-top: 2px; font-weight: 400; font-size: .78rem; color: var(--ink-2); }
