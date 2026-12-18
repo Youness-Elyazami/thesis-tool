@@ -36,23 +36,37 @@ CAUTION_PHRASES = re.compile(
     r"|\b(?:am|is|are|was|were)\s+not\s+sure\b|\b(?:isn|aren|wasn|weren)['\u2019]t\s+sure\b"
 )
 
-# Numbers: digits (7,500 / 7500 / 3.5 / 1990s / 5th) and the number words below.
+# Numbers: digits (7,500 / 7500 / 3.5 / 1990s / 5th), digit fractions (2/3) and the
+# number words below.
 DIGITS = re.compile(
     r"(?<![A-Za-z]-)(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?(?:s|st|nd|rd|th)?(?!\w)"
 )
-UNITS = {
-    "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
-    "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
-    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+DIGIT_FRACTION = re.compile(r"(?<![\w./])(\d{1,2})/(\d{1,2})(?![\w/])")
+SMALL = {
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7,
+    "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13,
+    "fourteen": 14, "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18,
+    "nineteen": 19,
+}  # fmt: skip
+TENS = {
     "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60,
     "seventy": 70, "eighty": 80, "ninety": 90,
 }  # fmt: skip
-# "one" counts only before a scale word: alone it is mostly a pronoun ("no one").
 SCALES = {"hundred": 100, "thousand": 1_000, "million": 1_000_000, "billion": 1_000_000_000}
-_UNIT = "|".join(sorted(UNITS, key=len, reverse=True))
-NUMBER_WORDS = re.compile(
-    rf"(?i)\b(?:({_UNIT})(?:[-\s]({_UNIT}))?|(one|a))\b(?:\s+({'|'.join(SCALES)})\b)?"
-)
+# Words that multiply the number before them; "hundred" is read inside a group.
+# "a dozen" is 12; the indefinite "dozens" is not read.
+MULTIPLIERS = {**{k: v for k, v in SCALES.items() if k != "hundred"}, "dozen": 12}
+# Denominators after a smaller numerator: "two thirds" is 2/3, never 2, but "two
+# halves" is a count. "a third" is 1/3 only before "of" or "and" ("a third of them");
+# "a third option" is an ordinal. "half" alone is not read.
+FRACTIONS = {
+    "half": 2, "halves": 2, "third": 3, "thirds": 3, "quarter": 4, "quarters": 4,
+    "fourth": 4, "fourths": 4, "fifth": 5, "fifths": 5, "sixth": 6, "sixths": 6,
+    "seventh": 7, "sevenths": 7, "eighth": 8, "eighths": 8, "ninth": 9, "ninths": 9,
+    "tenth": 10, "tenths": 10,
+}  # fmt: skip
+WORD = re.compile(r"[A-Za-z]+")
+JOINER = re.compile(r"\s+|\s*-\s*")  # what may stand between the words of one number
 SCALE_AFTER = re.compile(r"\s+(" + "|".join(SCALES) + r")\b", re.IGNORECASE)
 # Author-year citations "(Smith, 2010)", "(Smith et al., 2010, p. 4)", bare "(2010)",
 # numbered references "[12]" and page references "p. 23": not facts of the text.
@@ -187,6 +201,25 @@ def _source_negated(sentence: Span) -> bool:
     return bool(NEGATION.search(sentence.text))
 
 
+def split_window(
+    wanted: set[str], contents: list[set[str]], index: int, total: int
+) -> tuple[int, int]:
+    """`match_window`, widened by the sentence before it for a split sentence.
+
+    When the rewrite has more sentences than the source and the sentence before the
+    window shares at least MIN_MATCH_WORDS of the source words the window lacks, it
+    is the first half of the split ("... is never eaten. This happens because ..."),
+    so it joins the window. Used by the meaning checks only; sentence repair keeps
+    `match_window` unchanged.
+    """
+    first, end = match_window(wanted, contents, index, total)
+    if len(contents) > total and first > 0:
+        rest = wanted.difference(*contents[first : end + 1])
+        if len(rest & contents[first - 1]) >= MIN_MATCH_WORDS:
+            first -= 1
+    return first, end
+
+
 def sentence_losses(
     source: list[Span],
     rewrite: list[Span],
@@ -202,7 +235,7 @@ def sentence_losses(
     for index, sentence in enumerate(source):
         if not marked(sentence):
             continue
-        first, end = match_window(meaning_lemmas(sentence), contents, index, len(source))
+        first, end = split_window(meaning_lemmas(sentence), contents, index, len(source))
         window = rewrite[first : end + 1]
         if not any(map(kept, window)):
             losses.append(
@@ -231,14 +264,111 @@ def _strip_references(text: str, titles: list[str]) -> str:
     return CITATION.sub(" ", text)
 
 
+class _NumberWords:
+    """Reads the number words of a text, one whole number at a time.
+
+    A number is a run of words separated only by spaces or a hyphen: "three hundred
+    and fifty" is 350, "one and a half billion" 1,500,000,000, "half a million"
+    500,000, "two dozen" 24, "two thirds" the fraction 2/3. Two adjacent words are
+    added only as tens and unit ("twenty-five"); two numbers of 10 to 99 in a row are
+    a year said in two parts ("nineteen twenty-eight" is 1928). "one" alone is mostly
+    a pronoun ("no one"), so it counts only as part of a longer number.
+    """
+
+    def __init__(self, text: str) -> None:
+        matches = list(WORD.finditer(text))
+        self.words = [m[0].lower() for m in matches]
+        self.starts = [m.start() for m in matches]
+        self.joined = [False] + [
+            bool(JOINER.fullmatch(text[a.end() : b.start()]))
+            for a, b in zip(matches, matches[1:])
+        ]
+
+    def at(self, i: int, first: bool = False) -> str:
+        """Word i if it continues the current number (or starts one), else ""."""
+        if i < len(self.words) and (first or self.joined[i]):
+            return self.words[i]
+        return ""
+
+    def and_a_half(self, j: int) -> bool:
+        return [self.at(j), self.at(j + 1), self.at(j + 2)] == ["and", "a", "half"]
+
+    def below_hundred(self, i: int, first: bool = False) -> tuple[int, int] | None:
+        word = self.at(i, first)
+        if word in SMALL:
+            return SMALL[word], i + 1
+        if word in TENS:
+            unit = SMALL.get(self.at(i + 1), 10)
+            return (TENS[word] + unit, i + 2) if unit < 10 else (TENS[word], i + 1)
+        return None
+
+    def group(self, i: int, first: bool = False) -> tuple[int, int, bool] | None:
+        """A number up to 999 as (value, next index, whether it has "hundred")."""
+        if self.at(i, first) in ("a", "an") and self.at(i + 1) == "hundred":
+            part = 1, i + 1
+        elif (part := self.below_hundred(i, first)) is None:
+            return None
+        value, j = part
+        if value >= 20 or self.at(j) != "hundred":
+            return value, j, False
+        value, j = value * 100, j + 1
+        k = j + (self.at(j) == "and")
+        if rest := self.below_hundred(k):
+            value, j = value + rest[0], rest[1]
+        return value, j, True
+
+    def scaled(self, value: float, j: int) -> tuple[float, int]:
+        """`value` times the scale words that follow, with later groups added."""
+        total = 0.0
+        while (scale := self.at(j)) in MULTIPLIERS:
+            total, value, j = total + value * MULTIPLIERS[scale], 0, j + 1
+            if self.and_a_half(j):
+                return total + MULTIPLIERS[scale] / 2, j + 3  # "one billion and a half"
+            if scale == "dozen":
+                break
+            k = j + (self.at(j) == "and")
+            if (part := self.group(k)) is None:
+                break
+            value, j, _ = part
+        return total + value, j
+
+    def read(self, i: int) -> tuple[float | str, int] | None:
+        """The number starting at word i as (value, next index), or None."""
+        word, after = self.words[i], self.at(i + 1)
+        if word in ("a", "an") and after in MULTIPLIERS:
+            return self.scaled(1, i + 1)
+        if word == "half" and after in ("a", "an") and self.at(i + 2) in MULTIPLIERS:
+            return self.scaled(0.5, i + 2)
+        if word in ("a", "an") and FRACTIONS.get(after, 2) > 2 and self.at(i + 2) in ("of", "and"):
+            return f"1/{FRACTIONS[after]}", i + 2
+        if (part := self.group(i, first=True)) is None:
+            return None
+        value, j, hundred = part
+        if j == i + 1 and value < FRACTIONS.get(self.at(j), 0):
+            return f"{value}/{FRACTIONS[self.at(j)]}", j + 1
+        if self.and_a_half(j):
+            return self.scaled(value + 0.5, j + 3)
+        year = None if hundred or value < 10 else self.below_hundred(j)
+        if year and year[0] >= 10:
+            return value * 100 + year[0], year[1]
+        if word == "one" and j == i + 1 and self.at(j) not in MULTIPLIERS:
+            return None
+        return self.scaled(value, j)
+
+
 def numbers_in(text: str, titles: list[str] = ()) -> set[str]:
     """Every number of a text as a plain value: "7,500" and "7500" -> "7500",
-    "three" -> "3", "2.5 million" -> "2500000", "1990-2000" -> "1990" and "2000".
-    Protected titles and citations are skipped."""
+    "three" -> "3", "2.5 million" -> "2500000", "1990-2000" -> "1990" and "2000",
+    "two thirds" and "2/3" -> "2/3". Protected titles and citations are skipped."""
     text = _strip_references(text, titles)
     found: set[str] = set()
     taken: list[tuple[int, int]] = []
+    for match in DIGIT_FRACTION.finditer(text):
+        found.add(f"{int(match[1])}/{int(match[2])}")
+        taken.append(match.span())
     for match in DIGITS.finditer(text):
+        if any(a <= match.start() < b for a, b in taken):
+            continue
         whole, decimal = match.group(1).replace(",", ""), match.group(2) or ""
         value: float = float(whole + decimal)
         end = match.end()
@@ -247,12 +377,17 @@ def numbers_in(text: str, titles: list[str] = ()) -> set[str]:
             end = scale.end()
         found.add(_plain(value))
         taken.append((match.start(), end))
-    for match in NUMBER_WORDS.finditer(text):
-        unit, extra, one, scale = match.groups()
-        if (one and not scale) or any(a <= match.start() < b for a, b in taken):
+    words = _NumberWords(text)
+    i = 0
+    while i < len(words.words):
+        number = None
+        if not any(a <= words.starts[i] < b for a, b in taken):
+            number = words.read(i)
+        if number is None:
+            i += 1
             continue
-        value = UNITS[unit.lower()] + (UNITS[extra.lower()] if extra else 0) if unit else 1
-        found.add(_plain(value * (SCALES[scale.lower()] if scale else 1)))
+        value, i = number
+        found.add(value if isinstance(value, str) else _plain(value))
     return found
 
 
@@ -260,12 +395,18 @@ def _plain(value: float) -> str:
     return str(int(value)) if value == int(value) else f"{value:g}"
 
 
+def _size(value: str) -> float:
+    """Numeric size of a plain value, fractions included, for sorting."""
+    top, _, bottom = value.partition("/")
+    return float(top) / float(bottom or 1)
+
+
 def number_changes(source: str, rewrite: str, titles: list[str] = ()) -> list[Loss]:
     """Numbers the rewrite lost and numbers it added, as one Loss each."""
     before, after = numbers_in(source, titles), numbers_in(rewrite, titles)
     changes = []
-    if lost := sorted(before - after, key=float):
+    if lost := sorted(before - after, key=_size):
         changes.append(Loss("numbers", f"lost {', '.join(lost)}", ""))
-    if added := sorted(after - before, key=float):
+    if added := sorted(after - before, key=_size):
         changes.append(Loss("numbers", f"added {', '.join(added)}", ""))
     return changes
