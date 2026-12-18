@@ -35,8 +35,9 @@ FORM = {
 }
 HEADERS = [
     "Timestamp", "Participant ID", "Condition Group", "Discipline",
-    "Source CEFR Level", "Source Composite Score", "Target CEFR Level",
-    "Adapted CEFR Level", "Adapted Composite Score", "Target Level Met",
+    "Source CEFR Level", "Source Composite Score", "Base Target", "Effective Target",
+    "Adapted CEFR Level", "Adapted Composite Score", "Target Fit",
+    "Level Difference (half-steps)",
     "Source Words", "Adapted Words", "Word Count Change (%)",
     "Source Words per Sentence", "Adapted Words per Sentence",
     "Source Subordinate Clauses per Sentence",
@@ -180,7 +181,7 @@ def test_readable_columns_use_yes_no_and_plain_lists(client, fake):
     (row,) = rows(sheet(client))
 
     assert row["Condition Group"] == "Experimental i+1"
-    assert row["Target Level Met"] in ("Yes", "No")
+    assert row["Target Fit"] in ("Exact", "Close", "Off")
     outcomes = row["Protected Keywords & Outcomes"].splitlines()
     assert len(outcomes) == 2
     assert re.fullmatch(r"plausible \[[^\]]+, survived: Yes\]", outcomes[0])
@@ -224,19 +225,44 @@ def test_status_colours_keep_wcag_aa_contrast():
         assert (light + 0.05) / (dark + 0.05) >= 4.5, (first, second)
 
 
-def test_status_cells_pair_text_with_colour(client, fake):
+def test_status_cells_pair_text_with_colour(client, fake, db_path):
     adapt(client, fake, condition_group="control")
+    adapt(client, fake)
+    control, record = StudyStore(db_path).adaptations()
+    exact = record | {"target_level": "B1", "adapted_level": "B1"}
+    close = record | {"target_level": "B1", "adapted_level": "B1+"}
+    off = record | {"target_level": "B1", "adapted_level": "A2"}
 
-    ws = sheet(client)
-    (met,) = cells(ws, "Target Level Met")
-    (warning,) = cells(ws, "Warnings")
+    ws = load_workbook(io.BytesIO(exporter.workbook([control, exact, close, off]))).active
+    fits = cells(ws, "Target Fit")
+    (warning, *_) = cells(ws, "Warnings")
 
-    assert met.value == "Yes"  # control keeps the source level as its target
-    assert met.fill.fgColor.rgb.endswith("E6F4EA")
-    assert met.font.color.rgb.endswith("137333")
+    assert [c.value for c in fits] == ["—", "Exact", "Close", "Off"]
+    assert [r["Level Difference (half-steps)"] for r in rows(ws)] == ["—", 0, 1, -2]
+    assert fits[1].fill.fgColor.rgb.endswith("E6F4EA")
+    assert fits[1].font.color.rgb.endswith("137333")
+    assert fits[3].fill.fgColor.rgb.endswith("FEF7E0")
+    assert fits[3].font.color.rgb.endswith(exporter.CAUTION[1])
+    assert fits[2].fill.fgColor.rgb[-6:] in exporter.ZEBRA  # Close: no status colour
     assert warning.value.startswith("Control condition:")
     assert warning.fill.fgColor.rgb.endswith("FEF7E0")
     assert warning.font.color.rgb.endswith(exporter.CAUTION[1])
+
+
+def test_base_target_is_blank_for_the_detected_level_and_both_blank_for_control(
+    client, fake
+):
+    fake.replies.extend([REWRITE] * 8)  # retries, if the rewrite misses the level
+    adapt(client, fake, condition_group="control")
+    adapt(client, fake, target_level="")
+    adapt(client, fake)
+
+    control, detected, chosen = rows(sheet(client))
+
+    assert control["Base Target"] == control["Effective Target"] == "—"
+    assert detected["Base Target"] == "—"
+    assert detected["Effective Target"] != "—"
+    assert (chosen["Base Target"], chosen["Effective Target"]) == ("B1", "B1+")
 
 
 def test_sheet_is_frozen_filtered_and_set_up_for_landscape_printing(client, fake):

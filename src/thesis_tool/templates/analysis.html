@@ -16,6 +16,7 @@
     {% for repair in analysis.repairs %}
     <li{% if not repair.applied %} class="off"{% endif %}>
       <span class="before">{{ repair.before }}</span> → <span class="after">{{ repair.after or "removed" }}</span>
+      <small class="muted">{{ repair.description }}</small>
       {% if repair.count > 1 %}<span class="badge">×{{ repair.count }}</span>{% endif %}
       {% if repair.suggested %}<span class="badge">suggestion</span>{% endif %}
       <form method="post" action="/analyze" data-busy="Measuring the text">
@@ -178,6 +179,7 @@
         <label class="check"><input type="checkbox" id="i_plus_1" data-lock disabled>
           <span><span class="badge plus">i+1</span> Aim one half-step above the target level</span></label>
         <p id="i-plus-1-note" class="help">Set by the condition group, not by hand.</p>
+        <p id="target-readout" class="readout" aria-live="polite" data-detected="{{ d.overall_level }}">Choose a condition group to see the effective target.</p>
       </fieldset>
 
       <fieldset data-off="control">

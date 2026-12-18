@@ -237,6 +237,24 @@
       keep();
     }
 
+    // Step 2: the base target and the effective target the model will aim at.
+    function targetReadout() {
+      const out = byId("target-readout");
+      if (!out) return;
+      const condition = byId("condition_group").value;
+      const chosen = byId("target_level").value;
+      const base = chosen || out.dataset.detected;
+      const step = LEVELS.indexOf(base);
+      const plus = condition === "experimental_i_plus_1";
+      const effective = LEVELS[Math.min(step + (plus ? 1 : 0), LEVELS.length - 1)];
+      const shown = chosen ? `Base ${base}` : `Base: detected level ${base}`;
+      const note = !plus ? " (no i+1)"
+        : effective === base ? " (i+1 cannot go above C2)" : " (i+1 adds one half-step)";
+      out.textContent = !condition ? "Choose a condition group to see the effective target."
+        : condition === "control" ? "Control: no target level. The source text is shown unchanged."
+        : `${shown} → Effective ${effective}${note}`;
+    }
+
     // Step 2: keyword toggles, and dimming what the chosen condition ignores.
     // Keywords match whatever their case or spacing: "Climate  Change" is "climate change".
     const folded = (text) => text.split(/\s+/).filter(Boolean).join(" ").toLowerCase();
@@ -274,6 +292,7 @@
       // i+1 follows the condition and is never set by hand: on only for Experimental i+1.
       const plus = byId("i_plus_1");
       if (plus) plus.checked = condition.value === "experimental_i_plus_1";
+      targetReadout();
       showDrawer(condition.value);
     }
 
@@ -317,7 +336,8 @@
         row.querySelector(".why").textContent = why && !control ? `Comma gloss off: ${why}` : why;
         comma.title = why;
       }
-      const counter = byId("gloss-counter");
+      const counter = byId("gloss-counter"); // absent when the drawer lists no item
+      if (!counter) return;
       counter.textContent = `${used} / ${MAX_COMMA} comma glosses used`;
       counter.classList.toggle("full", used >= MAX_COMMA);
     }

@@ -16,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import TypeAdapter, ValidationError
 
 from thesis_tool import exporter, ollama_models
+from thesis_tool.fit import target_fit
 from thesis_tool.adapter import (
     CONDITIONS,
     CONTROL,
@@ -57,7 +58,7 @@ LOCAL_CLIENTS = {"127.0.0.1", "::1"}
 CONDITION_TEXT = {
     CONTROL: (
         "No change (control)",
-        "The participant reads the source text exactly as pasted: no model call, level "
+        "The participant reads the source text as approved in Step 1: no model call, level "
         "or i+1 setting, and no comma glosses. Keywords are recorded as target words "
         "only.",
     ),
@@ -391,10 +392,10 @@ def create_app(
         except AdapterError as error:
             status = 503 if isinstance(error, OllamaUnavailable) else 502
             return error_page(request, str(error), status, source_text)
-        event_id = request.app.state.store.append(
-            _adaptation_record(result, participant_id, discipline, treatments)
-            | {"text_repairs": repairs}
-        )
+        record = _adaptation_record(result, participant_id, discipline, treatments) | {
+            "text_repairs": repairs
+        }
+        event_id = request.app.state.store.append(record)
         return templates.TemplateResponse(
             request,
             "result.html",
@@ -403,6 +404,7 @@ def create_app(
                 "participant_id": participant_id,
                 "event_id": event_id,
                 "discipline": discipline,
+                "fit": target_fit(record),
             },
         )
 

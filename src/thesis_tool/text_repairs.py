@@ -28,6 +28,14 @@ SUSPENDED = {"and", "or", "nor", "to", "versus", "vs"}
 KEEP = {"\n", "\t"}
 
 Kind = Literal["ligature", "invisible", "symbol", "hyphen", "lost_letters"]
+# Shown beside each item: a ligature looks the same before and after in most fonts.
+DESCRIPTIONS = {
+    "ligature": "ligature character spelled out",
+    "invisible": "invisible character removed",
+    "symbol": "“¯” or “®” read as fl or fi",
+    "hyphen": "hyphen split by a line break joined",
+    "lost_letters": "letters lost with a ligature",
+}
 
 
 def _invisible(char: str) -> bool:
@@ -53,6 +61,10 @@ class TextRepair(BaseModel):
     def suggested(self) -> bool:
         """A guess that stays off unless the researcher accepts it."""
         return self.kind == "lost_letters"
+
+    @property
+    def description(self) -> str:
+        return DESCRIPTIONS[self.kind]
 
     @property
     def flipped(self) -> bool:

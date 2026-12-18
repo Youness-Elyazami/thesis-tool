@@ -184,7 +184,7 @@ def test_adapt_shows_both_texts_and_the_report(client, fake):
     page = response.text
     assert response.status_code == 200
     assert "very bad" in page and "truly awful" in page
-    assert "Target level" in page and "Adapted level" in page
+    assert "Effective target" in page and "Adapted level" in page
     assert 'href="/admin/export.csv"' in page
     assert event_id(response) == 1
 
@@ -1504,6 +1504,9 @@ def test_analysis_lists_text_repairs_with_undo_and_measures_the_repaired_text(cl
                           ("non- ideological", "non-ideological")):
         assert f"{before}</span> → <span" in page and f">{after}</span>" in page
     assert page.count('class="repair-undo"') == 3
+    for kind in ("ligature character spelled out", "hyphen split by a line break joined",
+                 "letters lost with a ligature"):
+        assert kind in page
     assert page.count('class="repair-accept"') == 1  # "dierences" is only suggested
     source = re.search(r'<textarea name="source_text" data-source hidden>(.*?)</textarea>',
                        page, re.S)[1]
@@ -1572,3 +1575,55 @@ def test_invalid_repair_list_is_rejected(client, fake):
     )
     assert response.status_code == 422
     assert export(client) == []
+
+
+# --- Base and effective targets, Target Fit (Session 2, Part C) ---
+
+
+def row_text(page: str, header: str) -> str:
+    """The plain text of the Verification row with this header."""
+    match = re.search(rf'<th scope="row">{re.escape(header)}</th><td[^>]*>(.*?)</td>', page, re.S)
+    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", match[1])).split())
+
+
+def test_step_2_shows_the_base_and_effective_target_before_generating(client, fake):
+    fake.replies.append(OPINION)
+    page = client.post("/analyze", data={"text": SOURCE}).text
+    level = get_profiler().diagnose(SOURCE).overall_level
+
+    readout = re.search(r'<p id="target-readout"[^>]*>(.*?)</p>', page, re.S)
+    assert readout and 'aria-live="polite"' in readout[0]
+    assert f'data-detected="{level}"' in page
+    # The browser fills the line in; the script that does so names its parts.
+    for words in ("Base ", "Effective ", "(i+1 adds one half-step)", "detected level"):
+        assert words in page
+
+
+def test_result_shows_base_and_effective_targets_and_the_fit_of_this_text(client, fake):
+    page = adapt(client, fake).text  # i+1, base B1
+
+    assert row_text(page, "Base target") == "B1"
+    assert row_text(page, "Effective target") == "B1+ (i+1 adds one half-step)"
+    fit = row_text(page, "Target fit")
+    assert re.fullmatch(r"(Exact|Close|Off) \([+-]?\d+ half-steps?\)", fit.split(" This ")[0])
+    assert "describes this one text" in page
+    assert "Base B1 → Effective B1+" in html.unescape(page)
+
+
+def test_result_names_the_detected_level_when_no_base_was_chosen(client, fake):
+    fake.replies.extend([REWRITE] * 4)
+    page = client.post(
+        "/adapt", data=FORM | {"target_level": "", "condition_group": "experimental_without_i_plus_1"}
+    ).text
+    level = get_profiler().diagnose(SOURCE).overall_level
+
+    assert row_text(page, "Base target") == f"none (detected level {level} used)"
+    assert row_text(page, "Effective target") == level
+
+
+def test_control_result_has_no_target_or_fit(client, fake):
+    page = adapt(client, fake, condition_group="control").text
+
+    assert row_text(page, "Base target") == "none (control)"
+    assert row_text(page, "Effective target") == "none (control)"
+    assert "Target fit" not in page

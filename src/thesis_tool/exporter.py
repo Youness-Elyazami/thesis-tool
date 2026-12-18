@@ -18,6 +18,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.properties import PageSetupProperties
 
 from thesis_tool.adapter import CONTROL, EXPERIMENTAL, EXPERIMENTAL_I_PLUS_1
+from thesis_tool.fit import base_target, effective_target, target_fit
 
 XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 SHEET_NAME = "STAT Study Data"
@@ -41,6 +42,7 @@ CONDITION_LABELS = {
     "untargeted_adaptation": "General level rewrite (earlier version)",
     "i_plus_1_targeted": "Targeted i+1 (earlier version)",
 }
+FIT_TONES = {"Exact": "good", "Off": "caution"}  # Close keeps the row's own fill
 TREATMENTS = {"auto": "auto", "keep": "untouched", "comma": "explained in commas"}
 
 
@@ -63,9 +65,9 @@ def _timestamp(record: dict) -> datetime:
     return datetime.fromisoformat(record["session_timestamp_utc"]).replace(tzinfo=None)
 
 
-def _target_met(record: dict) -> str | None:
-    target, adapted = record["target_level"], record["adapted_level"]
-    return None if not (target and adapted) else _yes(target == adapted)
+def _fit(record: dict, field: str) -> str | int | None:
+    fit = target_fit(record)
+    return None if fit is None else getattr(fit, field)
 
 
 def _protected(record: dict) -> int:
@@ -168,10 +170,15 @@ COLUMNS: list[tuple[str, str, Callable[[dict], object], str | None]] = [
     ("Discipline", "metric", _get("discipline"), None),
     ("Source CEFR Level", "metric", _get("source_level"), None),
     ("Source Composite Score", "metric", _get("source_composite_score"), "0.00"),
-    ("Target CEFR Level", "metric", _get("target_level"), None),
+    # Base: the level chosen in Step 2, blank when STAT used the detected level.
+    # Effective: what the text was adapted to (base + one half-step for i+1).
+    ("Base Target", "metric", base_target, None),
+    ("Effective Target", "metric", effective_target, None),
     ("Adapted CEFR Level", "metric", _get("adapted_level"), None),
     ("Adapted Composite Score", "metric", _get("adapted_composite_score"), "0.00"),
-    ("Target Level Met", "metric", _target_met, None),
+    # Describes this one text; it does not show that the two groups differ.
+    ("Target Fit", "metric", lambda r: _fit(r, "label"), None),
+    ("Level Difference (half-steps)", "metric", lambda r: _fit(r, "difference"), "+0;-0;0"),
     ("Source Words", "metric", _get("original_word_count"), "0"),
     ("Adapted Words", "metric", _get("adapted_word_count"), "0"),
     ("Word Count Change (%)", "metric", _get("word_diff_pct"), '0.0"%"'),
@@ -340,8 +347,8 @@ def workbook(records: list[dict]) -> bytes:
             if fmt and not isinstance(value, str):
                 cell.number_format = fmt
             tone = None
-            if header == "Target Level Met" and value != MISSING:
-                tone = "good" if value == "Yes" else "caution"
+            if header == "Target Fit" and value in FIT_TONES:
+                tone = FIT_TONES[value]
             elif header == "Warnings" and value not in (MISSING, "No warnings"):
                 tone = "caution"
             if tone:

@@ -18,7 +18,7 @@
     <span class="tags researcher">
       <span class="badge">Participant {{ participant_id }}</span>
       <span class="badge" title="CSV value: {{ result.condition }}">{{ condition_label }}</span>
-      <span class="badge">Target {{ result.target_level }}</span>
+      {% if result.condition != "control" %}<span class="badge">{% if result.selected_level %}Base {{ result.selected_level }}{% else %}Base: detected {{ result.source_level }}{% endif %} → Effective {{ result.target_level }}</span>{% endif %}
       {% if result.i_plus_1 %}<span class="badge plus">i+1</span>{% endif %}
     </span>
   </div>
@@ -83,8 +83,16 @@
       <tr><th scope="row">Participant / condition</th><td>{{ participant_id }} / <span title="CSV value: {{ result.condition }}">{{ condition_label }}</span></td></tr>
       <tr><th scope="row">Discipline</th><td id="result-discipline">{{ discipline or default_discipline }}</td></tr>
       <tr><th scope="row">Source level</th><td>{{ result.source_level }}</td></tr>
-      <tr><th scope="row">Target level</th><td>{{ result.target_level }}{% if result.i_plus_1 %} (i+1){% endif %}</td></tr>
+      {% if result.condition == "control" %}
+      <tr><th scope="row">Base target</th><td>none (control)</td></tr>
+      <tr><th scope="row">Effective target</th><td>none (control)</td></tr>
       <tr><th scope="row">Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>
+      {% else %}
+      <tr><th scope="row">Base target</th><td>{{ result.selected_level or "none (detected level " ~ result.source_level ~ " used)" }}</td></tr>
+      <tr><th scope="row">Effective target</th><td>{{ result.target_level }}{% if result.i_plus_1 %} (i+1 adds one half-step){% endif %}</td></tr>
+      <tr><th scope="row">Adapted level (measured)</th><td>{{ result.adapted_level }}</td></tr>
+      {% if fit %}<tr><th scope="row">Target fit</th><td>{{ fit.label }} ({{ "%+d"|format(fit.difference) if fit.difference else "0" }} half-step{{ "" if fit.difference|abs == 1 else "s" }}) <small class="muted">This describes this one text against its own target; it does not show that the two groups differ.</small></td></tr>{% endif %}
+      {% endif %}
       <tr><th scope="row">Non-target words above target</th><td>
         {%- if result.condition == "control" %}not checked (source text unchanged)
         {%- elif not result.above_target %}<span class="survival">✓ none</span>
