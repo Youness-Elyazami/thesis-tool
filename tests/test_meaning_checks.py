@@ -1,0 +1,163 @@
+"""Deterministic meaning checks: lost caution, lost negation, changed numbers."""
+
+import pytest
+
+from thesis_tool.meaning_checks import (
+    caution_in,
+    lost_cautions,
+    lost_negations,
+    match_window,
+    number_changes,
+    numbers_in,
+)
+from thesis_tool.profiler import get_profiler
+
+
+@pytest.fixture(scope="module")
+def sents():
+    profiler = get_profiler()
+    return lambda text: list(profiler.parse(text).sents)
+
+
+# --- caution (epistemic grounding) ---
+
+
+def test_lost_caution_is_flagged_with_both_sentences(sents):
+    source = "Many old towns may have disappeared."
+    rewrite = "Many old towns disappeared."
+
+    [loss] = lost_cautions(sents(source), sents(rewrite))
+
+    assert loss.kind == "caution"
+    assert (loss.source, loss.rewrite) == (source, rewrite)
+    assert source in loss.quoted() and rewrite in loss.quoted()
+
+
+@pytest.mark.parametrize(
+    "rewrite",
+    [
+        "Many old towns may have gone.",  # kept
+        "Many old towns might have gone.",  # another modal
+        "Maybe many old towns disappeared.",  # accepted equivalent
+        "It is possible that many old towns disappeared.",
+        "We are not sure, but many old towns disappeared.",
+        "Many old towns probably disappeared.",
+    ],
+)
+def test_kept_or_equivalent_caution_is_not_flagged(sents, rewrite):
+    assert lost_cautions(sents("Many old towns may have disappeared."), sents(rewrite)) == []
+
+
+@pytest.mark.parametrize(
+    "word", ["might", "perhaps", "possibly", "probably", "likely", "unlikely"]
+)
+def test_every_listed_caution_word_is_detected(sents, word):
+    text = {
+        "might": "The river might flood the town.",
+        "likely": "The river is likely to flood the town.",
+        "unlikely": "The river is unlikely to flood the town.",
+    }.get(word, f"The river {word} floods the town.")
+    assert caution_in(sents(text)[0])
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The festival starts in May.",  # the month
+        "May I leave early?",  # permission, inverted
+        "You may leave now.",  # permission
+        "When he was young, he could swim very fast.",  # past ability
+        "He could not find the key.",  # past ability, negated
+        "He used all his might.",  # the noun
+    ],
+)
+def test_caution_exceptions_are_ignored(sents, text):
+    assert not caution_in(sents(text)[0])
+
+
+@pytest.mark.parametrize(
+    "text", ["This could change the climate.", "It could have been worse."]
+)
+def test_could_as_possibility_counts(sents, text):
+    assert caution_in(sents(text)[0])
+
+
+def test_caution_moved_to_another_sentence_is_still_lost(sents):
+    # A raw count would match: one hedge in each text.
+    source = "The bridge may close next year. The old road is open."
+    rewrite = "The bridge will close next year. The old road is probably open."
+
+    [loss] = lost_cautions(sents(source), sents(rewrite))
+
+    assert loss.source == "The bridge may close next year."
+
+
+# --- negation ---
+
+
+def test_lost_negation_is_flagged(sents):
+    [loss] = lost_negations(
+        sents("He does not eat meat. The sky is blue."),
+        sents("The sky is blue. He eats meat."),
+    )
+    assert (loss.source, loss.rewrite) == ("He does not eat meat.", "He eats meat.")
+
+
+@pytest.mark.parametrize(
+    "rewrite", ["He doesn't eat meat.", "He never eats meat.", "He rarely eats meat."]
+)
+def test_kept_or_weakened_negation_is_not_lost(sents, rewrite):
+    assert lost_negations(sents("He does not eat meat."), sents(rewrite)) == []
+
+
+def test_rarely_to_does_not_is_not_a_lost_negation(sents):
+    # An extra negation stays a low-priority note, never a loss.
+    assert lost_negations(sents("He rarely eats meat."), sents("He does not eat meat.")) == []
+
+
+def test_negation_in_a_split_sentence_is_found_in_either_half(sents):
+    source = "The farmers did not sell the old cows because the market price was low."
+    rewrite = "The market price was low. So the farmers did not sell the old cows."
+    assert lost_negations(sents(source), sents(rewrite)) == []
+
+
+def test_match_window_prefers_shared_words_over_position():
+    contents = [{"sky", "blue"}, {"farmer", "cow", "sell"}]
+    assert match_window({"farmer", "cow"}, contents, 0, 2) == (1, 1)
+
+
+# --- numbers ---
+
+
+@pytest.mark.parametrize(
+    ("text", "values"),
+    [
+        ("About 7,500 people came.", {"7500"}),
+        ("About 7500 people came.", {"7500"}),
+        ("three dogs and twenty-five cats", {"3", "25"}),
+        ("2.5 million years ago", {"2500000"}),
+        ("from 1990-2000", {"1990", "2000"}),
+        ("in the 1990s", {"1990"}),
+        ("50% of them", {"50"}),
+        ("on 12 May 1999", {"12", "1999"}),
+        ("No one came. One of them left.", set()),  # "one" alone is a pronoun
+        ("COVID-19 and level B2", set()),  # codes, not quantities
+    ],
+)
+def test_numbers_are_read_as_plain_values(text, values):
+    assert numbers_in(text) == values
+
+
+def test_kept_numbers_pass_in_another_form():
+    assert number_changes("About 7,500 people and three dogs.", "About 7500 people and 3 dogs.") == []
+
+
+def test_lost_and_added_numbers_are_both_reported():
+    changes = number_changes("It costs 40 dollars, 25% more.", "It costs 45 dollars, 25% more.")
+    assert [c.source for c in changes] == ["lost 40", "added 45"]
+
+
+def test_titles_and_citations_are_skipped():
+    source = "As Smith (2010) shows in Book 7, the town grew (Jones et al., 1999, p. 4)."
+    rewrite = "The town grew."
+    assert number_changes(source, rewrite, ["Book 7"]) == []

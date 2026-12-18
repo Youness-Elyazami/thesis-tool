@@ -21,6 +21,15 @@ from pydantic import (
 from spacy.lang.en.stop_words import STOP_WORDS
 from spacy.tokens import Token
 
+from thesis_tool.meaning_checks import (
+    NEGATION,
+    Loss,
+    content_lemmas,
+    lost_cautions,
+    lost_negations,
+    match_window,
+    number_changes,
+)
 from thesis_tool.ollama_models import DIRECT
 from thesis_tool.profiler import (
     CAPTURED_BREAK,
@@ -163,10 +172,6 @@ REWRITE_SYSTEM_PROMPT = (
 )
 
 WORD = re.compile(r"\w+(?:'\w+)*")
-NEGATION = re.compile(
-    r"(?i)\b(?:not|never|no|without|none|nobody|nothing|nowhere|neither|nor|cannot)\b"
-    r"|n['\u2019]t\b"
-)
 # A code fence opening or closing a string.
 FENCE = re.compile(r"\A```[\w-]*|```\Z")
 
@@ -186,7 +191,6 @@ MAX_FEEDBACK_WORDS = 15
 MAX_SENTENCE_OFFENDERS = 5  # words above the target named in one sentence repair
 GLOSS_ALLOWANCE = 12  # words a repair may add: a keyword and its comma phrase
 PLAIN_ALLOWANCE = 4  # words a repair may add: a keyword in place of its paraphrase
-MIN_MATCH_WORDS = 2  # shared content words before a sentence match beats position
 REPAIR_TRIES = 2  # a rejected sentence repair is retried once, naming the reason
 # Rejections of the gloss alone: the keyword is then restored once with no gloss.
 GLOSS_REJECTIONS = (
@@ -434,6 +438,8 @@ class BlockRewrite(NamedTuple):
     log: tuple[dict, ...] = ()  # per attempt: missing keywords, failed checks, recoveries
     overlap: float = 0.0  # 4-gram Jaccard overlap with the source block
     copies: tuple[str, ...] = ()  # WordNet definition wording the source does not have
+    # Meaning lost against the source, found by sentence matching: never retry feedback.
+    losses: tuple[Loss, ...] = ()
 
     @property
     def score(self) -> tuple:
@@ -970,6 +976,37 @@ def _in_blocks(numbers: list[int], total: int) -> str:
     if total == 1:
         return ""
     return f" in block(s) {', '.join(map(str, numbers))} of {total}"
+
+
+LOSS_TEXT = {
+    "negation": (
+        "Lost negation{where}: a negated source sentence is stated without any "
+        "negation, so check that its meaning was not reversed: {quotes}."
+    ),
+    "numbers": (
+        "Numbers changed{where}: {quotes}. Every number, date, percentage and range in "
+        "the source must appear in the rewrite, and no new one."
+    ),
+    "caution": (
+        "Lost caution (epistemic grounding){where}: the source hedges (may, might, "
+        "perhaps, likely ...) but the rewrite states it as fact: {quotes}."
+    ),
+}
+
+
+def loss_warnings(numbered: list[tuple[int, Loss]], total: int) -> list[str]:
+    """One warning per kind of loss, quoting each source sentence and its rewrite."""
+    warnings = []
+    for kind, text in LOSS_TEXT.items():
+        found = [(n, loss) for n, loss in numbered if loss.kind == kind]
+        if not found:
+            continue
+        quotes = "; ".join(
+            loss.source if kind == "numbers" else loss.quoted() for _, loss in found
+        )
+        where = _in_blocks(sorted({n for n, _ in found}), total)
+        warnings.append(text.format(where=where, quotes=quotes))
+    return warnings
 
 
 def _trend(before: float, after: float) -> str:
@@ -1790,11 +1827,19 @@ class Adapter:
                 f"{_in_blocks(failed['sense'], len(blocks))}; read it against the "
                 "source."
             )
-        if failed["negation"]:
+        numbered = [(n, loss) for n, r in enumerate(rewrites, 1) for loss in r.losses]
+        warnings += loss_warnings(numbered, len(blocks))
+        # A count difference alone is mostly a paraphrase ("rarely" -> "does not"):
+        # a low-priority note, left out where a lost negation is already quoted.
+        if counted := [
+            n for n in failed["negation"]
+            if not any(loss.kind == "negation" for loss in rewrites[n - 1].losses)
+        ]:  # fmt: skip
             warnings.append(
                 "The number of negations differs from the source"
-                f"{_in_blocks(failed['negation'], len(blocks))}; check that no "
-                "meaning was reversed."
+                f"{_in_blocks(counted, len(blocks))} (a low-priority note: most are "
+                "paraphrases such as rarely -> does not); check that no meaning was "
+                "reversed."
             )
         if missing:
             warnings.append(
@@ -1816,6 +1861,8 @@ class Adapter:
                 f"{_in_blocks(reflowed, len(blocks))}."
             )
         after = self._profiler.diagnose(adapted)
+        if not is_control and (hard := self.difficulty(after, adapted, target, protected)):
+            warnings.append(hard)
         depth = (
             self._profiler.polysemy_profile(text),
             self._profiler.polysemy_profile(adapted),
@@ -2083,7 +2130,69 @@ class Adapter:
         gap = abs(count - original)
         return BlockRewrite(
             adapted, 0, missing, failures, gap, ceiling, above, overlap=overlap,
-            copies=tuple(copies),
+            copies=tuple(copies), losses=tuple(self.losses(source, adapted, titles)),
+        )
+
+    def _sentences(self, text: str) -> list:
+        return [s for s in self._profiler.parse(unwrap_lines(text)).sents if s.text.strip()]
+
+    def losses(self, source: str, adapted: str, titles: Iterable[str] = ()) -> list[Loss]:
+        """Lost negations, changed numbers and lost caution, in that order."""
+        before, after = self._sentences(source), self._sentences(adapted)
+        return [
+            *lost_negations(before, after),
+            *number_changes(source, adapted, list(titles)),
+            *lost_cautions(before, after),
+        ]
+
+    def difficulty(
+        self, after: TextDiagnosis, adapted: str, target: str, protected: list[str]
+    ) -> str | None:
+        """A note (one half-step above the target) or warning (two or more).
+
+        Names the measured and target levels, the composite, the main cause (the
+        higher of the vocabulary and sentence scores) and the score with the protected
+        keywords taken out: when that is at or below the target, the keywords alone
+        keep the text above it (the lexical floor).
+        """
+        level = after.overall_level
+        if level not in GRANULAR_LEVELS or target not in GRANULAR_LEVELS:
+            return None
+        steps = GRANULAR_LEVELS.index(level) - GRANULAR_LEVELS.index(target)
+        if steps < 1:
+            return None
+        lexical, syntactic = after.lexical_score, after.syntactic_score
+        cause = "vocabulary" if lexical >= syntactic else "sentence structure"
+        message = (
+            f"{'Note' if steps == 1 else 'Too hard'}: the adapted text measures {level} "
+            f"(composite {after.composite_score:.2f}) against the effective target "
+            f"{target}, {steps} half-step{'s' if steps > 1 else ''} above. Main cause: "
+            f"{cause} (vocabulary score {lexical:.2f}, sentence score {syntactic:.2f})."
+        )
+        tokens = self._profiler.tokens(adapted)
+        spans = sorted(
+            (window[0].idx, window[-1].idx + len(window[-1]))
+            for keyword in protected
+            for window in self._profiler.occurrences(keyword, tokens)
+        )
+        if not spans:
+            return message
+        kept, start = [], 0
+        for begin, end in spans:
+            kept.append(adapted[start:begin])
+            start = max(start, end)
+        floor = self._profiler.diagnose("".join([*kept, adapted[start:]]))
+        if floor.overall_level is None:
+            return message
+        above = GRANULAR_LEVELS.index(floor.overall_level) > GRANULAR_LEVELS.index(target)
+        return message + (
+            f" Without the protected keywords it would still measure "
+            f"{floor.overall_level} ({floor.composite_score:.2f}), so they are not the "
+            "only cause."
+            if above
+            else f" Without the protected keywords it would measure "
+            f"{floor.overall_level} ({floor.composite_score:.2f}): the keywords alone "
+            "keep it above the target (lexical floor)."
         )
 
     def _recoverable(
@@ -2256,11 +2365,6 @@ class Adapter:
         best = max(candidates, key=lambda candidate: candidate.score)
         return best._replace(attempts=attempt, log=tuple(log))
 
-    @staticmethod
-    def _content(tokens) -> set[str]:
-        """Lemmas of the content words among `tokens`."""
-        return {t.lemma_.lower() for t in tokens if t.is_alpha and not t.is_stop}
-
     def _echoes(self, text: str) -> int:
         """Clause pairs, adjacent or one clause apart, that repeat each other.
 
@@ -2281,7 +2385,7 @@ class Adapter:
         found = 0
         for i, first in enumerate(clauses):
             for second in clauses[i + 1 : i + 3]:
-                a, b = self._content(first), self._content(second)
+                a, b = content_lemmas(first), content_lemmas(second)
                 tails = [[t.lower_ for t in c if t.is_alpha][-4:] for c in (first, second)]
                 if (
                     min(len(a), len(b)) >= ECHO_MIN_WORDS
@@ -2313,7 +2417,7 @@ class Adapter:
         sentences = list(self._profiler.parse(draft).sents)
         if not sentences:
             return draft, []
-        contents = [self._content(sentence) for sentence in sentences]
+        contents = [content_lemmas(sentence) for sentence in sentences]
         source_tokens = self._profiler.tokens(text)
         groups: dict[int, list[tuple[KeywordReport, str, str]]] = {}
         for report in reports:
@@ -2323,35 +2427,12 @@ class Adapter:
             window = found[0]
             form = text[window[0].idx : window[-1].idx + len(window[-1])]
             origin = window[0].sent
-            wanted = self._content(origin)
-            # The sentence sharing most content words, if it shares at least
-            # MIN_MATCH_WORDS: a paraphrase may share none ("species thrive" ->
-            # "animals grow very well") and one shared word is often chance ("land"),
-            # so otherwise the sentence at the source sentence's relative position.
-            starts = [s.start for s in origin.doc.sents]
-            share = starts.index(origin.start) / max(len(starts) - 1, 1)
-            expected = share * (len(sentences) - 1)
-
-            def rank(i: int) -> tuple[int, float]:
-                shared = len(wanted & contents[i])
-                return (shared if shared >= MIN_MATCH_WORDS else 0, -abs(i - expected))
-
-            best = max(range(len(sentences)), key=rank)
-            # The rewrite split the source sentence in two when it has more sentences
-            # and the match is weak, or a neighbour carries the rest of the source
-            # sentence ("..., so conservators keep finds in tanks" -> "So, keepers
-            # put finds in big tanks."): both sentences are then sent, the next one
-            # first, since the keyword may sit in either half.
-            first = end = best
-            if len(sentences) > len(starts):
-                weak = len(wanted & contents[best]) < MIN_MATCH_WORDS
-                rest = wanted - contents[best]
-                if best + 1 < len(sentences) and (
-                    weak or len(rest & contents[best + 1]) >= MIN_MATCH_WORDS
-                ):
-                    end = best + 1
-                elif best > 0 and len(rest & contents[best - 1]) >= MIN_MATCH_WORDS:
-                    first = best - 1
+            starts = [sent.start for sent in origin.doc.sents]
+            # The best-matching rewritten sentence, or both halves of a split one,
+            # the next one first, since the keyword may sit in either half.
+            first, end = match_window(
+                content_lemmas(origin), contents, starts.index(origin.start), len(starts)
+            )
             groups.setdefault(first, [end, []])
             groups[first][0] = max(groups[first][0], end)
             groups[first][1].append((report, form, origin.text.strip()))

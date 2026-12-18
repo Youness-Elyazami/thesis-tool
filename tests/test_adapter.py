@@ -32,7 +32,7 @@ from thesis_tool.adapter import (
     within_parity,
     word_count,
 )
-from thesis_tool.profiler import american_spelling, get_profiler
+from thesis_tool.profiler import GRANULAR_LEVELS, american_spelling, get_profiler
 from thesis_tool.storage import HEADER, StudyStore
 
 # 20 words. dog/plan A1, abandon B1, plausible C1, meticulous C2.
@@ -3370,3 +3370,108 @@ def test_gloss_instruction_asks_for_regionally_neutral_glosses(profiler):
                     treatments=[comma("meticulous")])
 
     assert "culturally and regionally neutral" in client.prompt(0)
+
+
+# --- meaning checks and difficulty (Session 3) ---
+
+CAUTIOUS = (
+    "Many old towns may have disappeared under the sea, and the old maps show only "
+    "a few of them today."
+)
+FACTUAL = (
+    "Many old towns disappeared under the sea, and the old maps show only a few of "
+    "them today now."
+)
+
+
+def test_lost_caution_is_warned_with_both_sentences_quoted(profiler):
+    result, _ = run(profiler, [reply(FACTUAL)] * 2, text=CAUTIOUS, level=None)
+
+    [warning] = [w for w in result.warnings if w.startswith("Lost caution")]
+    assert f"“{CAUTIOUS}”" in warning and f"“{FACTUAL}”" in warning
+
+
+def test_kept_caution_and_numbers_give_no_loss_warning(profiler):
+    kept = CAUTIOUS.replace("may have", "might have")
+    result, _ = run(profiler, [reply(kept)] * 2, text=CAUTIOUS, level=None)
+
+    assert not any(w.startswith(("Lost", "Numbers changed")) for w in result.warnings)
+
+
+def test_changed_number_is_warned(profiler):
+    source = "The town had 7,500 people in 1990, and most of them worked on the farms."
+    rewrite = "In 1990 the town had 8,000 people, and most of them worked on farms then."
+
+    result, _ = run(profiler, [reply(rewrite)] * 2, text=source, level=None)
+
+    [warning] = [w for w in result.warnings if w.startswith("Numbers changed")]
+    assert "lost 7500" in warning and "added 8000" in warning
+
+
+def test_lost_negation_is_warned_and_replaces_the_count_note(profiler):
+    result, _ = run(profiler, [reply(FLIPPED)] * 2, text=NEGATED, level=None)
+
+    assert any(w.startswith("Lost negation") and NEGATED in w for w in result.warnings)
+    assert not any(w.startswith("The number of negations") for w in result.warnings)
+
+
+def test_an_extra_negation_stays_a_low_priority_note(profiler):
+    source = "The old dog rarely leaves the warm house when the weather is very bad."
+    rewrite = "The old dog does not leave the warm house when the weather is very bad."
+
+    result, _ = run(profiler, [reply(rewrite)] * 2, text=source, level=None)
+
+    assert not any(w.startswith("Lost negation") for w in result.warnings)
+    assert any("low-priority note" in w for w in result.warnings)
+
+
+def test_text_two_or_more_half_steps_above_target_is_too_hard(profiler):
+    result, _ = run(profiler, [reply(REWRITE)] * 2, level="A1")
+
+    [warning] = [w for w in result.warnings if w.startswith("Too hard")]
+    assert result.adapted_level in warning and "target A1" in warning
+    assert f"composite {profiler.diagnose(REWRITE).composite_score:.2f}" in warning
+    assert "Main cause:" in warning
+
+
+def test_one_half_step_above_target_is_only_a_note(profiler):
+    measured = profiler.diagnose(REWRITE)
+    below = GRANULAR_LEVELS[GRANULAR_LEVELS.index(measured.overall_level) - 1]
+
+    note = Adapter(profiler, FakeOllama()).difficulty(measured, REWRITE, below, [])
+
+    assert note.startswith("Note:") and "1 half-step above" in note
+    assert "lexical floor" not in note
+
+
+def test_at_or_below_target_gives_no_difficulty_message(profiler):
+    measured = profiler.diagnose(REWRITE)
+    assert Adapter(profiler, FakeOllama()).difficulty(
+        measured, REWRITE, measured.overall_level, []
+    ) is None
+
+
+def test_lexical_floor_names_protected_keywords_as_the_only_cause(profiler):
+    text = "The dog was meticulous and the plan was plausible."
+    plain = profiler.diagnose("The dog was and the plan was.")
+    full = profiler.diagnose(text)
+    assert GRANULAR_LEVELS.index(full.overall_level) > GRANULAR_LEVELS.index(
+        plain.overall_level
+    )
+
+    message = Adapter(profiler, FakeOllama()).difficulty(
+        full, text, plain.overall_level, ["meticulous", "plausible"]
+    )
+
+    assert "lexical floor" in message and plain.overall_level in message
+
+
+def test_control_gets_no_meaning_or_difficulty_warnings(profiler):
+    result, client = run(profiler, [], condition="control", level="A1")
+
+    assert client.calls == []
+    assert not any(
+        w.startswith(("Lost", "Numbers changed", "Too hard", "Note:"))
+        for w in result.warnings
+    )
+
