@@ -8,6 +8,7 @@ from datetime import date, datetime
 import pytest
 from fastapi.testclient import TestClient
 from openpyxl import load_workbook
+from openpyxl.utils import get_column_letter
 
 from fakes import FakeOllama
 from thesis_tool import exporter
@@ -44,8 +45,8 @@ HEADERS = [
     "Keywords Protected (Count)", "Keywords Survived (Count)",
     "Comma Glosses Requested", "Comma Glosses Detected", "Model & Attempts",
     "Latency (ms)", "Protected Keywords & Outcomes", "Preserved Titles & References",
-    "Removed B2–C2 Words", "Introduced B2–C2 Words", "Warnings", "Source Text",
-    "Adapted Text",
+    "Removed B2–C2 Words", "Introduced B2–C2 Words", "Warnings", "Text Repairs",
+    "Source Text", "Adapted Text",
 ]  # fmt: skip
 NUMERIC = [
     "Source Composite Score", "Adapted Composite Score", "Source Words",
@@ -244,7 +245,7 @@ def test_sheet_is_frozen_filtered_and_set_up_for_landscape_printing(client, fake
     ws = sheet(client)
 
     assert ws.freeze_panes == "C2"
-    assert ws.auto_filter.ref == "A1:AF2"
+    assert ws.auto_filter.ref == f"A1:{get_column_letter(len(HEADERS))}2"
     assert ws.sheet_view.showGridLines
     assert ws.page_setup.orientation == "landscape"
     assert ws.page_setup.fitToWidth == 1 and ws.page_setup.fitToHeight == 0
@@ -262,7 +263,8 @@ def test_row_height_follows_the_longest_wrapped_cell(client, fake):
     client.post("/adapt", data=FORM | {"source_text": long_source})
 
     ws = sheet(client)
-    lines = exporter.wrapped_lines(ws["AE2"].value, 60)
+    (source,) = cells(ws, "Source Text")
+    lines = exporter.wrapped_lines(source.value, 60)
 
     assert lines >= 5
     assert ws.row_dimensions[2].height == min(lines * 15 + 12, exporter.MAX_ROW_HEIGHT)
@@ -340,3 +342,30 @@ def test_excel_export_stays_on_the_host_computer(client, fake):
     remote = TestClient(client.app, client=("192.168.1.20", 50000))
 
     assert remote.get("/admin/export.xlsx").status_code == 403
+
+
+def test_text_repairs_are_listed_with_what_the_researcher_decided(client, fake):
+    repairs = [
+        {"kind": "ligature", "before": "ﬁrst", "after": "first", "count": 2,
+         "applied": True},
+        {"kind": "symbol", "before": "in¯uence", "after": "influence", "count": 1,
+         "applied": False},
+        {"kind": "lost_letters", "before": "dierences", "after": "differences",
+         "count": 1, "applied": False},
+        {"kind": "invisible", "before": "U+00AD SOFT HYPHEN", "after": "", "count": 1,
+         "applied": True},
+    ]
+    adapt(client, fake, text_repairs=json.dumps(repairs))
+    adapt(client, fake, text_repairs="[]")
+    adapt(client, fake)  # a row logged before repairs were listed
+
+    listed, none, missing = (row["Text Repairs"] for row in rows(sheet(client)))
+
+    assert listed.splitlines() == [
+        "ﬁrst → first (×2)",
+        "in¯uence → influence (undone)",
+        "dierences → differences (suggested, not accepted)",
+        "U+00AD SOFT HYPHEN → removed",
+    ]
+    assert none == "None"
+    assert missing == "—"

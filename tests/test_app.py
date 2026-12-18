@@ -1,4 +1,5 @@
 import csv
+import hashlib
 import html
 import io
 import json
@@ -1484,3 +1485,90 @@ def test_the_drawer_note_says_single_words_below_b1_are_excluded(client, fake):
 
     assert "Single words below B1 (A1/A2) are excluded from comma explanations" in page
     assert 'data-mwe="1"' in page and 'row.dataset.mwe !== "1"' in page
+
+
+# --- Step 1 text repairs (Session 2, Part A) ---
+
+PDF_SOURCE = (
+    "The ﬁrst in¯uence on learners is input. Individual dierences matter, and "
+    "a non- ideological text helps. She ate a McMuffin®."
+)
+
+
+def test_analysis_lists_text_repairs_with_undo_and_measures_the_repaired_text(client, fake):
+    fake.replies.append(OPINION)
+    page = client.post("/analyze", data={"text": PDF_SOURCE}).text
+
+    assert "Text repairs" in page
+    for before, after in (("ﬁrst", "first"), ("in¯uence", "influence"),
+                          ("non- ideological", "non-ideological")):
+        assert f"{before}</span> → <span" in page and f">{after}</span>" in page
+    assert page.count('class="repair-undo"') == 3
+    assert page.count('class="repair-accept"') == 1  # "dierences" is only suggested
+    source = re.search(r'<textarea name="source_text" data-source hidden>(.*?)</textarea>',
+                       page, re.S)[1]
+    assert html.unescape(source) == (
+        "The first influence on learners is input. Individual dierences matter, and "
+        "a non-ideological text helps. She ate a McMuffin®."
+    )
+    assert "McMuffin®" in html.unescape(page)
+
+
+def test_analysis_shows_no_repair_list_for_a_clean_text(client, fake):
+    fake.replies.append(OPINION)
+    page = client.post("/analyze", data={"text": SOURCE}).text
+    assert "Text repairs" not in page
+    assert 'name="text_repairs" value="[]"' in page
+
+
+def test_undoing_one_repair_and_accepting_a_suggestion_reanalyses_the_text(client, fake):
+    fake.replies.append(OPINION)
+    page = client.post(
+        "/analyze", data={"text": PDF_SOURCE, "repair_flips": "1,2"}
+    ).text
+    source = html.unescape(
+        re.search(r'<textarea name="source_text" data-source hidden>(.*?)</textarea>',
+                  page, re.S)[1]
+    )
+    assert "in¯uence" in source and "differences" in source and "first" in source
+    repairs = json.loads(html.unescape(
+        re.search(r'name="text_repairs" value="([^"]*)"', page)[1]
+    ))
+    assert [(r["before"], r["applied"]) for r in repairs] == [
+        ("ﬁrst", True), ("in¯uence", False), ("dierences", True),
+        ("non- ideological", True),
+    ]
+    # The undo buttons post the pasted text with the new set of reversed items.
+    assert html.unescape(PDF_SOURCE) in html.unescape(page)
+    assert 'name="repair_flips" value="2"' in page  # redo item 1
+    assert 'name="repair_flips" value="1"' in page  # decline item 2 again
+
+
+@pytest.mark.parametrize(
+    "condition", ["control", "experimental_without_i_plus_1", "experimental_i_plus_1"]
+)
+def test_the_approved_text_is_the_source_for_every_condition(client, fake, condition):
+    repairs = [{"kind": "ligature", "before": "ﬁrst", "after": "first", "count": 1,
+                "applied": True}]
+    adapt(client, fake, condition_group=condition, text_repairs=json.dumps(repairs))
+
+    (row,) = export(client)
+    assert row["source_text"] == SOURCE
+    assert row["source_text_id"] == hashlib.sha256(SOURCE.encode()).hexdigest()[:16]
+    assert json.loads(row["text_repairs"]) == repairs
+    if condition == "control":
+        assert row["adapted_text"] == SOURCE
+
+
+def test_adaptation_without_a_repair_list_logs_it_as_missing(client, fake):
+    adapt(client, fake)
+    (row,) = export(client)
+    assert row["text_repairs"] == ""
+
+
+def test_invalid_repair_list_is_rejected(client, fake):
+    response = client.post(
+        "/adapt", data=FORM | {"condition_group": "control", "text_repairs": "{oops"}
+    )
+    assert response.status_code == 422
+    assert export(client) == []

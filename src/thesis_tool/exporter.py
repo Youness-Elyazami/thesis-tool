@@ -130,6 +130,27 @@ def _warnings(record: dict) -> str | None:
     return "\n".join(w[:1].upper() + w[1:] for w in warnings) or "No warnings"
 
 
+def _repair(item: dict) -> str:
+    line = f"{item['before']} → {item['after'] or 'removed'}"
+    if item["count"] > 1:
+        line += f" (×{item['count']})"
+    if not item["applied"]:
+        line += (
+            " (suggested, not accepted)"
+            if item["kind"] == "lost_letters"
+            else " (undone)"
+        )
+    elif item["kind"] == "lost_letters":
+        line += " (suggestion accepted)"
+    return line
+
+
+def _repairs(record: dict) -> str | None:
+    if (items := _loads(record, "text_repairs")) is None:
+        return None
+    return "\n".join(map(_repair, items)) or "None"
+
+
 def _get(name: str) -> Callable[[dict], object]:
     return lambda record: record.get(name)
 
@@ -211,6 +232,7 @@ COLUMNS: list[tuple[str, str, Callable[[dict], object], str | None]] = [
         None,
     ),
     ("Warnings", "list", _warnings, None),
+    ("Text Repairs", "list", _repairs, None),
     ("Source Text", "text", _get("source_text"), None),
     ("Adapted Text", "text", _get("adapted_text"), None),
 ]

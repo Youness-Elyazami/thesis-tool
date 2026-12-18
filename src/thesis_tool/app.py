@@ -13,6 +13,7 @@ from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from pydantic import TypeAdapter, ValidationError
 
 from thesis_tool import exporter, ollama_models
 from thesis_tool.adapter import (
@@ -39,6 +40,7 @@ from thesis_tool.adapter import (
 )
 from thesis_tool.profiler import GRANULAR_LEVELS, LexicalProfiler, get_profiler
 from thesis_tool.storage import StudyStore
+from thesis_tool.text_repairs import TextRepair
 
 PACKAGE_DIR = Path(__file__).resolve().parent
 DEFAULT_DB_PATH = PACKAGE_DIR.parents[1] / "data" / "study_records.db"
@@ -257,6 +259,17 @@ def _adaptation_record(
     }
 
 
+def parse_repairs(raw: str) -> str | None:
+    """The Step 1 repair list as logged: JSON, or None if the form sent none."""
+    if not raw.strip():
+        return None
+    try:
+        repairs = TypeAdapter(list[TextRepair]).validate_json(raw)
+    except ValidationError as error:
+        raise ValueError("The list of text repairs was not valid.") from error
+    return _json([repair.record() for repair in repairs])
+
+
 def _record(request: Request, event_id: int) -> dict:
     """The logged adaptation with this id, else 404."""
     record = request.app.state.store.get(event_id)
@@ -321,9 +334,14 @@ def create_app(
         return templates.TemplateResponse(request, "index.html", {"text": text})
 
     @app.post("/analyze", response_class=HTMLResponse)
-    def analyze(request: Request, text: Annotated[str, Form()] = ""):
+    def analyze(
+        request: Request,
+        text: Annotated[str, Form()] = "",
+        repair_flips: Annotated[str, Form()] = "",
+    ):
         try:
-            analysis = request.app.state.adapter.analyze(text)
+            flips = [int(i) for i in repair_flips.split(",") if i.strip().isdigit()]
+            analysis = request.app.state.adapter.analyze(text, flips)
         except ValueError as error:
             return error_page(request, str(error), 422, text)
         return templates.TemplateResponse(
@@ -345,6 +363,7 @@ def create_app(
         model: Annotated[str, Form()] = "",
         custom_model: Annotated[str, Form()] = "",
         discipline: Annotated[str, Form()] = "",
+        text_repairs: Annotated[str, Form()] = "",
     ):
         participant_id = participant_id.strip()
         discipline = " ".join(discipline.split())[:MAX_DISCIPLINE_CHARS] or None
@@ -355,6 +374,7 @@ def create_app(
                     "starting with a letter or digit."
                 )
             treatments = parse_treatments(item_treatments)
+            repairs = parse_repairs(text_repairs)
             result = request.app.state.adapter.adapt(
                 source_text,
                 target_level or None,
@@ -373,6 +393,7 @@ def create_app(
             return error_page(request, str(error), status, source_text)
         event_id = request.app.state.store.append(
             _adaptation_record(result, participant_id, discipline, treatments)
+            | {"text_repairs": repairs}
         )
         return templates.TemplateResponse(
             request,

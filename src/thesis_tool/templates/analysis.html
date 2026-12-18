@@ -8,6 +8,28 @@
 {% for warning in analysis.warnings %}
 <section class="alert" role="status">{{ icon("alert") }}<div>{{ warning }}</div></section>
 {% endfor %}
+{% if analysis.repairs %}
+<section class="card repairs" aria-labelledby="repairs-title">
+  <div class="bar"><h2 id="repairs-title">Text repairs</h2>{{ winbtns() }}</div>
+  <p class="muted">STAT repaired damage that copying from a PDF causes before measuring the text. The text with these repairs is the source for all three conditions, so control readers see exactly this text. Undo any repair that is wrong. A word that has lost letters is only suggested: it changes only if you accept it.</p>
+  <ul class="repair-list">
+    {% for repair in analysis.repairs %}
+    <li{% if not repair.applied %} class="off"{% endif %}>
+      <span class="before">{{ repair.before }}</span> → <span class="after">{{ repair.after or "removed" }}</span>
+      {% if repair.count > 1 %}<span class="badge">×{{ repair.count }}</span>{% endif %}
+      {% if repair.suggested %}<span class="badge">suggestion</span>{% endif %}
+      <form method="post" action="/analyze" data-busy="Measuring the text">
+        <textarea name="text" hidden>{{ analysis.original_text }}</textarea>
+        <input type="hidden" name="repair_flips" value="{{ analysis.toggled(loop.index0) }}">
+        {% if repair.applied %}<button type="submit" class="repair-undo"><span class="label">Undo</span></button>
+        {% elif repair.suggested %}<button type="submit" class="repair-accept"><span class="label">Accept</span></button>
+        {% else %}<button type="submit" class="repair-redo"><span class="label">Repair again</span></button>{% endif %}
+      </form>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
 <section class="card">
   <div class="bar"><h2>Diagnosis</h2>{{ winbtns() }}</div>
   <div class="verdict">
@@ -116,6 +138,7 @@
     <textarea name="source_text" data-source hidden>{{ analysis.source_text }}</textarea>
     <input type="hidden" name="item_treatments" id="item_treatments" value="[]">
     <input type="hidden" name="preserved_titles" id="preserved_titles" value="[]">
+    <input type="hidden" name="text_repairs" value="{{ analysis.repair_records() }}">
     <div class="setup-body">
       <fieldset>
         <legend>Session</legend>

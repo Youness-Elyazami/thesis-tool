@@ -6,7 +6,7 @@ import re
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Annotated, Literal, NamedTuple, Protocol
 
 import httpx
@@ -42,6 +42,7 @@ from thesis_tool.profiler import (
     resolve_target_level,
     unwrap_lines,
 )
+from thesis_tool.text_repairs import TextRepair, repair_text
 from thesis_tool.titles import detect_titles
 
 # Default first; the second needs a GPU, the third is a faster choice on a CPU.
@@ -390,7 +391,22 @@ class ItemTreatment(BaseModel):
 
 
 class Analysis(BaseModel):
-    source_text: str
+    source_text: str  # as the researcher approved it in Step 1, repairs included
+    original_text: str = ""  # as pasted, line wraps joined
+    repairs: list[TextRepair] = []
+
+    @property
+    def repair_flips(self) -> set[int]:
+        """Indexes of the repairs the researcher undid or accepted."""
+        return {i for i, repair in enumerate(self.repairs) if repair.flipped}
+
+    def toggled(self, index: int) -> str:
+        """The `repair_flips` form value that reverses one more or one fewer item."""
+        return ",".join(map(str, sorted(self.repair_flips ^ {index})))
+
+    def repair_records(self) -> str:
+        """The repair list as the adaptation form posts it for the study log."""
+        return json.dumps([r.record() for r in self.repairs], ensure_ascii=False)
     diagnosis: TextDiagnosis
     word_count: int
     model_available: bool
@@ -1347,8 +1363,10 @@ class Adapter:
 
     # --- pre-adaptation analysis ---
 
-    def analyze(self, text: str) -> Analysis:
-        text = _clean_source(text)
+    def analyze(self, text: str, repair_flips: Iterable[int] = ()) -> Analysis:
+        """Measure the text after the Step 1 repairs; `repair_flips` reverses items."""
+        original = _clean_source(text)
+        text, repairs = repair_text(original, repair_flips)
         diagnosis = self._profiler.diagnose(text)
         warnings = []
         count = word_count(text)
@@ -1433,6 +1451,8 @@ class Adapter:
         ]
         return Analysis(
             source_text=text,
+            original_text=original,
+            repairs=repairs,
             diagnosis=diagnosis,
             word_count=count,
             model_available=opinion is not None,

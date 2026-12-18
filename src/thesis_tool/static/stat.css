@@ -428,3 +428,11 @@ dialog.drawer::backdrop { background: var(--backdrop); }
 .title-add { margin-top: 8px; }
 .title-add input { flex: 1; min-width: 0; }
 #title-add-button { min-width: 0; padding: 0 12px; font-weight: 700; }
+
+/* Step 1 text repairs: before -> after, each with its own undo. */
+.repair-list { margin: 0; padding: 0; list-style: none; }
+.repair-list li { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--edge); }
+.repair-list li.off .after { text-decoration: line-through; }
+.repair-list .before { font-family: var(--mono, monospace); }
+.repair-list .after { font-family: var(--mono, monospace); font-weight: 700; }
+.repair-list form { margin-left: auto; }
