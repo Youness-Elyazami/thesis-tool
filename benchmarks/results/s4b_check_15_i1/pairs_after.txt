@@ -1,0 +1,10 @@
+benchmarks\results\s4b_check_15_no_i1: {'condition': 'experimental_without_i_plus_1', 'target_level': 'A2', 'model': 'qwen3.5:9b', 'corpus': 'b2_stress_100.json', 'commit': 'a7e5ec0', 'auto_explain': False, 'limit': 15}
+benchmarks\results\s4b_check_15_i1: {'condition': 'experimental_i_plus_1', 'target_level': 'A2', 'model': 'qwen3.5:9b', 'corpus': 'b2_stress_100.json', 'commit': 'a7e5ec0', 'auto_explain': False, 'limit': 15}
+Rule: i+1 at least one level step AND at least 0.25 composite points higher.
+Pass (both parts): 3 of 15 (20%; 95% Wilson CI 7.0% to 45.2%)
+Level part alone: 5 of 15 (33%; 95% Wilson CI 15.2% to 58.3%)
+Gap part alone: 3 of 15 (20%; 95% Wilson CI 7.0% to 45.2%)
+Single-text band: 7 of 15 pairs have both texts within one half-step of their own target; 4 of those 7 measure the same level or reverse.
+Pairs where the two parts disagree:
+  STRESS-007: B1 3.21 -> B1+ 3.25 (steps +1, gap +0.04)
+  STRESS-015: A2+ 2.65 -> B1 2.81 (steps +1, gap +0.16)

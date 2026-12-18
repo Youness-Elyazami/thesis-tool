@@ -1,0 +1,271 @@
+{
+  "note": "Lengths from the prompts recorded in results.jsonl ('prompts'). First prompt = every rewrite prompt without a retry message (one per block); retry message = the 'Correct your previous rewrite: ...' text appended on a retry. Words = whitespace-separated tokens, chars = Python len(). A re-ask after a reply that was not valid JSON ('Your previous reply was not valid JSON') is left out of the first prompts and counted in json_reasks_left_out.",
+  "first_prompt_words": {
+    "n": 30,
+    "mean": 582.9,
+    "median": 580.5,
+    "min": 549,
+    "max": 626
+  },
+  "first_prompt_chars": {
+    "n": 30,
+    "mean": 3729.0,
+    "median": 3714.0,
+    "min": 3493,
+    "max": 3937
+  },
+  "retry_message_words": {
+    "n": 29,
+    "mean": 108.7,
+    "median": 114,
+    "min": 59,
+    "max": 124
+  },
+  "retry_message_chars": {
+    "n": 29,
+    "mean": 692.8,
+    "median": 731,
+    "min": 390,
+    "max": 809
+  },
+  "retry_messages_with_synonym_hints": 0,
+  "json_reasks_left_out": 1,
+  "per_passage": [
+    {
+      "id": "STRESS-001",
+      "first_prompt_words": 584,
+      "first_prompt_chars": 3657,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          123,
+          777
+        ],
+        [
+          59,
+          390
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-002",
+      "first_prompt_words": 594,
+      "first_prompt_chars": 3734,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          122,
+          782
+        ],
+        [
+          122,
+          770
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-003",
+      "first_prompt_words": 583,
+      "first_prompt_chars": 3689,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          120,
+          754
+        ],
+        [
+          108,
+          698
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-004",
+      "first_prompt_words": 626,
+      "first_prompt_chars": 3937,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          100,
+          629
+        ],
+        [
+          87,
+          583
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-005",
+      "first_prompt_words": 618,
+      "first_prompt_chars": 3875,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          114,
+          717
+        ],
+        [
+          122,
+          774
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-006",
+      "first_prompt_words": 617,
+      "first_prompt_chars": 3923,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          122,
+          792
+        ],
+        [
+          93,
+          588
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-007",
+      "first_prompt_words": 556,
+      "first_prompt_chars": 3549,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          93,
+          584
+        ],
+        [
+          106,
+          688
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-008",
+      "first_prompt_words": 609,
+      "first_prompt_chars": 3885,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          87,
+          550
+        ],
+        [
+          80,
+          482
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-009",
+      "first_prompt_words": 576,
+      "first_prompt_chars": 3682,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          114,
+          754
+        ],
+        [
+          113,
+          727
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-010",
+      "first_prompt_words": 581,
+      "first_prompt_chars": 3733,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          117,
+          742
+        ],
+        [
+          107,
+          669
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-011",
+      "first_prompt_words": 580,
+      "first_prompt_chars": 3667,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          92,
+          565
+        ],
+        [
+          124,
+          809
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-012",
+      "first_prompt_words": 608,
+      "first_prompt_chars": 3792,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          123,
+          790
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-013",
+      "first_prompt_words": 551,
+      "first_prompt_chars": 3493,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          107,
+          669
+        ],
+        [
+          120,
+          771
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-014",
+      "first_prompt_words": 587,
+      "first_prompt_chars": 3703,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          121,
+          753
+        ],
+        [
+          121,
+          759
+        ]
+      ]
+    },
+    {
+      "id": "STRESS-015",
+      "first_prompt_words": 571,
+      "first_prompt_chars": 3637,
+      "rewrite_calls": 4,
+      "retry_messages": [
+        [
+          121,
+          794
+        ],
+        [
+          115,
+          731
+        ]
+      ]
+    }
+  ]
+}

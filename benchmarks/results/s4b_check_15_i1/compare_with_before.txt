@@ -1,0 +1,321 @@
+{
+  "before": {
+    "folder": "benchmarks\\results\\s4b_before_15_i1",
+    "texts": 15,
+    "levels": {
+      "A2+": 5,
+      "B1": 9,
+      "B1+": 1
+    },
+    "on_target": 5,
+    "composite_mean": 2.827,
+    "composite_median": 2.84,
+    "composite_range": [
+      2.53,
+      3.33
+    ],
+    "a2_texts": 0,
+    "a2_upper_half": 0,
+    "at_or_above_2.25": 15,
+    "words_per_sentence": 10.41,
+    "sentences_under_8_words_pct": 25.5,
+    "clauses_per_sentence": 0.54,
+    "hard_words_left": 446,
+    "missing_keywords": 1,
+    "texts_with_meaning_warnings": 14,
+    "meaning_warnings": 21,
+    "outside_word_count_limit": 7,
+    "attempts": {
+      "blocks": 30,
+      "attempts_per_block": {
+        "2": 22,
+        "3": 8
+      },
+      "winning_attempt": {
+        "1": 4,
+        "2": 22,
+        "3": 4
+      },
+      "failed_checks_over_all_attempts": {
+        "lexis": 68,
+        "long": 27,
+        "copy": 22,
+        "undershoot": 20,
+        "negation": 17,
+        "parity": 16,
+        "cefr": 13,
+        "keywords": 9,
+        "near_copy": 6,
+        "sense": 2
+      },
+      "attempts_whose_choppiness_was_followed_by_a_retry": 0,
+      "deciding_entry_when_several_attempts": {
+        "copy": 14,
+        "missing": 4,
+        "near_copy": 4,
+        "negation_losses": 3,
+        "hard_words": 3,
+        "later entries (echo or word gap) or a tie": 1,
+        "numbers_losses": 1
+      }
+    },
+    "prompt_lengths": {
+      "first_prompt_words": {
+        "n": 30,
+        "mean": 597.9,
+        "min": 564,
+        "max": 641
+      },
+      "first_prompt_chars": {
+        "n": 30,
+        "mean": 3824.0,
+        "min": 3588,
+        "max": 4032
+      },
+      "retry_message_words": {
+        "n": 30,
+        "mean": 128.9,
+        "min": 95,
+        "max": 149
+      },
+      "retry_message_chars": {
+        "n": 30,
+        "mean": 824.2,
+        "min": 631,
+        "max": 943
+      }
+    }
+  },
+  "after": {
+    "folder": "benchmarks\\results\\s4b_check_15_i1",
+    "texts": 15,
+    "levels": {
+      "A2+": 8,
+      "B1": 5,
+      "B1+": 2
+    },
+    "on_target": 8,
+    "composite_mean": 2.747,
+    "composite_median": 2.74,
+    "composite_range": [
+      2.35,
+      3.3
+    ],
+    "a2_texts": 0,
+    "a2_upper_half": 0,
+    "at_or_above_2.25": 15,
+    "words_per_sentence": 10.03,
+    "sentences_under_8_words_pct": 29.8,
+    "clauses_per_sentence": 0.55,
+    "hard_words_left": 405,
+    "missing_keywords": 1,
+    "texts_with_meaning_warnings": 11,
+    "meaning_warnings": 16,
+    "outside_word_count_limit": 11,
+    "attempts": {
+      "blocks": 30,
+      "attempts_per_block": {
+        "1": 1,
+        "2": 24,
+        "3": 5
+      },
+      "winning_attempt": {
+        "1": 5,
+        "2": 22,
+        "3": 3
+      },
+      "failed_checks_over_all_attempts": {
+        "lexis": 63,
+        "long": 28,
+        "parity": 25,
+        "copy": 21,
+        "choppy": 19,
+        "negation": 18,
+        "cefr": 11,
+        "keywords": 6,
+        "near_copy": 6,
+        "sense": 3
+      },
+      "attempts_whose_choppiness_was_followed_by_a_retry": 5,
+      "deciding_entry_when_several_attempts": {
+        "copy": 16,
+        "negation_losses": 4,
+        "near_copy": 4,
+        "missing": 3,
+        "later entries (echo or word gap) or a tie": 1,
+        "caution_losses": 1
+      }
+    },
+    "prompt_lengths": {
+      "first_prompt_words": {
+        "n": 31,
+        "mean": 586.1,
+        "min": 552,
+        "max": 629
+      },
+      "first_prompt_chars": {
+        "n": 31,
+        "mean": 3752.4,
+        "min": 3515,
+        "max": 3959
+      },
+      "retry_message_words": {
+        "n": 29,
+        "mean": 110.4,
+        "min": 73,
+        "max": 124
+      },
+      "retry_message_chars": {
+        "n": 29,
+        "mean": 708.5,
+        "min": 481,
+        "max": 811
+      }
+    }
+  }
+}
+
+===== STRESS-001 =====
+SOURCE (B1+):
+On a hot summer evening, the centre of a large city can be several degrees warmer than the countryside only a few kilometres away. Scientists call this difference the urban heat island, and it has become one of the most studied features of modern cities. The effect is strongest at night, when rural fields cool down quickly but streets and buildings continue to release the warmth they collected during the day. For people living in crowded neighbourhoods, this means that relief from the heat arrives late or does not arrive at all.
+
+The main cause is the material that cities are built from. Concrete, asphalt and brick absorb sunlight and store it far more effectively than soil or grass. Dark roads can reach surface temperatures above sixty degrees, and that heat is slowly given back to the surrounding air for hours. In addition, cities produce heat of their own through car engines, factories and air conditioners, which ironically push warm air outside in order to cool the rooms inside. Tall buildings also block the wind, so the warm air remains trapped between them. Narrow streets with few open spaces make the situation even worse, because there is little room for cool air from outside the city to move in. Satellite images taken at night clearly show these warm areas glowing like islands on a map, which is how the phenomenon received its name.
+
+The consequences are not only uncomfortable but dangerous. During heatwaves, hospitals in dense urban areas record more cases of dehydration, heart problems and breathing difficulties, especially among elderly residents. Higher temperatures also increase the demand for electricity, which can overload power networks at exactly the moment when people need them most. Furthermore, warm air speeds up the chemical reactions that create ground-level ozone, so air quality often becomes worse on the hottest days.
+
+Fortunately, planners have several tools to reduce the problem. Planting trees along streets provides shade and cools the air as leaves release water. Green roofs, which are covered with soil and plants, keep buildings cooler and absorb rainwater at the same time. Some cities have started painting roofs and pavements in light colours that reflect sunlight instead of absorbing it. None of these measures is expensive on its own, but together they can lower the temperature of a neighbourhood by two or three degrees, which may be enough to save lives during the next heatwave. Cities such as Paris, Singapore and Melbourne have already published long-term cooling strategies that combine these approaches. They measure temperatures street by street, identify the hottest neighbourhoods and direct money first to the places where vulnerable residents live, since the benefits are greatest there.
+
+BEFORE (B1, composite 2.85):
+On a hot summer evening, the middle of a big city can be much hotter than the land far away. Scientists name this difference the urban heat island. It is one of the most studied parts of modern towns. The effect is strong at night. Fields in the country cool down fast. But streets and buildings keep giving out the heat they took in during the day. For people living in busy areas, this means help from the heat comes late or not at all.
+
+The important reason is what cities are made of. Concrete, asphalt and brick take in sunlight. They hold it much better than dirt or grass. Dark roads can get very hot. That heat goes back to the air for many hours. Also, cities make their own heat. Cars, factories and air conditioners do this. These machines push warm air outside to cool rooms inside. Tall buildings stop the wind. So the warm air stays stuck between them. Narrow streets with few open spaces make things worse. There is little room for cool air from outside to move in. Pictures taken at night show these warm areas clearly. They look like islands on a map. This is how the thing got its name.
+
+The results are not just uncomfortable but also dangerous for everyone. During hot weather waves, hospitals in busy city areas see more cases of dehydration and heart issues. Breathing problems happen too, especially among older people living there. Higher temperatures make people need more electricity quickly. This can overload power lines at the exact moment when families need them most. Warm air makes chemical reactions happen faster inside our atmosphere. These reactions create ground-level ozone which hurts us. So air quality often gets worse on the hottest days of summer.
+
+Fortunately, city planners have several tools to reduce this big problem. Planting trees along streets gives shade and cools the air naturally. Leaves release water that helps lower the heat around buildings. Green roofs are covered with soil and plants on top. They keep buildings cooler while absorbing rainwater at the same time. Some cities have started painting roofs and pavements in light colours. These surfaces reflect sunlight instead of absorbing it like dark ones do. None of these measures is expensive on its own alone. But together they can lower the temperature of a neighbourhood by two or three degrees. This drop may be enough to save lives during the next heatwave. Cities such as Paris, Singapore and Melbourne have already published long-term cooling strategies that combine these approaches. They measure temperatures street by street in every area. Officials identify the hottest neighbourhoods first before acting. They direct money first to the places where vulnerable residents live. The benefits are greatest there for those who need help most. This plan helps protect people from extreme heat safely.
+
+AFTER (A2+, composite 2.74):
+On a hot summer evening, the middle of a big city can be much hotter than the land far away. Scientists call this special place the urban heat island. It is one of the most studied things in modern towns. The effect is best at night. Fields in the country get cold fast. But streets and buildings keep giving out the heat they took during the day. For people in crowded places, this means help from the hot weather comes late or not at all.
+
+The main reason is what cities are made of. Concrete, asphalt and brick take in sunlight. They hold it much better than dirt or grass. Dark roads can get very hot. That heat goes back to the air for hours. Also, cities make their own heat. Cars, factories and air conditioners do this. These machines push warm air out to cool rooms inside. Tall buildings stop the wind. So the warm air stays stuck between them. Narrow streets have few open spaces. This makes things worse. There is little room for cold air from outside to move in. Pictures taken at night show these hot areas. They look like islands on a map. This is how the name was chosen.
+
+The results are not just uncomfortable but also dangerous. During hot weather waves, hospitals in busy city areas see more cases of dryness, heart issues and trouble breathing. This happens especially among older people living there. Higher heat levels also make people need more electricity. This can overload power lines at the exact time when families need them most. Also, warm air makes chemical reactions happen faster. These reactions create ground-level ozone. So air quality often gets worse on the hottest days of summer.
+
+Luckily, planners have many tools to fix this problem. Planting trees along roads gives shade and cools the air. Leaves release water which helps cool things down. Green roofs are covered with soil and plants. They keep buildings cooler and absorb rainwater at the same time. Some cities have started painting roofs and paths in light colors. These colors reflect sunlight instead of taking it in. None of these measures is expensive on its own. But together they can lower the temperature of a neighborhood by two or three degrees. This may be enough to save lives during the next heatwave. Cities such as Paris, Singapore and Melbourne have already published long-term cooling strategies that combine these approaches. They measure temperatures street by street. They identify the hottest neighborhoods. They direct money first to the places where vulnerable residents live. The benefits are greatest there because those people need help most. We must act now to protect everyone.
+
+
+===== STRESS-002 =====
+SOURCE (B2):
+Coral reefs cover less than one percent of the ocean floor, yet they support roughly a quarter of all marine species. They protect coastlines from storms, provide food for millions of people and attract tourists who bring income to small island nations. Because of this, scientists are deeply concerned about a process that has damaged reefs around the world over the last three decades. It is known as bleaching, and it can turn a colourful reef into a pale, lifeless landscape within a few weeks.
+
+To understand bleaching, it helps to know how corals live. A coral is actually a colony of tiny animals that build a hard skeleton around themselves. Inside their tissues live microscopic algae, which use sunlight to produce sugar and share most of it with their hosts. The algae also give corals their bright colours. This partnership works well under stable conditions, but it is surprisingly fragile. When the water becomes too warm, the algae start producing harmful chemicals, and the corals respond by pushing them out of their bodies. Scientists believe that a rise of only one or two degrees above the normal summer maximum is enough to trigger this reaction. Strong sunlight and calm, clear water make the stress even greater, which explains why shallow reefs are often the first to show signs of damage during a heatwave.
+
+Without their algae, corals lose both their colour and their main source of energy. If conditions return to normal quickly, the algae can come back and the coral may recover. However, if high ocean temperatures continue for more than a few weeks, the coral slowly starves and dies. Dead reefs are soon covered by seaweed, and the fish that depended on them for shelter and food disappear. Recovery, when it happens, can take ten years or longer.
+
+Mass bleaching events used to be rare, but they now occur almost every few years. The Great Barrier Reef in Australia, for example, experienced severe bleaching several times since 2016. Researchers are testing ways to help, such as breeding corals that tolerate heat and replanting damaged areas by hand. These projects are valuable, but most experts agree that they cannot replace the most important solution, which is reducing the greenhouse gas emissions that are warming the oceans in the first place. Some governments have also created marine protected areas, where fishing and coastal development are limited so that reefs face fewer additional pressures. Healthy reefs with plenty of fish and clean water appear to recover faster after bleaching, although no amount of local protection can make corals immune to steadily rising temperatures.
+
+BEFORE (A2+, composite 2.62):
+Coral reefs cover less than one percent of the ocean floor. They help many sea animals live there. This group holds about a quarter of all life in the sea. It guards the land from big storms. It gives food to millions of humans. It pulls tourists who bring money to small island places. Because of this, scientists worry very much. A bad thing has hurt reefs around the world for ten years. People call this process bleaching.
+
+It can change a colorful reef into a pale place in weeks. The place looks dead and empty then. To know about bleaching, you must know how corals live. A coral is a group of tiny animals. They build a hard bone around themselves. Inside their skin live precise little plants. These plants use sun to make sugar. They share most sugar with the animal host, which contains microscopic algae. The plants also give bright colors to the coral. This teamwork works well when things are steady. But it breaks easily under stress. When water gets too hot, the plants make bad chemicals. The corals push them out of their bodies. Scientists think a rise of one or two degrees is enough. Strong sun and clear calm water make stress worse. This shows why shallow reefs get hurt first during heat.
+
+Coral reefs need special algae to live well. Without these tiny plants, the coral loses its bright color. It also loses its main food source. If the water gets better fast, the algae can come back. The coral might get healthy again then. But hot ocean temperatures are a big problem. If the heat stays high for many weeks, the coral dies slowly. Dead reefs grow seaweed very quickly. Fish that need these places for safety and meals go away. Healing takes a long time, often ten years or more.
+
+Big bleaching events used to be rare things. Now they happen almost every few years. The Great Barrier Reef in Australia has had terrible bleaching many times since 2016. Scientists try new ways to help the sea life. They grow corals that can bear hot water. They also plant damaged spots by hand. These plans are good, but experts say we must stop warming the air first. We need to cut gas emissions that heat the seas. Some leaders made safe zones for the ocean. In these places, fishing and building on land are limited. This helps reefs face fewer bad pressures. Healthy reefs with many fish and clean water heal faster after bleaching. But no local help can stop corals from dying if the ocean gets too hot.
+
+AFTER (B1, composite 3.02):
+Coral reefs cover less than one percent of the ocean floor. They help many sea animals live there. These reefs protect land from big storms. They give food to millions of people. Tourists visit them too. This brings money to small island places. Scientists worry about a bad thing happening now. It is called bleaching. This makes colorful reefs look pale and sad in weeks.
+
+To know this, we must see how corals live. A coral is a group of tiny animals. They build hard shells around themselves. Tiny plants called algae live inside them. These plants use sun to make sugar. They share most sugar with the animals. The algae also give bright colors. This works well when things are calm. But it breaks easily when water gets too hot. Then the algae make bad chemicals. Corals push them out of their bodies. Scientists think a small rise in heat is enough. Just one or two degrees above summer max can start this. Strong sun and clear water make stress worse. This shows why shallow reefs hurt first during hot weather.
+
+Without their algae, corals lose both their colour and their main source of energy. If conditions return to normal quickly, the algae can come back and the coral may recover. However, if high ocean temperatures continue for more than a few weeks, the coral slowly starves and dies. Dead reefs are soon covered by seaweed, and the fish that depended on them for shelter and food disappear. Recovery, when it happens, can take ten years or longer.
+
+Mass bleaching events used to be rare, but they now occur almost every few years. The Great Barrier Reef in Australia, for example, experienced severe bleaching several times since 2016. Researchers are testing ways to help, such as breeding corals that tolerate heat and replanting damaged areas by hand. These projects are valuable, but most experts agree that they cannot replace the most important solution, which is reducing the greenhouse gas emissions that are warming the oceans in the first place. Some governments have also created marine protected areas, where fishing and coastal development are limited so that reefs face fewer additional pressures. Healthy reefs with plenty of fish and clean water appear to recover faster after bleaching, although no amount of local protection can make corals immune to steadily rising temperatures.
+
+
+===== STRESS-005 =====
+SOURCE (B2):
+Few people think about soil when they eat a meal, yet almost all of our food depends on a thin layer of earth at the surface of the land. This layer, called topsoil, contains most of the nutrients and living organisms that plants need to grow. It forms extremely slowly, often taking several hundred years to produce just a few centimetres. Because of this, soil is effectively a non-renewable resource on a human timescale, and losing it is a serious threat to future food production.
+
+Soil erosion happens when wind or water removes topsoil faster than it can be replaced. Natural erosion has always existed, but modern farming has greatly increased its speed. When fields are ploughed and left bare between harvests, nothing holds the soil in place. Heavy rain washes it into rivers, while strong winds blow it away during dry periods. Steep slopes, overgrazing by animals and the removal of hedges and trees make the problem even worse. In some regions, farmers have lost half of their topsoil within a few generations. The problem is not limited to poor countries with limited technology. In the 1930s, the American Great Plains suffered a disaster known as the Dust Bowl, when years of intensive ploughing followed by severe drought allowed giant storms to carry millions of tonnes of soil across the continent, forcing many families to abandon their farms.
+
+The effects are felt both on and off the farm. As fertile soil disappears, crops produce smaller harvests, and farmers must spend more money on chemical fertilisers to compensate. Meanwhile, the soil that is washed away does not simply vanish. It fills rivers and reservoirs with sediment, damages fish habitats and carries fertiliser into lakes, where it can cause harmful growths of algae.
+
+Fortunately, farmers have many ways to protect their land. Crop rotation, in which different plants are grown on the same field in different years, keeps the soil healthier and less exposed. Cover crops, such as clover or rye, are planted after the main harvest so that roots hold the earth together during winter. Some farmers have stopped ploughing altogether and plant seeds directly into the remains of the previous crop. These methods require planning and sometimes new equipment, but they help to ensure that the soil will still be productive for the next generation. Governments can support these changes by rewarding farmers who protect their soil, for example through payments or tax reductions. Research programmes that measure soil health and share the results with farmers are also valuable, because many farmers are willing to change their methods once they can see clear evidence that the new approach works on their own land.
+
+BEFORE (B1, composite 2.81):
+Few people think about the ground when they eat food. Yet almost all meals depend on a thin layer of earth at the surface. This layer is called topsoil. It holds most nutrients and life that plants need to grow. It forms very slowly. Making just a few centimeters takes hundreds of years. Because of this, soil is like a resource we cannot renew easily for humans. Losing it is a big threat to future food production.
+
+Soil erosion happens when wind or water removes topsoil faster than nature can replace it. Natural erosion has always existed before now. But modern farming greatly increased its speed. When fields are dug and left empty between harvests, nothing holds the soil in place. Heavy rain washes it into rivers. Strong winds blow it away during dry times. Steep slopes make the problem worse. Animals eating too much grass also hurts the land. Removing bushes and trees makes things even worse. In some places, farmers lost half their topsoil within a few generations. The problem is not just in poor countries with little technology. In the 1930s, the American Great Plains suffered a disaster known as the Dust Bowl. Years of digging followed by severe dry weather allowed giant storms to carry millions of tons of soil across the continent. This forced many families to leave their farms.
+
+The farm problems happen on the land and near it too. When good dirt goes away, plants give less food. Farmers pay more for chemicals to fix this bad state. At the same time, the earth that falls into water does not just disappear. It fills rivers and big lakes with sand. This hurts fish homes and moves chemicals to ponds.
+
+There, it makes bad green growth in the water. Good news is that farmers have many ways to help their land. They grow different crop rotation on the same field each year. This method keeps dirt healthy and safe from wind or rain. Other farmers plant cover crops after the main harvest ends. These roots hold the ground tight during cold winter months. Some people stop digging up the earth completely. They put new seeds directly into old plant remains. These ways need thought and sometimes new tools. But they help keep land useful for future families too. Leaders can help by paying farmers who guard their dirt well. They might give money or lower taxes as a reward. Study groups check how healthy the ground is. They share results with growers so they can learn. Many farmers are ready to change if they see proof. They want to try new ways that work on their own fields.
+
+AFTER (A2+, composite 2.68):
+Many people do not think about dirt when they eat food. Yet almost all our meals depend on a thin layer of earth at the surface. This layer is called topsoil. It holds most of the good things plants need to grow big and strong. It forms very slowly. Making just a few centimeters takes many hundreds of years. Because of this, dirt is like something we cannot make again in our lifetime. Losing it is a big danger for future food.
+
+Soil erosion happens when wind or water moves topsoil away faster than nature can fix it. Natural moving has always existed. But modern farming makes it go much faster. When fields are dug and left empty between crops, nothing holds the dirt in place. Heavy rain washes it into rivers. Strong winds blow it away during dry times. Steep hills make the problem worse. Animals eating too many plants also hurt the ground. Taking down trees and bushes makes things bad too. In some places, farmers lost half their topsoil in just a few generations. The problem is not only in poor countries with little technology. In the 1930s, the American Great Plains had a disaster called the Dust Bowl. Years of digging followed by very dry weather allowed big storms to carry millions of tons of dirt across the land. This made many families leave their farms because they could not grow food there anymore.
+
+The farm problems happen on the land and also nearby. When good dirt goes away, plants give less food. Farmers pay more for chemicals to fix this. The dirt that washes away does not disappear. It fills rivers with sand. This hurts fish homes. It carries chemicals into lakes.
+
+There, bad green growth starts. Good news is farmers have many ways to help. Crop rotation helps the land stay strong. Different plants grow in the field each year. Cover crops like clover or rye are planted after harvest. Roots hold the earth tight during winter. Some farmers stop ploughing. They plant seeds in old crop remains. These ways need thought and new tools. They help the land work well for children later. Governments can help by paying farmers who protect dirt. They give money or lower taxes. Research groups check dirt health. They share results with farmers. Many farmers want to change if they see proof. They see that new ways work on their own land.
+
+
+===== STRESS-011 =====
+SOURCE (B2):
+Every day, the human body is exposed to countless bacteria and viruses, yet most of them never make us ill. This is because the immune system works constantly to identify and destroy anything that does not belong in the body. It is a complex network of cells, tissues and chemical signals that has developed over millions of years. One of its most remarkable features is memory: once it has defeated a particular infection, it can often recognise the same threat years later and respond much faster than before. Understanding this ability is the key to understanding how modern medicine prevents many serious diseases.
+
+When a virus enters the body for the first time, the immune system needs time to respond. Special white blood cells examine the invader and begin producing antibodies, which are proteins shaped to attach to one particular target. Once antibodies attach to a virus, they can block it from entering cells or mark it for destruction by other immune cells. This first response usually takes one to two weeks, and during that time the person may become seriously ill. Afterwards, however, some of the cells involved survive as memory cells, ready to produce the right antibodies immediately if the same virus appears again.
+
+Vaccines take advantage of this memory without forcing people to suffer the disease itself. They contain a harmless version or part of a virus or bacterium, such as a weakened form, an inactive form or a single protein from its surface. Newer vaccines provide genetic instructions that allow the body's own cells to produce that protein for a short time. In each case, the immune system reacts as if a real infection were happening, creating antibodies and memory cells. Side effects such as a sore arm or a mild fever are signs that this training process is working.
+
+The benefits of vaccination extend beyond the individual. When a large share of a population is immune, a disease has difficulty spreading from person to person, because most of the people it meets are protected. This effect, known as herd immunity, also protects those who cannot be vaccinated, such as newborn babies or patients with weakened immune systems. The required share depends on how infectious the disease is; for measles, it is around ninety-five percent. When vaccination rates fall below that level, outbreaks can return quickly, as several countries have discovered in recent years. Public trust is therefore just as important as scientific progress, and clear, honest communication about both the benefits and the rare risks of vaccines helps people make informed decisions for themselves and their families.
+
+BEFORE (B1, composite 2.86):
+Every day, our body faces many germs and viruses, yet most do not make us sick. This happens because the immune system works all the time to find and kill anything that is not inside us. It is a big group of cells, parts and signs that grew over millions of years. One special thing about it is memory: once it kills a certain sickness, it can often see the same danger years later and answer much faster than before. Knowing this ability helps doctors stop many bad diseases today.
+
+When a virus enters our body for the first time, the immune system needs time to react. Special white blood cells look at the enemy and start making antibodies. These are proteins made to hold onto one specific target. Once antibodies hold onto a virus, they can stop it from going into cells or mark it for death by other immune parts. This first answer usually takes one to two weeks, and during that time the person may feel very unwell. After this, however, some of the cells stay alive as memory cells. They are ready to make the right antibodies right away if the same virus comes again.
+
+Vaccines take advantage of this memory without making people get sick from the disease. They hold a safe part of a virus or germ. This part can be weak, dead, or just one protein on the outside. Newer shots give genes so body cells make that protein briefly. In every case, the immune system acts like a real infection starts. It makes antibodies and memory cells. Small problems like a sore arm or low fever show the training works.
+
+Good results go beyond one person. When many people are safe from a sickness, it cannot move easily between folks. This is because most people it meets are protected. This effect is called herd immunity. It also helps those who cannot get shots. Examples are new babies or patients with weak immune systems. The needed number depends on how fast the sickness catches others. For measles, it is about ninety-five percent. When shot rates drop below that level, big returns can happen quickly. Many places have seen this in recent years. Public trust is very important too. Clear and honest talk helps families make good choices for themselves.
+
+AFTER (B1, composite 2.84):
+Every day, our body meets many germs and viruses, yet most do not make us sick. This happens because the immune system works all the time to find and stop things that are not inside us. It is a big group of cells, parts and messages that grew over millions of years. One special part is memory: after it wins a fight against a germ, it can see that same enemy again later and act much faster. Knowing this helps doctors stop many bad diseases today.
+
+When a virus comes in for the first time, the immune system needs time to answer. Special white blood cells look at the invader and start making antibodies. These are proteins made to hold onto one specific target. Once they hold on to a virus, they can stop it from going into cells or mark it for death by other cells. This first answer usually takes one to two weeks, and during that time the person might get very ill. After that, some of the cells stay alive as memory cells. They are ready to make the right antibodies right away if the same virus comes again.
+
+Vaccines take advantage of this memory without making people feel bad from the sickness. They hold a safe part or copy of a germ like a virus. This can be a weak form, a dead form, or just one protein on its skin. New kinds give genes so body cells make that protein for a while. In every case, the immune system acts like a real attack is happening. It makes antibodies and memory cells to fight back. Small problems like a sore arm or a low fever show this training works well.
+
+Good results go past just one person. When many people in a group are safe from sickness, the disease finds it hard to move from one body to another. This happens because most folks it meets are protected. This effect is called herd immunity. It also helps those who cannot get shots, like new babies or sick patients with weak defenses. The needed number changes based on how fast the sickness moves. For measles, it is about ninety-five percent. When fewer people get shots than this, big problems can come back fast. Many places have seen this happen lately. So believing in science is as key as learning facts. Talking clearly about good points and rare risks helps families make smart choices for themselves.
+
+
+===== STRESS-012 =====
+SOURCE (B2):
+Few objects in the universe capture the public imagination as strongly as black holes. They appear in films, novels and popular science programmes, often as mysterious tunnels to other worlds. The reality is in some ways even stranger than fiction. A black hole is a region of space where matter has been squeezed into such a small volume that nothing, not even light, can escape from it. For much of the twentieth century, many physicists doubted that such objects could really exist. Today, however, astronomers have collected overwhelming evidence that they are common throughout the universe.
+
+The key to understanding black holes is gravity. Every object with mass pulls other objects towards it, and the more mass is concentrated in a small space, the stronger that pull becomes near its surface. To escape from Earth, a rocket must travel at about eleven kilometres per second. If the Earth were compressed to the size of a small coin while keeping the same mass, the speed needed to escape would exceed the speed of light. Because nothing can travel faster than light, nothing could escape at all. Most black holes form in a similar way, when very large stars run out of fuel and collapse under their own weight.
+
+The boundary around a black hole is called the event horizon. It is not a solid surface but a point of no return: anything that crosses it can never come back out or send a signal to the outside world. Outside the event horizon, however, black holes can be surprisingly bright. Gas and dust that fall towards them are heated to millions of degrees as they spiral inwards, producing powerful X-rays. At the centre of most large galaxies, including our own Milky Way, there is a supermassive black hole with a mass of millions or even billions of suns.
+
+For decades, astronomers could only study black holes indirectly, by observing their effects on nearby stars and gas. In 2019, an international team published the first image of the shadow of a black hole, located in a galaxy fifty-five million light years away. To achieve this, they combined data from radio telescopes across the world, effectively creating a single telescope as large as the Earth. A few years earlier, scientists had also detected gravitational waves, tiny ripples in space produced when two black holes collide. Together, these discoveries have opened a completely new window onto the most extreme objects in nature.
+
+BEFORE (B1, composite 2.75):
+Few things in the world make people think about black holes. We see them in movies, books and shows about science. These stories often show dark paths to other places. The real world is strange too. A black hole is an area where matter gets very small. Nothing can leave this place. Not even light can go out. For a long time, scientists did not believe these things existed. Now, we have many proofs that they are everywhere.
+
+Gravity helps us understand black holes. Every thing with weight pulls other things near it. If you put a lot of weight in a small space, the pull gets very strong. To leave Earth, a ship must go fast. It needs to go eleven km per second. If Earth became small like a coin but kept its weight, the speed needed would be too high. Nothing can go faster than light. So nothing could get out. Most black holes start when big stars run out of fuel. Then they fall down under their own weight.
+
+The edge around black holes is called the event horizon. It is not a good surface but a point of no return. Anything that crosses it can never come back out or send a sign to the world. Outside the event horizon, however, black holes can be surprisingly bright. Gas and dust that fall towards them are heated to millions of degrees as they spiral inwards. This makes powerful X-rays appear. At the centre of most large galaxies, including our own Milky Way, there is a very big black hole. It has a lot of weight like millions or even billions of suns.
+
+For ten years, astronomers could only study black holes indirectly. They did this by watching their effects on nearby stars and gas. In 2019, an international team published the first image of the shadow of a black hole. This black hole was located in a galaxy fifty-five million light years away. To achieve this, they combined data from radio telescopes across the world. They made one big telescope as large as the Earth. A few years earlier, scientists had also found tiny waves in space. These waves happen when two black holes hit each other. Together, these discoveries have opened a completely new window onto the most extreme objects in nature.
+
+AFTER (A2+, composite 2.35):
+Few things in the sky make people think much like black holes. We see them in movies, books and shows about science. The truth is strange even more than stories say. A black hole is a place where matter gets very small so nothing can leave it. Not light can go out either. Many scientists did not believe these places were real for a long time. Now, we know they are everywhere in space. Gravity helps us understand them well.
+
+Every thing with weight pulls other things near it. If more weight is in one spot, the pull gets very strong. To leave Earth, a ship must go fast. About eleven kilometers per second is needed. If Earth became small like a coin but kept its weight, the speed would be too high for light. Nothing can go faster than light, so nothing leaves. Many black holes start when big stars run out of fuel and fall down. This happens in a similar way to other places. We study them because they are very important.
+
+The event horizon is the line around black holes. It is not a hard surface. It is a point of no return. Nothing can come back out once it crosses this line. You cannot send a signal to the outside world from there. However, black holes look very bright when you are far away. Gas and dust fall towards them. They get very hot as they spin inwards. This makes powerful X-rays. Many large galaxies have a big black hole at their center.
+
+Our own Milky Way has one too. It is huge. For many years, scientists studied black holes indirectly. They watched nearby stars and gas. In 2019, a team made the first picture of a black hole shadow. The galaxy was far away. They used radio telescopes from all over the world. These worked like one big telescope as large as Earth. Before that, they found tiny waves in space. Two black holes collided to make these waves. These findings help us see extreme things in nature.
+

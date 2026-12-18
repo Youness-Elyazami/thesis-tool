@@ -10,6 +10,8 @@ anyone uses it. There are three conditions: `control` (the source text, unchange
 
 ## Frozen guardrails (never change)
 - The tag `thesis-frozen-v1` (a71cdf2).
+- The Session 4b freeze commit `a7e5ec0` (replaces `53b044a`) is the code Session 5 uses.
+  Any later `src/` change needs new check runs into new folders.
 - The CEFR composite weights, cut-offs and calibration shift.
 - Model options: temperature 0.15, seed 42.
 - The three conditions. The control condition stays word for word.

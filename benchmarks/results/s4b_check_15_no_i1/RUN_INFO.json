@@ -1,0 +1,36 @@
+{
+  "commit_recorded_by_runner": "a7e5ec0",
+  "freeze_commit": "a7e5ec09b6e4538655d81b38f47a2b35fc3d3166",
+  "head_when_info_written": "a7e5ec09b6e4538655d81b38f47a2b35fc3d3166",
+  "note": "Session 4b AFTER run: 15 passages, experimental_without_i_plus_1, base A2 (--target-level A2), qwen3.5:9b, auto-explain off, at the Session 4b freeze commit with src/ unchanged. Development check on the tuning corpus, not thesis evidence.",
+  "settings": {
+    "condition": "experimental_without_i_plus_1",
+    "target_level": "A2",
+    "model": "qwen3.5:9b",
+    "corpus": "b2_stress_100.json",
+    "commit": "a7e5ec0",
+    "auto_explain": false,
+    "limit": 15
+  },
+  "passages_done": 15,
+  "failures": [],
+  "ollama_version": "0.40.22",
+  "model": "qwen3.5:9b",
+  "model_digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+  "model_quantization": "Q4_K_M",
+  "model_options": {
+    "temperature": 0.15,
+    "seed": 42,
+    "num_ctx": 2048,
+    "num_predict": "max(256, 2.5 x source words)",
+    "keep_alive": "15m",
+    "think": false
+  },
+  "max_attempts": 2,
+  "gpu_cpu_split": "100% GPU",
+  "ollama_ps": "qwen3.5:9b    56671c2ab938    5.5 GB    100% GPU     2048       llamacpp    14 minutes from now",
+  "date_utc": "2026-12-18T22:36:57+00:00",
+  "operating_system": "Windows 11",
+  "server": "local",
+  "hardware": "RTX 3070, 16 GB RAM"
+}
