@@ -1,6 +1,7 @@
 import csv
 import io
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import httpx
@@ -9,9 +10,11 @@ import pytest
 from pydantic import ValidationError
 
 from fakes import FakeOllama, FakeSynset, FakeWordNet, use_corpora
+from thesis_tool import adapter as adapter_module
 from thesis_tool.adapter import (
     MAX_ATTEMPTS,
     MAX_BLOCK_WORDS,
+    MAX_PROMPT_MWES,
     MAX_SOURCE_WORDS,
     MODELS,
     NEGATION,
@@ -34,7 +37,7 @@ from thesis_tool.adapter import (
     word_count,
 )
 from thesis_tool.meaning_checks import Loss
-from thesis_tool.profiler import GRANULAR_LEVELS, american_spelling, get_profiler
+from thesis_tool.profiler import GRANULAR_LEVELS, _corpus, american_spelling, get_profiler
 from thesis_tool.storage import HEADER, StudyStore
 
 # 20 words. dog/plan A1, abandon B1, plausible C1, meticulous C2.
@@ -3557,3 +3560,61 @@ def test_ranking_delivers_the_attempt_that_kept_the_caution(profiler):
                     text=CAUTIOUS, level=None)
 
     assert result.adapted_text.startswith("Perhaps")
+
+
+# --- fixed expressions WordNet misses; uncertainty in the prompt (Session 3) ---
+
+TRACE = (
+    "The old town vanished without a trace, and nobody kept track of the people who "
+    "worked behind the scenes there."
+)
+
+
+def test_fixed_expressions_wordnet_misses_are_detected_on_lemmas(profiler):
+    found = {m.phrase: m for m in profiler.mwe_profile(TRACE).expressions}
+
+    assert {"without a trace", "keep track of", "behind the scene"} <= found.keys()
+    assert found["keep track of"].surface == "kept track of"  # inflected in the text
+
+
+def test_fixed_expressions_are_named_without_definitions(profiler):
+    _, client = run(profiler, [reply(TRACE)] * 2, text=TRACE, level=None)
+
+    line = prompt_line(client, "IDIOMS AND PHRASAL VERBS")
+    assert "without a trace" in line and "kept track of" in line
+    assert "leaving nothing behind" not in client.prompt()  # the screen-only definition
+
+
+def test_fixed_expressions_keep_the_limit_per_prompt(profiler):
+    text = (
+        "It came out of nowhere and cost an arm and a leg. It was the last straw and "
+        "the tip of the iceberg. We were in hot water, on thin ice and in the same "
+        "boat, so we kept a low profile."
+    )
+    _, client = run(profiler, [reply(text)] * 2, text=text, level=None)
+
+    listed = prompt_line(client, "IDIOMS AND PHRASAL VERBS").split(": ", 1)[1]
+    assert len(listed.split("; ")) == MAX_PROMPT_MWES
+
+
+def test_fixed_expression_file_documents_source_and_licence_and_misses_wordnet():
+    data = json.loads(
+        (Path(adapter_module.__file__).parent / "data" / "fixed_expressions.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    entries = data["expressions"]
+
+    assert data["_source"] and data["_licence"]
+    assert 90 <= len(entries) <= 130 and entries[0]["phrase"] == "without a trace"
+    assert all(e["phrase"] and e["pos"] in "nvar" and e["definition"] for e in entries)
+    wordnet = _corpus("wordnet")
+    names = {name.replace("_", " ") for name in wordnet.all_lemma_names()}
+    assert not [e["phrase"] for e in entries if e["phrase"] in names]
+
+
+def test_prompt_names_uncertainty_in_the_existing_preservation_line(profiler):
+    _, client = run(profiler, [reply(REWRITE)] * 2)
+
+    [line] = [l for l in client.prompt().splitlines() if l.startswith("Preserve")]
+    assert "uncertainty (may, might)" in line

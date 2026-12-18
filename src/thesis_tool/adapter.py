@@ -2676,8 +2676,9 @@ class Adapter:
             f"Target CEFR level: {target}{half} ({LEVEL_GUIDES[base]}).",
             f"Length: between {low} and {high} words (the source has {original}).",
             "Keep the meaning, facts and paragraph breaks. Add no new information.",
-            "Preserve negations, tense and emotional polarity: keep every not, never, "
-            "no and without, and keep every negated statement negated, never turning "
+            "Preserve negations, tense and emotional polarity, and uncertainty (may, "
+            "might): keep every not, never, no and without, keep every hedge, and keep "
+            "every negated statement negated, never turning "
             '"didn\'t stop" into "failed to" or "didn\'t like" into "disliked".',
             "Paraphrase: restructure the sentences in your own words; never copy "
             "sentences from the source verbatim.",

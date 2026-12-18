@@ -1,0 +1,562 @@
+{
+ "_about": "Common English fixed expressions that WordNet 3.0 lacks, matched on spaCy lemmas as multi-word expressions (thesis_tool.profiler). The rewriting prompt names a match WITHOUT its definition (Session 1 decision); the definition is shown to the researcher only.",
+ "_source": "Compiled for STAT on 18 December 2026 from general knowledge of everyday English idiom, not copied from any published idiom list or dictionary. Each candidate was kept only if WordNet 3.0 (the bundled NLTK copy) has no lemma with the same words. Definitions are original paraphrases written for this file. 'out of this world' and 'drive through' were carried over from EXTRA_MWES in profiler.py.",
+ "_licence": "Original work of the STAT project; distributed under the same terms as the rest of this repository. No third-party content.",
+ "expressions": [
+  {
+   "phrase": "without a trace",
+   "pos": "r",
+   "definition": "leaving nothing behind"
+  },
+  {
+   "phrase": "at the end of the day",
+   "pos": "r",
+   "definition": "when everything is considered"
+  },
+  {
+   "phrase": "once in a blue moon",
+   "pos": "r",
+   "definition": "very rarely"
+  },
+  {
+   "phrase": "break the ice",
+   "pos": "v",
+   "definition": "start a friendly conversation"
+  },
+  {
+   "phrase": "cost an arm and a leg",
+   "pos": "v",
+   "definition": "cost a very large amount of money"
+  },
+  {
+   "phrase": "the last straw",
+   "pos": "n",
+   "definition": "the final problem that makes a situation unbearable"
+  },
+  {
+   "phrase": "tip of the iceberg",
+   "pos": "n",
+   "definition": "a small visible part of a much bigger problem"
+  },
+  {
+   "phrase": "drop in the ocean",
+   "pos": "n",
+   "definition": "an amount too small to make a difference"
+  },
+  {
+   "phrase": "in hot water",
+   "pos": "a",
+   "definition": "in trouble"
+  },
+  {
+   "phrase": "on the verge of",
+   "pos": "r",
+   "definition": "very close to doing or becoming something"
+  },
+  {
+   "phrase": "in the wake of",
+   "pos": "r",
+   "definition": "following and because of an event"
+  },
+  {
+   "phrase": "out of nowhere",
+   "pos": "r",
+   "definition": "suddenly and from no clear place"
+  },
+  {
+   "phrase": "behind the scenes",
+   "pos": "r",
+   "definition": "in secret, where the public cannot see"
+  },
+  {
+   "phrase": "at the heart of",
+   "pos": "r",
+   "definition": "at the most important part of"
+  },
+  {
+   "phrase": "matter of time",
+   "pos": "n",
+   "definition": "certain to happen soon"
+  },
+  {
+   "phrase": "make ends meet",
+   "pos": "v",
+   "definition": "have just enough money to live"
+  },
+  {
+   "phrase": "come true",
+   "pos": "v",
+   "definition": "really happen as hoped"
+  },
+  {
+   "phrase": "bring to light",
+   "pos": "v",
+   "definition": "make known"
+  },
+  {
+   "phrase": "set foot in",
+   "pos": "v",
+   "definition": "enter a place"
+  },
+  {
+   "phrase": "go hand in hand",
+   "pos": "v",
+   "definition": "happen together"
+  },
+  {
+   "phrase": "sink or swim",
+   "pos": "v",
+   "definition": "succeed or fail without help"
+  },
+  {
+   "phrase": "the bottom line",
+   "pos": "n",
+   "definition": "the most important fact"
+  },
+  {
+   "phrase": "blessing in disguise",
+   "pos": "n",
+   "definition": "something that seems bad but turns out good"
+  },
+  {
+   "phrase": "against all odds",
+   "pos": "r",
+   "definition": "although success seemed very unlikely"
+  },
+  {
+   "phrase": "out of breath",
+   "pos": "a",
+   "definition": "breathing hard after effort"
+  },
+  {
+   "phrase": "in short supply",
+   "pos": "a",
+   "definition": "scarce"
+  },
+  {
+   "phrase": "on the brink of",
+   "pos": "r",
+   "definition": "very near to something, usually bad"
+  },
+  {
+   "phrase": "on the move",
+   "pos": "a",
+   "definition": "travelling or changing place"
+  },
+  {
+   "phrase": "at the mercy of",
+   "pos": "r",
+   "definition": "without protection against"
+  },
+  {
+   "phrase": "beyond repair",
+   "pos": "a",
+   "definition": "too damaged to be fixed"
+  },
+  {
+   "phrase": "lend a hand",
+   "pos": "v",
+   "definition": "help"
+  },
+  {
+   "phrase": "make room for",
+   "pos": "v",
+   "definition": "give space to"
+  },
+  {
+   "phrase": "make way for",
+   "pos": "v",
+   "definition": "allow something new to replace something"
+  },
+  {
+   "phrase": "keep track of",
+   "pos": "v",
+   "definition": "follow and record"
+  },
+  {
+   "phrase": "keep pace with",
+   "pos": "v",
+   "definition": "move or develop as fast as"
+  },
+  {
+   "phrase": "take its toll",
+   "pos": "v",
+   "definition": "cause damage over time"
+  },
+  {
+   "phrase": "take the lead",
+   "pos": "v",
+   "definition": "go ahead of others"
+  },
+  {
+   "phrase": "lose ground",
+   "pos": "v",
+   "definition": "fall behind"
+  },
+  {
+   "phrase": "break new ground",
+   "pos": "v",
+   "definition": "do something never done before"
+  },
+  {
+   "phrase": "go missing",
+   "pos": "v",
+   "definition": "become lost"
+  },
+  {
+   "phrase": "keep in mind",
+   "pos": "v",
+   "definition": "remember and consider"
+  },
+  {
+   "phrase": "at the crack of dawn",
+   "pos": "r",
+   "definition": "very early in the morning"
+  },
+  {
+   "phrase": "far cry from",
+   "pos": "n",
+   "definition": "very different from"
+  },
+  {
+   "phrase": "double-edged sword",
+   "pos": "n",
+   "definition": "something with both good and bad effects"
+  },
+  {
+   "phrase": "race against time",
+   "pos": "n",
+   "definition": "a hurry to finish before it is too late"
+  },
+  {
+   "phrase": "the lion's share",
+   "pos": "n",
+   "definition": "the largest part"
+  },
+  {
+   "phrase": "the big picture",
+   "pos": "n",
+   "definition": "the situation as a whole"
+  },
+  {
+   "phrase": "by the book",
+   "pos": "r",
+   "definition": "exactly according to the rules"
+  },
+  {
+   "phrase": "by leaps and bounds",
+   "pos": "r",
+   "definition": "very quickly"
+  },
+  {
+   "phrase": "in the blink of an eye",
+   "pos": "r",
+   "definition": "very quickly"
+  },
+  {
+   "phrase": "in the same boat",
+   "pos": "a",
+   "definition": "in the same difficult situation"
+  },
+  {
+   "phrase": "in the spotlight",
+   "pos": "a",
+   "definition": "receiving a lot of public attention"
+  },
+  {
+   "phrase": "on thin ice",
+   "pos": "a",
+   "definition": "in a risky situation"
+  },
+  {
+   "phrase": "on the same page",
+   "pos": "a",
+   "definition": "agreeing about something"
+  },
+  {
+   "phrase": "on the rise",
+   "pos": "a",
+   "definition": "increasing"
+  },
+  {
+   "phrase": "over the moon",
+   "pos": "a",
+   "definition": "extremely happy"
+  },
+  {
+   "phrase": "all ears",
+   "pos": "a",
+   "definition": "listening carefully"
+  },
+  {
+   "phrase": "hit the headlines",
+   "pos": "v",
+   "definition": "become big news"
+  },
+  {
+   "phrase": "make headlines",
+   "pos": "v",
+   "definition": "become big news"
+  },
+  {
+   "phrase": "lose track of",
+   "pos": "v",
+   "definition": "stop knowing where something is"
+  },
+  {
+   "phrase": "lose touch with",
+   "pos": "v",
+   "definition": "stop being in contact with"
+  },
+  {
+   "phrase": "get the hang of",
+   "pos": "v",
+   "definition": "learn how to do something"
+  },
+  {
+   "phrase": "give the green light",
+   "pos": "v",
+   "definition": "give permission"
+  },
+  {
+   "phrase": "hit the nail on the head",
+   "pos": "v",
+   "definition": "say exactly the right thing"
+  },
+  {
+   "phrase": "miss the boat",
+   "pos": "v",
+   "definition": "lose an opportunity"
+  },
+  {
+   "phrase": "pave the way",
+   "pos": "v",
+   "definition": "make something possible later"
+  },
+  {
+   "phrase": "raise the bar",
+   "pos": "v",
+   "definition": "set a higher standard"
+  },
+  {
+   "phrase": "stand the test of time",
+   "pos": "v",
+   "definition": "stay good or useful for a long time"
+  },
+  {
+   "phrase": "run its course",
+   "pos": "v",
+   "definition": "continue to its natural end"
+  },
+  {
+   "phrase": "go the extra mile",
+   "pos": "v",
+   "definition": "make more effort than expected"
+  },
+  {
+   "phrase": "take a back seat",
+   "pos": "v",
+   "definition": "become less important"
+  },
+  {
+   "phrase": "take the plunge",
+   "pos": "v",
+   "definition": "decide to do something risky"
+  },
+  {
+   "phrase": "weather the storm",
+   "pos": "v",
+   "definition": "survive a difficult time"
+  },
+  {
+   "phrase": "burn the midnight oil",
+   "pos": "v",
+   "definition": "work late into the night"
+  },
+  {
+   "phrase": "in the pipeline",
+   "pos": "a",
+   "definition": "being planned or developed"
+  },
+  {
+   "phrase": "on the horizon",
+   "pos": "a",
+   "definition": "likely to happen soon"
+  },
+  {
+   "phrase": "behind closed doors",
+   "pos": "r",
+   "definition": "in private"
+  },
+  {
+   "phrase": "here to stay",
+   "pos": "a",
+   "definition": "permanent"
+  },
+  {
+   "phrase": "easier said than done",
+   "pos": "a",
+   "definition": "harder to do than to say"
+  },
+  {
+   "phrase": "at a snail's pace",
+   "pos": "r",
+   "definition": "very slowly"
+  },
+  {
+   "phrase": "no wonder",
+   "pos": "r",
+   "definition": "it is not surprising"
+  },
+  {
+   "phrase": "second to none",
+   "pos": "a",
+   "definition": "the best"
+  },
+  {
+   "phrase": "few and far between",
+   "pos": "a",
+   "definition": "rare"
+  },
+  {
+   "phrase": "at odds with",
+   "pos": "a",
+   "definition": "in disagreement with"
+  },
+  {
+   "phrase": "back to square one",
+   "pos": "r",
+   "definition": "back to the beginning"
+  },
+  {
+   "phrase": "game changer",
+   "pos": "n",
+   "definition": "something that changes a situation completely"
+  },
+  {
+   "phrase": "elephant in the room",
+   "pos": "n",
+   "definition": "an obvious problem no one mentions"
+  },
+  {
+   "phrase": "slippery slope",
+   "pos": "n",
+   "definition": "a first step that leads to worse things"
+  },
+  {
+   "phrase": "other side of the coin",
+   "pos": "n",
+   "definition": "the opposite view of the same situation"
+  },
+  {
+   "phrase": "hold the key to",
+   "pos": "v",
+   "definition": "be the thing that explains or solves something"
+  },
+  {
+   "phrase": "hot topic",
+   "pos": "n",
+   "definition": "a subject that many people discuss"
+  },
+  {
+   "phrase": "at a crossroads",
+   "pos": "a",
+   "definition": "at the point of an important choice"
+  },
+  {
+   "phrase": "icing on the cake",
+   "pos": "n",
+   "definition": "something good added to something already good"
+  },
+  {
+   "phrase": "level playing field",
+   "pos": "n",
+   "definition": "a situation that is fair for everyone"
+  },
+  {
+   "phrase": "keep a low profile",
+   "pos": "v",
+   "definition": "avoid attention"
+  },
+  {
+   "phrase": "make a splash",
+   "pos": "v",
+   "definition": "attract a lot of attention"
+  },
+  {
+   "phrase": "steal the show",
+   "pos": "v",
+   "definition": "get the most attention"
+  },
+  {
+   "phrase": "go viral",
+   "pos": "v",
+   "definition": "spread very quickly online"
+  },
+  {
+   "phrase": "out of the woods",
+   "pos": "a",
+   "definition": "out of danger"
+  },
+  {
+   "phrase": "make or break",
+   "pos": "a",
+   "definition": "deciding success or failure"
+  },
+  {
+   "phrase": "ins and outs",
+   "pos": "n",
+   "definition": "all the details"
+  },
+  {
+   "phrase": "root of the problem",
+   "pos": "n",
+   "definition": "the basic cause of a problem"
+  },
+  {
+   "phrase": "at the forefront of",
+   "pos": "r",
+   "definition": "in the leading position in"
+  },
+  {
+   "phrase": "on the front line",
+   "pos": "r",
+   "definition": "in the place of greatest danger or activity"
+  },
+  {
+   "phrase": "by a wide margin",
+   "pos": "r",
+   "definition": "by a large amount"
+  },
+  {
+   "phrase": "behind the times",
+   "pos": "a",
+   "definition": "old-fashioned"
+  },
+  {
+   "phrase": "in the eyes of",
+   "pos": "r",
+   "definition": "in the opinion of"
+  },
+  {
+   "phrase": "on a shoestring",
+   "pos": "r",
+   "definition": "with very little money"
+  },
+  {
+   "phrase": "at the drop of a hat",
+   "pos": "r",
+   "definition": "immediately, without hesitation"
+  },
+  {
+   "phrase": "out of this world",
+   "pos": "a",
+   "definition": "extremely good"
+  },
+  {
+   "phrase": "drive through",
+   "pos": "n",
+   "definition": "a place where you buy food from your car"
+  }
+ ]
+}

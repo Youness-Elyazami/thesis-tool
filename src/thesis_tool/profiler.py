@@ -1,5 +1,6 @@
 """Offline text profiler: CEFR diagnosis, baseline coverage and i+1 target words."""
 
+import json
 import math
 import re
 import sys
@@ -73,10 +74,15 @@ PRIOR_WEIGHT = 0.5  # one overlapping word outweighs the SemCor prior of a rare 
 # Multi-word lexemes: contiguous WordNet lemmas of 2-5 words, plus phrasal verbs.
 MWE_LENGTHS = range(2, 6)
 WORDNET_POS_NAMES = {"n": "NOUN", "v": "VERB", "a": "ADJ", "s": "ADJ", "r": "ADV"}
-# Common expressions that WordNet 3.0 lacks: phrase -> (WordNet POS, definition).
-EXTRA_MWES = {
-    "out of this world": ("a", "extremely good"),
-    "drive through": ("n", "a place where you buy food from your car"),
+# Common fixed expressions that WordNet 3.0 lacks ("without a trace"), with their
+# source and licence: phrase as written -> (WordNet POS, definition for the screen).
+FIXED_EXPRESSIONS = {
+    entry["phrase"]: (entry["pos"], entry["definition"])
+    for entry in json.loads(
+        (Path(__file__).resolve().parent / "data" / "fixed_expressions.json").read_text(
+            encoding="utf-8"
+        )
+    )["expressions"]
 }
 # WordNet lexicographer files of nouns a learner can picture: people, foods, objects.
 CONCRETE_LEXNAMES = {
@@ -731,6 +737,13 @@ class LexicalProfiler:
         _corpus("wordnet")  # loaded before requests arrive on several threads
         self._mwe_index: tuple[object, PhraseMatcher] | None = None  # built on first use
         self._mwe_lock = threading.Lock()
+        # Matched on lemmas, so each fixed expression is keyed by its own lemmas.
+        self._fixed = {
+            " ".join(token.lemma_.lower() for token in doc): entry
+            for doc, entry in zip(
+                self._nlp.pipe(FIXED_EXPRESSIONS), FIXED_EXPRESSIONS.values()
+            )
+        }
         self._add_gazetteer()
 
     def _add_gazetteer(self) -> None:
@@ -1020,11 +1033,11 @@ class LexicalProfiler:
         return senses
 
     def _phrase_sense(self, window: list[Token]) -> Sense | None:
-        """Sense of a multi-word lexeme that WordNet (or EXTRA_MWES) lists, else None."""
+        """Sense of a multi-word lexeme that WordNet (or FIXED_EXPRESSIONS) lists, else None."""
         if (wordnet := _corpus("wordnet")) is None:
             return None
         phrase = " ".join(token.lemma_.lower() for token in window)
-        if extra := EXTRA_MWES.get(phrase):
+        if extra := self._fixed.get(phrase):
             letter, definition = extra
             return Sense(
                 pos=WORDNET_POS_NAMES[letter],
@@ -1098,14 +1111,14 @@ class LexicalProfiler:
                         and all(part.isalpha() for part in parts)
                     }
                 matcher = PhraseMatcher(self._nlp.vocab, attr="LOWER")
-                matcher.add("MWE", list(self._nlp.tokenizer.pipe(sorted(names | EXTRA_MWES.keys()))))
+                matcher.add("MWE", list(self._nlp.tokenizer.pipe(sorted(names | self._fixed.keys()))))
                 self._mwe_index = wordnet, matcher
             return self._mwe_index[1]
 
     def _mwe_entry(self, wordnet, phrase: str, pos: str | None = None) -> tuple[str, str] | None:
         """(WordNet POS, definition) of a phrase's commonest sense, if it is listed."""
-        if phrase in EXTRA_MWES:
-            return EXTRA_MWES[phrase]
+        if phrase in self._fixed:
+            return self._fixed[phrase]
         with WORDNET_LOCK:
             senses = wordnet.synsets(phrase.replace(" ", "_"), pos=pos)
             return (senses[0].pos(), neutral_definition(senses[0])) if senses else None
@@ -1157,7 +1170,7 @@ class LexicalProfiler:
             ):
                 continue
             entry = self._mwe_entry(wordnet, span.text)
-            if entry and span.text not in EXTRA_MWES:
+            if entry and span.text not in self._fixed:
                 with WORDNET_LOCK:
                     commonest = wordnet.synsets(span.text.replace(" ", "_"))[0]
                     if self._compositional(list(tokens), commonest):
