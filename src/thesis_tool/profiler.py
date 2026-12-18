@@ -102,8 +102,6 @@ NOT_GLOSS_OPENERS = frozenset(
     "she then there they this though unless until we when where whereas which while "
     "who yet you".split()
 )
-HINT_SENSES = 3 # synonym hints come from a word's commonest senses
-HINT_MIN_ZIPF = 4.0  # rarer synonyms would not help a learner
 
 # NGSL and NAWL word families, one per line, in ngsl.csv and nawl.csv.
 WORDLIST_DIR = Path(__file__).resolve().parent / "wordlists"
@@ -927,57 +925,6 @@ class LexicalProfiler:
         if level is None or zipf >= EVERYDAY_ZIPF:
             return infer_level_from_zipf(zipf), zipf, True
         return level, zipf, False
-
-    def synonym_hints(
-        self, text: str, lemmas: Iterable[str], target: str, limit: int = 2
-    ) -> dict[str, list[str]]:
-        """Up to `limit` same-sense WordNet synonyms within the target's band.
-
-        Offered only if cefrpy lists the word at or below the band, it is at least as
-        frequent as the word it replaces, and the shared sense is one of that word's
-        commonest too. The frequency test catches part-of-speech ratings that cefrpy
-        sets too low, which suggested "subsequent" and "advanced" for "later". Never
-        a broader (hypernym) word, which would bleach a specific noun into "person"
-        or "thing". Empty without WordNet.
-        """
-        if (wordnet := _corpus("wordnet")) is None:
-            return {}
-        ceiling = CEFRLevel.from_str(target.removesuffix("+"))
-        wanted = set(lemmas)
-        hints: dict[str, list[str]] = {}
-        for token in self.tokens(text):
-            lemma = token.lemma_.lower()
-            if lemma not in wanted or lemma in hints or token.pos_ not in CONTENT_POS:
-                continue
-            found: list[str] = []
-            floor = max(HINT_MIN_ZIPF, self.lookup(lemma, token.pos_)[1])
-            for word in self._related_words(wordnet, lemma, token.pos_):
-                level, zipf, is_inferred = self.lookup(word, token.pos_)
-                if not is_inferred and level <= ceiling and zipf >= floor:
-                    found.append(word)
-                    if len(found) == limit:
-                        break
-            if found:
-                hints[lemma] = found
-        return hints
-
-    def _related_words(self, wordnet, lemma: str, pos: str) -> list[str]:
-        """Synonyms (adjectives: and similar words), commonest sense first."""
-        letter = WORDNET_POS[pos]
-        with WORDNET_LOCK:
-            return list(
-                dict.fromkeys(
-                    word
-                    for sense in wordnet.synsets(lemma, pos=letter)[:HINT_SENSES]
-                    for synset in (sense, *(sense.similar_tos() if pos == "ADJ" else ()))
-                    for word in synset.lemma_names()
-                    # Multiword entries ("give_up") and names cannot be rated.
-                    if word != lemma
-                    and word.isalpha()
-                    and word.islower()
-                    and synset in wordnet.synsets(word, pos=letter)[:HINT_SENSES]
-                )
-            )
 
     @lru_cache(maxsize=8192)  # noqa: B019 - one profiler lives for the whole process
     def _signature(self, synset) -> frozenset[str]:

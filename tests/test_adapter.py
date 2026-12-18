@@ -1633,37 +1633,23 @@ def test_a_choppy_source_sets_no_sentence_floor(profiler):
     assert not any("shorter than the target allows" in w for w in result.warnings)
 
 
-# --- corpus-backed synonym hints ---
+# --- no automatic synonyms (Session 4b) ---
 
 
-def test_retry_offers_verified_synonyms_for_words_above_target(profiler, monkeypatch):
-    senses = [FakeSynset(["abandon", "leave", "never_mind"], [FakeSynset(["go"])])]
+def test_no_synonym_suggestion_reaches_any_prompt(profiler, monkeypatch):
+    # WordNet groups different meanings: "hire" -> "rent" was once offered at A2.
+    senses = [FakeSynset(["abandon", "leave", "give_up"], [FakeSynset(["go"])])]
     use_corpora(monkeypatch, wordnet=FakeWordNet({("abandon", "v"): senses}))
 
     _, client = run(profiler, [reply(OVER), reply(WITHIN)], level="A2+")
 
-    assert "abandon (B1) [try: leave]" in client.prompt(1)
-    assert "go]" not in client.prompt(1)  # no broader hypernym
-    assert "only where it fits the meaning" in client.prompt(1)
-    assert "[try:" not in client.prompt(0)
-
-
-def test_a_negating_synonym_is_never_offered(profiler, monkeypatch):
-    senses = [FakeSynset(["never", "leave"])]
-    use_corpora(monkeypatch, wordnet=FakeWordNet({("abandon", "v"): senses}))
-
-    _, client = run(profiler, [reply(OVER), reply(WITHIN)], level="A2+")
-
-    assert "abandon (B1) [try: leave]" in client.prompt(1)
-
-
-def test_retry_names_words_without_hints_when_wordnet_is_absent(profiler, monkeypatch):
-    use_corpora(monkeypatch)
-
-    _, client = run(profiler, [reply(OVER), reply(WITHIN)], level="A2+")
-
-    assert "abandon (B1)" in client.prompt(1)
-    assert "[try:" not in client.prompt(1)
+    assert len(client.calls) == 2
+    assert "abandon (B1)" in client.prompt(1)  # the hard word and its level only
+    for index in range(len(client.calls)):
+        prompt = client.prompt(index)
+        assert "[try:" not in prompt
+        assert "suggested word" not in prompt
+        assert "leave" not in prompt and "give up" not in prompt
 
 
 # --- proper nouns and brands ---

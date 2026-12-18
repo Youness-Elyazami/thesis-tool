@@ -467,7 +467,6 @@ def test_profiler_works_without_any_nltk_data(monkeypatch):
 
     assert diagnosis.overall_level is not None
     assert diagnosis.proper_nouns == ["McMuffin", "Blorptastic"]
-    assert offline.synonym_hints("They abandon it.", ["abandon"], "A2") == {}
 
 
 @pytest.mark.parametrize("name", ["wordnet", "names"])
@@ -702,90 +701,6 @@ def test_connective_density_is_connectives_per_word(profiler, text, density):
 
 
 # --- corpus-backed synonym hints ---
-
-
-def test_hints_are_verified_words_at_or_below_the_target(profiler, monkeypatch):
-    senses = [
-        FakeSynset(
-            ["abandon", "vacate", "give_up", "leave"],
-            hypernyms=[FakeSynset(["Go", "go"])],
-        )
-    ]
-    use_corpora(monkeypatch, wordnet=FakeWordNet({("abandon", "v"): senses}))
-
-    hints = profiler.synonym_hints("They abandoned it.", ["abandon"], "A2")
-
-    assert hints == {"abandon": ["leave"]}  # never the broader "go"
-
-
-def test_a_hint_rarer_than_the_word_it_replaces_is_never_offered(profiler, monkeypatch):
-    # cefrpy rated "subsequent" and "advanced" low enough to be offered for "later";
-    # a rarer word is a harder word, whatever its part-of-speech rating says.
-    ratings = {
-        "abandon": (CEFRLevel.B1, 4.5, False),
-        "desert": (CEFRLevel.A1, 4.2, False),  # rated A1 but rarer than "abandon"
-        "leave": (CEFRLevel.A2, 5.3, False),
-    }
-    monkeypatch.setattr(profiler, "lookup", lambda word, pos: ratings[word])
-    senses = [FakeSynset(["abandon", "desert", "leave"])]
-    use_corpora(monkeypatch, wordnet=FakeWordNet({("abandon", "v"): senses}))
-
-    hints = profiler.synonym_hints("They abandoned it.", ["abandon"], "A2")
-
-    assert hints == {"abandon": ["leave"]}
-
-
-def test_noun_hints_never_climb_to_a_vague_parent(profiler, monkeypatch):
-    senses = [
-        FakeSynset(
-            ["scientist"],
-            hypernyms=[FakeSynset(["person", "individual"])],
-            lexname="noun.person",
-        )
-    ]
-    use_corpora(monkeypatch, wordnet=FakeWordNet({("scientist", "n"): senses}))
-
-    assert profiler.synonym_hints("The scientist left.", ["scientist"], "A2") == {}
-
-
-def test_a_word_that_rarely_has_this_sense_is_not_offered(profiler, monkeypatch):
-    sense = FakeSynset(["comprehend", "cover", "understand"])
-    other = [FakeSynset(["lid"]), FakeSynset(["hide"]), FakeSynset(["protect"])]
-    use_corpora(
-        monkeypatch,
-        wordnet=FakeWordNet(
-            {("comprehend", "v"): [sense], ("cover", "v"): [*other, sense]}
-        ),
-    )
-
-    hints = profiler.synonym_hints("We comprehend it.", ["comprehend"], "A2")
-
-    assert hints == {"comprehend": ["understand"]}
-
-
-def test_adjective_hints_use_similar_senses(profiler, monkeypatch):
-    senses = [
-        FakeSynset(["meticulous"], similar=[FakeSynset(["careful", "punctilious"])])
-    ]
-    use_corpora(monkeypatch, wordnet=FakeWordNet({("meticulous", "a"): senses}))
-
-    hints = profiler.synonym_hints("A meticulous plan.", ["meticulous"], "A2")
-
-    assert hints == {"meticulous": ["careful"]}
-
-
-@pytest.mark.skipif(
-    profiler_module._corpus("wordnet") is None, reason="WordNet is not installed"
-)
-def test_real_wordnet_hints_stay_within_the_target(profiler):
-    hints = profiler.synonym_hints(
-        "They must abandon the difficult task.", ["abandon"], "A2"
-    )
-
-    assert hints["abandon"]
-    assert all(
-        profiler.lookup(word, "VERB")[0] <= CEFRLevel.A2 for word in hints["abandon"]
-    )
 
 
 # --- concrete one-band allowance and surface names ---

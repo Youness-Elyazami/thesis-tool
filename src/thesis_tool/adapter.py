@@ -892,21 +892,9 @@ def _clean_source(text: str) -> str:
     return text
 
 
-def _banded(
-    words: dict[str, str],
-    limit: int | None = None,
-    hints: dict[str, list[str]] | None = None,
-) -> str:
-    """Words with their levels, "seek (B1), balance (B2)", naming at most `limit`.
-
-    A word with hints is followed by them: "seek (B1) [try: look for]".
-    """
-    hints = hints or {}
-    listed = ", ".join(
-        f"{word} ({band})"
-        + (f" [try: {', '.join(hints[word])}]" if hints.get(word) else "")
-        for word, band in list(words.items())[:limit]
-    )
+def _banded(words: dict[str, str], limit: int | None = None) -> str:
+    """Words with their levels, "seek (B1), balance (B2)", naming at most `limit`."""
+    listed = ", ".join(f"{word} ({band})" for word, band in list(words.items())[:limit])
     extra = len(words) - limit if limit else 0
     return f"{listed} and {extra} more" if extra > 0 else listed
 
@@ -2280,29 +2268,18 @@ class Adapter:
             )
         )  # hardest first; sorted() keeps reading order within a level
         if above:
-            listed = list(above)[:MAX_FEEDBACK_WORDS]
-            hints = self._profiler.synonym_hints(adapted, listed, target)
-            # A negating synonym would break the negation check it is retried under.
-            hints = {
-                word: [h for h in found if not NEGATION.search(h)]
-                for word, found in hints.items()
-            }
             # Named as written in the rewrite ("Excavating", not "excavate") so the
             # model can find each one; protected keywords and names are never listed.
+            # No synonym is suggested: WordNet groups different meanings ("hire" ->
+            # "rent"), so the model chooses the simpler word from the context.
             written: dict[str, str] = {}
             for token in tokens:
                 written.setdefault(rated_lemma(token), token.text)
             offenders = {written.get(word, word): level for word, level in above.items()}
-            hints = {written.get(word, word): found for word, found in hints.items()}
             failures["lexis"] = (
                 f"Replace these non-target words above {target} with simpler words "
-                f"at or below {target}: "
-                f"{_banded(offenders, MAX_FEEDBACK_WORDS, hints)}"
+                f"at or below {target}: {_banded(offenders, MAX_FEEDBACK_WORDS)}"
             )
-            if any(hints.values()):
-                failures["lexis"] += (
-                    " (use a suggested word only where it fits the meaning)"
-                )
         expected, found = (len(NEGATION.findall(t)) for t in (source, adapted))
         if found != expected:
             failures["negation"] = (
