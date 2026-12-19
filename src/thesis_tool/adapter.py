@@ -106,6 +106,17 @@ MAX_SOURCE_WORDS = 1500
 MAX_BLOCK_WORDS = 400
 PARITY_PCT = 12
 MAX_ATTEMPTS = 2
+# Time limits (Rehaul Stage 0). The slowest prompt time and generation speed were
+# measured on this computer in Parts A and D, on calls with the model wholly on the
+# GPU and no model load in them: see docs/methodology_rationale.md.
+SLOWEST_PROMPT_S = 0.68
+SLOWEST_TOKENS_PER_S = 38.8
+MIN_CALL_LIMIT_S = 30
+LOAD_LIMIT_S = 120  # loading a model has its own limit and never counts against a call
+NO_REWRITE_IN_TIME = (
+    "STAT reached its time limit for this text before any rewrite was ready, so "
+    "nothing was logged. Try again, or shorten the text."
+)
 COPY_OVERLAP = 0.70  # a rewrite above this 4-gram Jaccard overlap is a copy
 LOWERING_COPY_OVERLAP = 0.55  # the ceiling when lowering by a full CEFR band or more
 MIN_COPY_WORDS = 8  # shorter paragraphs, such as headings, may be kept as they are
@@ -312,6 +323,14 @@ class InvalidModelOutput(AdapterError):
     pass
 
 
+class CallTimedOut(AdapterError):
+    """One model call reached its time limit; that attempt is used up."""
+
+
+class TimeLimitReached(AdapterError):
+    """The text reached its time limit before any usable rewrite existed."""
+
+
 class ChatClient(Protocol):
     def chat(self, **kwargs): ...
 
@@ -327,7 +346,9 @@ class OpenAIChat:
         self._url = f"{base_url.rstrip('/')}/chat/completions"
         self._timeout = timeout
 
-    def chat(self, *, model, messages, format=None, options=None, think=False, **_):
+    def chat(
+        self, *, model, messages, format=None, options=None, think=False, timeout=None, **_
+    ):
         options = options or {}
         body = {
             "model": model,
@@ -349,17 +370,75 @@ class OpenAIChat:
             {"Content-Type": "application/json"},
         )
         try:
-            with DIRECT.open(request, timeout=self._timeout) as response:
+            with DIRECT.open(request, timeout=timeout or self._timeout) as response:
                 content = json.load(response)["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as error:
             raise ConnectionError(f"HTTP {error.code}: {error.reason}") from error
-        except OSError as error:  # URLError, refused connection, timeout
+        except TimeoutError:  # no reply in time; urllib wraps a connect timeout
+            raise
+        except OSError as error:  # URLError, refused connection, connect timeout
             raise ConnectionError(str(error)) from error
         except (ValueError, KeyError, IndexError, TypeError) as error:
             raise InvalidModelOutput(
                 "The server's reply was not a chat completion."
             ) from error
         return {"message": {"content": content}}
+
+
+class OllamaChat:
+    """`chat` for Ollama's native /api/chat over httpx, with a time limit per call.
+
+    Takes the ollama library's keyword arguments and returns Ollama's whole reply:
+    the message with its timings, counts and done_reason. A call past its limit
+    closes the connection, which makes Ollama stop generating, and raises
+    TimeoutError. `load` and `unload` use an empty message list, as Ollama allows.
+    """
+
+    def __init__(self, base_url: str, timeout: float, transport=None) -> None:
+        self._url = base_url.rstrip("/")
+        self._timeout = timeout
+        # trust_env=False: no proxy, as for the model checks (LAN hosts included).
+        self._http = httpx.Client(trust_env=False, transport=transport)
+
+    def _send(self, method: str, path: str, body: dict | None, timeout: float) -> dict:
+        try:
+            response = self._http.request(
+                method, self._url + path, json=body, timeout=httpx.Timeout(timeout, connect=10)
+            )
+        except httpx.ConnectTimeout as error:  # no server there: not a slow reply
+            raise ConnectionError(str(error)) from error
+        except httpx.TimeoutException as error:
+            raise TimeoutError(f"no reply within {timeout:.0f} s") from error
+        except httpx.HTTPError as error:
+            raise ConnectionError(str(error)) from error
+        try:
+            data = response.json()
+        except ValueError as error:
+            if response.is_error:
+                raise ConnectionError(f"HTTP {response.status_code}") from error
+            raise InvalidModelOutput("The server's reply was not JSON.") from error
+        if response.is_error:
+            detail = data.get("error") if isinstance(data, dict) else None
+            raise ConnectionError(f"HTTP {response.status_code}: {detail or response.text}")
+        return data
+
+    def chat(self, *, model, messages, format=None, options=None, think=None,
+             keep_alive=None, timeout=None, **_):  # fmt: skip
+        body = {
+            "model": model, "messages": messages, "stream": False, "think": think,
+            "format": format, "options": options, "keep_alive": keep_alive,
+        }  # fmt: skip
+        body = {key: value for key, value in body.items() if value is not None}
+        return self._send("POST", "/api/chat", body, timeout or self._timeout)
+
+    def load(self, model: str, timeout: float) -> dict:
+        return self.chat(model=model, messages=[], keep_alive=KEEP_ALIVE, timeout=timeout)
+
+    def unload(self, model: str) -> None:
+        self.chat(model=model, messages=[], keep_alive=0, timeout=30)
+
+    def ps(self) -> dict:
+        return self._send("GET", "/api/ps", None, 5)
 
 
 class ModelOpinion(BaseModel):
@@ -458,6 +537,7 @@ class BlockRewrite(NamedTuple):
     # Meaning lost against the source, found by sentence matching: never retry feedback.
     losses: tuple[Loss, ...] = ()
     over: int = 0  # half-steps the attempt measures above its effective target
+    unfinished: bool = False  # a time limit ended the block's last attempt
 
     @property
     def ranking(self) -> dict[str, bool | int]:
@@ -563,6 +643,11 @@ class AdaptationResult(BaseModel):
     measures: dict[str, Any] = {}
     # "Explain restored keywords automatically"; None for control, which has no rewrite.
     auto_explain: bool | None = None
+    # Rehaul Stage 0: a time limit cut the attempts short (the best so far is shown),
+    # the text's limit in seconds, and the model load before the first call.
+    unfinished: bool = False
+    time_limit_s: float | None = None
+    model_load: dict = {}
 
 
 def parse_treatments(raw: str) -> list[ItemTreatment]:
@@ -1287,18 +1372,33 @@ def _parse_reply[Reply: BaseModel](content: str, schema: type[Reply]) -> Reply:
     raise InvalidModelOutput("The model did not return the requested JSON.") from failure
 
 
+def _accepts(chat: Callable, name: str) -> bool:
+    """Whether a chat method takes the keyword `name`."""
+    parameters = inspect.signature(chat).parameters
+    return name in parameters or any(p.kind is p.VAR_KEYWORD for p in parameters.values())
+
+
 def _reasoning_off(chat: Callable) -> dict[str, bool]:
     """`think=False` for chat methods that accept it; older ollama releases do not."""
-    parameters = inspect.signature(chat).parameters
-    accepted = "think" in parameters or any(
-        p.kind is p.VAR_KEYWORD for p in parameters.values()
-    )
-    return {"think": False} if accepted else {}
+    return {"think": False} if _accepts(chat, "think") else {}
 
 
 def num_predict(words: int) -> int:
     """Tokens a reply may use: 2.5 per word of the source text sent."""
     return max(256, int(words * 2.5))
+
+
+def call_limit(predict: int) -> float:
+    """Seconds one call may take: twice the slowest prompt time measured plus the
+    reply's token budget at the slowest speed measured, never under 30 s. It grows
+    with the reply's length, so a longer reply format is not cut off unfairly."""
+    return max(MIN_CALL_LIMIT_S, 2 * (SLOWEST_PROMPT_S + predict / SLOWEST_TOKENS_PER_S))
+
+
+def text_limit(blocks: list[str]) -> float:
+    """Seconds one text may take: the call limits of every allowed attempt of every
+    block (MAX_ATTEMPTS rewrites and the sentence-repair attempt)."""
+    return sum((MAX_ATTEMPTS + 1) * call_limit(num_predict(word_count(b))) for b in blocks)
 
 
 def _json_end(content: str) -> str:
@@ -1323,10 +1423,17 @@ def _field(response: object, name: str) -> object:
 
 
 class Adapter:
-    def __init__(self, profiler: LexicalProfiler, client: ChatClient) -> None:
+    def __init__(
+        self,
+        profiler: LexicalProfiler,
+        client: ChatClient,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._profiler = profiler
         self._client = client
         self._think = _reasoning_off(client.chat)
+        self._timed = _accepts(client.chat, "timeout")
+        self._clock = clock
         # The model calls of the adaptation running in this thread (the web app
         # serves requests in a thread pool).
         self._run = threading.local()
@@ -1343,12 +1450,36 @@ class Adapter:
         two models never share the GPU (Step 1 on the 4B model left too little room
         for the 9B one)."""
         last, self._last_model = self._last_model, model
-        if last in (None, model) or (unload := getattr(self._client, "unload", None)) is None:
+        unload = getattr(self._client, "unload", None)
+        if last not in (None, model) and unload is not None:
+            try:
+                unload(last)
+            except (ConnectionError, OSError, httpx.HTTPError):
+                pass  # the server frees it at its own keep_alive
+        self._load(model)
+
+    def _load(self, model: str) -> None:
+        """Load the model before the first call, under its own LOAD_LIMIT_S, so
+        loading never counts against a call's limit."""
+        self._run.load = {}
+        if (load := getattr(self._client, "load", None)) is None:
             return
+        started = self._clock()
         try:
-            unload(last)
-        except (ConnectionError, OSError, httpx.HTTPError):
-            pass  # the server frees it at its own keep_alive
+            reply = load(model, LOAD_LIMIT_S)
+        except TimeoutError as error:
+            raise OllamaUnavailable(
+                f"{model} did not load within {LOAD_LIMIT_S} seconds."
+            ) from error
+        except (ConnectionError, OSError, httpx.HTTPError) as error:
+            raise OllamaUnavailable(
+                f"The model server could not load {model}: {error}"
+            ) from error
+        self._run.load = {
+            "model": model,
+            "seconds": round(self._clock() - started, 2),
+            "load_duration": _field(reply, "load_duration"),
+        }
 
     def _gpu(self, model: str) -> tuple[float | None, int | None]:
         """The model's share on the GPU (size_vram / size) and its size in bytes,
@@ -1380,7 +1511,16 @@ class Adapter:
         token limit (done_reason "length") is used and logged as "ran on".
         """
         predict = num_predict(words)
-        call = {"model": model, "num_ctx": OPTIONS["num_ctx"], "num_predict": predict}
+        limit = call_limit(predict)
+        if (deadline := getattr(self._run, "deadline", None)) is not None:
+            left = deadline - self._clock()
+            if left <= 0:
+                raise TimeLimitReached(NO_REWRITE_IN_TIME)
+            limit = min(limit, left)
+        call = {
+            "model": model, "num_ctx": OPTIONS["num_ctx"], "num_predict": predict,
+            "limit_s": round(limit, 1),
+        }  # fmt: skip
         self._calls.append(call)
         try:
             response = self._client.chat(
@@ -1393,7 +1533,13 @@ class Adapter:
                 options=OPTIONS | {"num_predict": predict},
                 keep_alive=KEEP_ALIVE,
                 **self._think,
+                **({"timeout": limit} if self._timed else {}),
             )
+        except (TimeoutError, httpx.ReadTimeout, httpx.WriteTimeout) as error:
+            call["timed_out"] = True
+            raise CallTimedOut(
+                f"{model} gave no reply within its limit of {limit:.0f} seconds."
+            ) from error
         except (
             ConnectionError,
             ollama.RequestError,
@@ -1701,7 +1847,7 @@ class Adapter:
         diagnosis = self._profiler.diagnose(text)
         warnings = []
         count = word_count(text)
-        self._run.calls = []
+        self._run.calls, self._run.deadline = [], None
         try:
             self._prepare(model)
             opinion = self._ask(
@@ -2005,21 +2151,26 @@ class Adapter:
             rewrites = [
                 BlockRewrite(block, 0, [], {}, 0, 0.0, {}) for block in blocks
             ]
-            latency_ms, model = 0, "none"
+            latency_ms, model, limit_s = 0, "none", None
         else:
-            self._prepare(model)
+            self._prepare(model)  # loading is timed apart, under LOAD_LIMIT_S
             started = time.perf_counter()
             rewrites = []
             slots = MAX_COMMA_GLOSSES - sum(r.glossed for r in reports)
-            for block, block_reports, new in zip(blocks, routed, first_here):
-                rewrites.append(
-                    self._rewrite(
-                        block, target, block_reports, protected, model, new,
-                        slots if auto_explain else 0,
-                        [t for t in titles if _contains(block, t)],
+            limit_s = text_limit(blocks)
+            self._run.deadline = self._clock() + limit_s
+            try:
+                for block, block_reports, new in zip(blocks, routed, first_here):
+                    rewrites.append(
+                        self._rewrite(
+                            block, target, block_reports, protected, model, new,
+                            slots if auto_explain else 0,
+                            [t for t in titles if _contains(block, t)],
+                        )
                     )
-                )
-                slots -= len(rewrites[-1].recovered)
+                    slots -= len(rewrites[-1].recovered)
+            finally:
+                self._run.deadline = None
             latency_ms = round((time.perf_counter() - started) * 1000)
         outputs = [rewrite.text for rewrite in rewrites]
         attempts = max(rewrite.attempts for rewrite in rewrites)
@@ -2148,6 +2299,13 @@ class Adapter:
                 f"{_in_blocks(failed['sense'], len(blocks))}; read it against the "
                 "source."
             )
+        if unfinished := [n for n, r in enumerate(rewrites, 1) if r.unfinished]:
+            warnings.insert(
+                0,
+                "Unfinished: STAT reached a time limit"
+                f"{_in_blocks(unfinished, len(blocks))} before it finished its attempts, "
+                "so this is the best attempt so far. Review it with extra care before use.",
+            )
         numbered = [(n, loss) for n, r in enumerate(rewrites, 1) for loss in r.losses]
         warnings += loss_warnings(numbered, len(blocks))
         if not is_control and (ending := self.ending_cue(text, adapted)):
@@ -2244,6 +2402,9 @@ class Adapter:
                 for number, rewrite in enumerate(rewrites, 1)
                 for entry in rewrite.log
             ],
+            unfinished=bool(unfinished),
+            time_limit_s=round(limit_s, 1) if limit_s is not None else None,
+            model_load=getattr(self._run, "load", {}) if not is_control else {},
         )
 
     def _sense_drift(
@@ -2631,14 +2792,23 @@ class Adapter:
         log: list[dict] = []
         entries: list[int] = []  # log index of each candidate's entry
         attempt, limit = 0, MAX_ATTEMPTS
+        cut = False  # a time limit ended the latest attempt
         while attempt < limit:
             attempt += 1
             first_call = len(self._calls)
             repairs: list[dict] | None = None
             if attempt > MAX_ATTEMPTS:  # the recovery attempt repairs single sentences
-                adapted, repairs = self._repair_sentences(
-                    text, candidates[-1], target, current, protected, model
-                )
+                try:
+                    adapted, repairs = self._repair_sentences(
+                        text, candidates[-1], target, current, protected, model
+                    )
+                except TimeLimitReached:
+                    log.append({
+                        "attempt": attempt, "text_limit": True,
+                        "calls": self._calls[first_call:],
+                    })  # fmt: skip
+                    cut = True
+                    break
                 # A two-sentence window can span a paragraph break, which the
                 # one-line repair would otherwise swallow.
                 adapted = _restore_breaks(text, adapted)
@@ -2650,9 +2820,24 @@ class Adapter:
                     reply = self._ask(
                         REWRITE_SYSTEM_PROMPT, prompt + feedback, Rewrite, original, model
                     )
+                except (CallTimedOut, TimeLimitReached) as error:
+                    # A call at its limit uses up its attempt; it is not repeated.
+                    stopped = isinstance(error, TimeLimitReached)
+                    if not candidates and (stopped or attempt == limit):
+                        raise TimeLimitReached(NO_REWRITE_IN_TIME) from error
+                    log.append({
+                        "attempt": attempt,
+                        "text_limit" if stopped else "timed_out": True,
+                        "calls": self._calls[first_call:],
+                    })  # fmt: skip
+                    cut = True
+                    if stopped:
+                        break
+                    continue
                 except InvalidModelOutput:
                     if attempt == limit and not candidates:
                         raise
+                    cut = False
                     calls = self._calls[first_call:]
                     log.append({
                         "attempt": attempt, "invalid_reply": True,
@@ -2664,6 +2849,7 @@ class Adapter:
                     )
                     continue
                 adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
+            cut = False
             checked = self._verify(
                 text, before, adapted, target, current, protected, titles, definitions
             )
@@ -2722,7 +2908,7 @@ class Adapter:
         won = max(range(len(candidates)), key=lambda i: candidates[i].score)
         for index, at in enumerate(entries):
             log[at]["won"] = index == won
-        return candidates[won]._replace(attempts=attempt, log=tuple(log))
+        return candidates[won]._replace(attempts=attempt, log=tuple(log), unfinished=cut)
 
     def _echoes(self, text: str) -> int:
         """Clause pairs, adjacent or one clause apart, that repeat each other.
@@ -2849,6 +3035,8 @@ class Adapter:
                 except InvalidModelOutput:
                     self._calls[-1].pop("reply", None)
                     new, reason = "", "invalid reply"
+                except CallTimedOut:
+                    new, reason = "", "timed out"
                 else:
                     new, reason = self._check_repair(
                         text, old, " ".join(reply.adapted_text.split()), items,
@@ -2880,6 +3068,9 @@ class Adapter:
             except InvalidModelOutput:
                 self._calls[-1].pop("reply", None)
                 record["reason"] = "invalid reply"
+                continue
+            except CallTimedOut:
+                record["reason"] = "timed out"
                 continue
             new, record["reason"] = self._check_repair(
                 text, old, " ".join(reply.adapted_text.split()), plain, protected,

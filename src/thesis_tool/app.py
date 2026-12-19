@@ -11,7 +11,6 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated
 
-import ollama
 from fastapi import Depends, FastAPI, Form, Header, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -37,8 +36,10 @@ from thesis_tool.adapter import (
     AdapterError,
     ChatClient,
     ItemTreatment,
+    OllamaChat,
     OllamaUnavailable,
     OpenAIChat,
+    TimeLimitReached,
     parse_keywords,
     parse_titles,
     parse_treatments,
@@ -263,9 +264,10 @@ def _adaptation_record(
             ]
         ),
         "warnings": _json(result.warnings),
-        "attempt_records": _json({"attempts": result.attempt_log})
-        if result.attempt_log
-        else None,
+        "attempt_records": _json({
+            "unfinished": result.unfinished, "time_limit_s": result.time_limit_s,
+            "model_load": result.model_load, "attempts": result.attempt_log,
+        }) if result.attempt_log else None,  # fmt: skip
         "measurement_version": MEASUREMENT_VERSION,
         "auto_explain_restored": (
             None if result.auto_explain is None else int(result.auto_explain)
@@ -536,11 +538,7 @@ def create_app(
                 or (
                     OpenAIChat(url, OLLAMA_TIMEOUT_S)
                     if ollama_models.is_openai(url)
-                    else ollama.Client(
-                        host=url,
-                        timeout=OLLAMA_TIMEOUT_S,
-                        trust_env=False,  # as the model checks: no proxy for LAN hosts
-                    )
+                    else OllamaChat(url, OLLAMA_TIMEOUT_S)
                 ),
             )
 
@@ -635,7 +633,11 @@ def create_app(
         except ValueError as error:
             return error_page(request, str(error), 422, source_text)
         except AdapterError as error:
-            status = 503 if isinstance(error, OllamaUnavailable) else 502
+            status = (
+                503 if isinstance(error, OllamaUnavailable)
+                else 504 if isinstance(error, TimeLimitReached)
+                else 502
+            )  # fmt: skip
             return error_page(request, str(error), status, source_text)
         record = _adaptation_record(result, participant_id, discipline, treatments) | {
             "text_repairs": repairs

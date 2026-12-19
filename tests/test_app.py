@@ -8,13 +8,12 @@ import sqlite3
 import time
 from datetime import datetime, timedelta
 
-import ollama
 import pytest
 from fastapi.testclient import TestClient
 
 from fakes import FakeOllama
 from thesis_tool import ollama_models
-from thesis_tool.adapter import EXCERPT_WORDS, MAX_BLOCK_WORDS, OpenAIChat
+from thesis_tool.adapter import EXCERPT_WORDS, MAX_BLOCK_WORDS, OllamaChat, OpenAIChat
 from thesis_tool.app import (
     DEFAULT_DB_PATH,
     OLLAMA_TIMEOUT_S,
@@ -930,8 +929,9 @@ def test_generation_uses_the_same_ollama_server_as_the_model_manager(db_path):
     app = create_app(get_profiler(), None, db_path)
     with TestClient(app):
         client = app.state.adapter._client
-        assert isinstance(client, ollama.Client)
-        assert str(client._client.base_url) == "http://127.0.0.1:11434"
+        # Rehaul Stage 0: STAT's own client, which sets a time limit per call.
+        assert isinstance(client, OllamaChat)
+        assert client._url == "http://127.0.0.1:11434"
 
 
 # --- remote Ollama host ---
@@ -958,13 +958,12 @@ def test_a_remote_server_that_answers_is_used_everywhere(
         response = use_ollama(running, ollama_server.url + "/")
 
         assert response.json() == {"url": ollama_server.url}
-        generator = app.state.adapter._client._client
-        assert str(generator.base_url) == ollama_server.url
+        assert app.state.adapter._client._url == ollama_server.url  # OllamaChat
         assert model_status(running)["url"] == ollama_server.url
         assert model_status(running)["ollama_available"] is True
 
         assert use_ollama(running, " ").json() == {"url": local}
-        assert str(app.state.adapter._client._client.base_url) == local
+        assert app.state.adapter._client._url == local
 
 
 def test_an_openai_compatible_server_is_used_for_generation(

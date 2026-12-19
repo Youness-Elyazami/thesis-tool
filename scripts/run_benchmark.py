@@ -17,8 +17,6 @@ import sys
 import time
 from pathlib import Path
 
-import ollama
-
 from thesis_tool import ollama_models
 from thesis_tool.adapter import (
     EXPERIMENTAL,
@@ -28,6 +26,7 @@ from thesis_tool.adapter import (
     AdapterError,
     Analysis,
     ItemTreatment,
+    OllamaChat,
     OllamaUnavailable,
     OpenAIChat,
 )
@@ -75,7 +74,7 @@ def chat_client(url: str):
     """The client STAT's web UI would use for this server."""
     if ollama_models.is_openai(url):
         return OpenAIChat(url, OLLAMA_TIMEOUT_S)
-    return ollama.Client(host=url, timeout=OLLAMA_TIMEOUT_S, trust_env=False)
+    return OllamaChat(url, OLLAMA_TIMEOUT_S)
 
 
 def condition_value(text: str) -> str:

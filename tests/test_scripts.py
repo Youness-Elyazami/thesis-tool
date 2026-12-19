@@ -237,3 +237,18 @@ def test_check_pairs_reads_a_jsonl_file_or_an_audit_file(tmp_path, capsys):
     assert check_pairs.main([str(lower / "results.jsonl"), str(audit)]) == 0
 
     assert "Pass (both parts): 1 of 1 (100%; 95% Wilson CI 20.7% to 100.0%)" in capsys.readouterr().out
+
+
+def test_attempt_rows_skip_attempts_that_left_no_candidate():
+    from thesis_tool.adapter import BlockRewrite
+    from thesis_tool.profiler import get_profiler
+
+    candidate = BlockRewrite("The dog ran home.", 2, [], {}, 0, 0.7, {})
+    log = [
+        {"block": 1, "attempt": 1, "timed_out": True, "calls": []},
+        {"block": 1, "attempt": 2, "failed_checks": [], "won": True},
+    ]
+
+    rows = run_stress.attempt_rows(get_profiler(), [[candidate]], log)
+
+    assert [(r["attempt"], r["won"]) for r in rows] == [(2, True)]

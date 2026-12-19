@@ -513,7 +513,10 @@ def test_two_unusable_replies_raise(profiler):
     [
         ConnectionError("no server"),
         ollama.ResponseError("model not found", 404),
-        httpx.ReadTimeout("slow"),
+        # Rehaul Stage 0: a slow reply (ReadTimeout) now uses up its attempt
+        # instead (tests/test_time_limits.py); a server that cannot be reached
+        # still stops at once.
+        httpx.ConnectTimeout("no route"),
     ],
 )
 def test_unreachable_model_raises_without_retry(profiler, failure):

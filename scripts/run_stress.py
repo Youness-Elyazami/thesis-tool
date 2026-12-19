@@ -103,22 +103,19 @@ def watch_prompts(adapter: Adapter) -> list[dict]:
 
 
 def attempt_rows(profiler, blocks: list[list], attempt_log: list[dict]) -> list[dict]:
-    """One row per checked attempt. The winner is the first candidate with the best
-    score, exactly as `max` picks it in `Adapter._rewrite`."""
+    """One row per checked attempt, with whether it won as the adapter logged it.
+
+    Only attempts that produced a candidate carry "won"; an invalid reply, a timed
+    out call or a stop at the text's time limit has none and gets no row.
+    """
     rows = []
     for number, candidates in enumerate(blocks, 1):
-        logged = [
-            e["attempt"]
-            for e in attempt_log
-            if e["block"] == number and not e.get("invalid_reply")
-        ]
-        best = max(candidates, key=lambda candidate: candidate.score)
-        winner = candidates.index(best)
-        for index, (candidate, attempt) in enumerate(zip(candidates, logged)):
+        logged = [e for e in attempt_log if e["block"] == number and "won" in e]
+        for candidate, entry in zip(candidates, logged):
             measured = profiler.diagnose(candidate.text)
             rows.append({
                 "block": number,
-                "attempt": attempt,
+                "attempt": entry["attempt"],
                 "block_composite": measured.composite_score,
                 "block_level": measured.overall_level,
                 "hard_words": len(candidate.above),
@@ -128,7 +125,7 @@ def attempt_rows(profiler, blocks: list[list], attempt_log: list[dict]) -> list[
                     for kind in LOSS_KINDS
                 },
                 "failed_checks": sorted(candidate.failures),
-                "won": index == winner,
+                "won": entry["won"],
             })  # fmt: skip
     return rows
 

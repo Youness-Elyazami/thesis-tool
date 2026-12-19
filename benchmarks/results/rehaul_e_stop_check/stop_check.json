@@ -1,0 +1,69 @@
+{
+  "rounds": [
+    {
+      "round": 1,
+      "baseline_short": {
+        "done_reason": "stop",
+        "eval_count": 10,
+        "prompt_eval_duration": 222107000,
+        "total_duration": 548619300,
+        "wall_seconds": 0.55
+      },
+      "cut_long": {
+        "timed_out": "no reply within 3 s",
+        "wall_seconds": 3.01
+      },
+      "short_right_after": {
+        "done_reason": "stop",
+        "eval_count": 10,
+        "prompt_eval_duration": 47399000,
+        "total_duration": 329150700,
+        "wall_seconds": 0.35
+      }
+    },
+    {
+      "round": 2,
+      "baseline_short": {
+        "done_reason": "stop",
+        "eval_count": 10,
+        "prompt_eval_duration": 42373000,
+        "total_duration": 293697300,
+        "wall_seconds": 0.29
+      },
+      "cut_long": {
+        "timed_out": "no reply within 3 s",
+        "wall_seconds": 3.01
+      },
+      "short_right_after": {
+        "done_reason": "stop",
+        "eval_count": 10,
+        "prompt_eval_duration": 43652000,
+        "total_duration": 327852500,
+        "wall_seconds": 0.34
+      }
+    },
+    {
+      "round": 3,
+      "baseline_short": {
+        "done_reason": "stop",
+        "eval_count": 10,
+        "prompt_eval_duration": 47042000,
+        "total_duration": 285797600,
+        "wall_seconds": 0.29
+      },
+      "cut_long": {
+        "timed_out": "no reply within 3 s",
+        "wall_seconds": 3.01
+      },
+      "short_right_after": {
+        "done_reason": "stop",
+        "eval_count": 10,
+        "prompt_eval_duration": 44293000,
+        "total_duration": 301256800,
+        "wall_seconds": 0.32
+      }
+    }
+  ],
+  "stopped_in_ollama": true,
+  "rule": "stopped if every short request right after a cut-off call took less than its baseline + 5 s (a generation left running would add ~30 s)"
+}
