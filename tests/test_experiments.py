@@ -340,3 +340,71 @@ def test_the_text_limit_counts_the_key_allowance_only_in_e2():
         3 * call_limit(num_predict(words) + 24)
     )
 
+
+# --- E1b: a third attempt that is not needed for keywords corrects the latest draft ---
+
+SECOND = REWRITE.replace("truly awful", "very bad")
+
+
+def test_e1b_uses_the_third_attempt_to_correct_the_latest_draft(profiler):
+    result, client = adapt(profiler, "E1b", [reply(REWRITE), reply(SECOND), reply(REWRITE)])
+
+    assert len(client.calls) == 3 and result.attempts == 3
+    third = messages(client, 2)
+    assert third[:2] == messages(client, 0)
+    assert third[2] == ("assistant", json.dumps({"adapted_text": SECOND}))
+    assert third[3][1].startswith("Correct your previous rewrite: ")
+    assert third[3][1].endswith(KEEP_REST)
+    assert [e.get("draft_shown", False) for e in result.attempt_log] == [False, True, True]
+
+
+def test_e1b_restores_keywords_lost_by_both_drafts_in_the_third_pass(profiler):
+    _, client = adapt(
+        profiler, "E1b", [reply(DROPPED), reply(DROPPED), reply(REWRITE)],
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    third = messages(client, 2)
+    assert third[2] == ("assistant", json.dumps({"adapted_text": DROPPED}))
+    assert 'restore "meticulous" exactly' in third[3][1]
+
+
+def test_e1b_keeps_the_sentence_repair_when_a_kept_keyword_was_lost(profiler):
+    result, client = adapt(
+        profiler, "E1b", [reply(REWRITE), reply(DROPPED)] + [reply(RECOVERED)] * 6,
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert "<sentence>" in client.prompt(2)
+    assert result.attempts == 3
+
+
+def test_e1b_makes_no_third_pass_when_only_negation_still_fails(profiler):
+    client = FakeOllama(reply(REWRITE), reply(SECOND), reply(REWRITE))
+    adapter = Adapter(profiler, client, clock=lambda: 1000.0, experiments=VERSIONS["E1b"])
+    verify, seen = adapter._verify, []
+
+    def only_negation_left(*args, **kwargs):
+        checked = verify(*args, **kwargs)
+        seen.append(checked)
+        return checked._replace(failures={"negation": "x"}) if len(seen) == 2 else checked
+
+    adapter._verify = only_negation_left
+    result = adapter.adapt(SOURCE, "B1", False, [], "experimental_without_i_plus_1")
+
+    assert len(client.calls) == 2 and result.attempts == 2
+
+
+def test_e1b_makes_no_third_pass_after_an_invalid_second_reply(profiler):
+    result, client = adapt(profiler, "E1b", [reply(REWRITE), "not json", reply(REWRITE)])
+
+    assert len(client.calls) == 2 and result.attempts == 2
+
+
+def test_e1b_keeps_the_cap_of_three_attempts_and_a_limit_for_every_call(profiler):
+    result, client = adapt(profiler, "E1b", [reply(REWRITE)] * 9)
+
+    assert len(client.calls) == 3
+    assert max(e["attempt"] for e in result.attempt_log) == 3
+    predict = num_predict(word_count(SOURCE))
+    assert all(c["timeout"] == pytest.approx(call_limit(predict)) for c in client.calls)

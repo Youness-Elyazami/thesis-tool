@@ -2853,6 +2853,7 @@ class Adapter:
         attempt, limit = 0, MAX_ATTEMPTS
         cut = False  # a time limit ended the latest attempt
         draft: str | None = None  # E1: the latest valid reply, as the model's own turn
+        third_pass = False  # E1b: the third attempt corrects the latest draft
         keys = _keys(text, self.experiments.paragraphs)  # E2: one reply key per paragraph
         system, schema = (
             (KEYED_SYSTEM_PROMPT, paragraph_reply(keys)) if keys
@@ -2862,7 +2863,7 @@ class Adapter:
             attempt += 1
             first_call = len(self._calls)
             repairs: list[dict] | None = None
-            if attempt > MAX_ATTEMPTS:  # the recovery attempt repairs single sentences
+            if attempt > MAX_ATTEMPTS and not third_pass:  # it repairs single sentences
                 try:
                     adapted, repairs = self._repair_sentences(
                         text, candidates[-1], target, current, protected, model
@@ -2992,6 +2993,10 @@ class Adapter:
                     "around them, never the keywords themselves",
                     **failures,
                 }
+            if self.experiments.third_pass and attempt == limit == MAX_ATTEMPTS:
+                # Not needed to restore keywords, and checks other than negation
+                # still fail: one more correction of the latest draft, within the cap.
+                limit, third_pass = MAX_ATTEMPTS + 1, True
             feedback = f"\nCorrect your previous rewrite: {'; '.join(failures.values())}."
         won = max(range(len(candidates)), key=lambda i: candidates[i].score)
         for index, at in enumerate(entries):
