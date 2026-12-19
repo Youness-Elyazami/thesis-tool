@@ -129,6 +129,13 @@ NEAR_COPY_SHARE = 0.75
 # below any copy that paraphrased part of it (v10test1: an echo keeping every keyword
 # outranked a real A2+ rewrite that had lost one, and the source was delivered).
 ECHO_COPY_OVERLAP = 0.9
+# Rehaul Stage 1 (E1): added to a correction that shows the model its own draft,
+# unless that draft failed a copy check.
+KEEP_REST = (
+    "Return the whole text. Change only what is listed and keep every other sentence "
+    "as it is."
+)
+COPY_CHECKS = ("copy", "near_copy", "kept_hard")
 MAX_SUGGESTIONS = 8
 MAX_DEPTH_SUGGESTIONS = 6  # secondary-sense words offered as vocabulary-depth targets
 MAX_MWE_SUGGESTIONS = 6  # idioms and phrasal verbs offered as keyword chips
@@ -1352,6 +1359,11 @@ def _change_summary(
     return " ".join(parts)
 
 
+def _copied(failures: dict[str, str]) -> bool:
+    """Whether an attempt failed any copy check."""
+    return any(check in failures for check in COPY_CHECKS)
+
+
 def _wrap_source(text: str) -> str:
     return f"<source>\n{re.sub(r'(?i)</?source>', ' ', text)}\n</source>"
 
@@ -1505,15 +1517,20 @@ class Adapter:
     # --- model access ---
 
     def _ask[Reply: BaseModel](
-        self, system: str, prompt: str, schema: type[Reply], words: int, model: str
+        self, system: str, prompt: str, schema: type[Reply], words: int, model: str,
+        history: list[dict] = (), extra_tokens: int = 0,
     ) -> Reply:
         """One structured reply; `words` is the length of the source text sent.
+
+        `history` holds earlier turns sent between the system message and `prompt`
+        (Rehaul Stage 1, E1); `extra_tokens` is added to the reply's token budget
+        (E2's allowance per paragraph key).
 
         Every call is logged with Ollama's timings and counts, done_reason, the
         model's share on the GPU and how its JSON ended. Complete JSON cut at the
         token limit (done_reason "length") is used and logged as "ran on".
         """
-        predict = num_predict(words)
+        predict = num_predict(words) + extra_tokens
         limit = call_limit(predict)
         if (deadline := getattr(self._run, "deadline", None)) is not None:
             left = deadline - self._clock()
@@ -1530,6 +1547,7 @@ class Adapter:
                 model=model,
                 messages=[
                     {"role": "system", "content": system},
+                    *history,
                     {"role": "user", "content": prompt},
                 ],
                 format=schema.model_json_schema(),
@@ -2796,6 +2814,7 @@ class Adapter:
         entries: list[int] = []  # log index of each candidate's entry
         attempt, limit = 0, MAX_ATTEMPTS
         cut = False  # a time limit ended the latest attempt
+        draft: str | None = None  # E1: the latest valid reply, as the model's own turn
         while attempt < limit:
             attempt += 1
             first_call = len(self._calls)
@@ -2819,9 +2838,19 @@ class Adapter:
                 prompt = self._rewrite_prompt(
                     text, target, current, lowering, before.proper_nouns, idioms, titles,
                 )
+                history, message = [], prompt + feedback
+                if draft is not None and feedback:
+                    history = [
+                        {"role": "user", "content": prompt},
+                        {"role": "assistant", "content": draft},
+                    ]
+                    message = feedback.lstrip("\n") + (
+                        "" if _copied(candidates[-1].failures) else f" {KEEP_REST}"
+                    )
+                draft = None
                 try:
                     reply = self._ask(
-                        REWRITE_SYSTEM_PROMPT, prompt + feedback, Rewrite, original, model
+                        REWRITE_SYSTEM_PROMPT, message, Rewrite, original, model, history
                     )
                 except (CallTimedOut, TimeLimitReached) as error:
                     # A call at its limit uses up its attempt; it is not repeated.
@@ -2852,6 +2881,8 @@ class Adapter:
                     )
                     continue
                 adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
+                if self.experiments.draft:
+                    draft = json.dumps(reply.model_dump(), ensure_ascii=False)
             cut = False
             checked = self._verify(
                 text, before, adapted, target, current, protected, titles, definitions
@@ -2874,6 +2905,8 @@ class Adapter:
             }
             if repairs is not None:
                 entry["sentence_repairs"] = repairs
+            elif history:
+                entry["draft_shown"] = True
             entry["calls"] = self._calls[first_call:]
             entries.append(len(log))
             log.append(entry)

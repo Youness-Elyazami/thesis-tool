@@ -152,3 +152,99 @@ def test_run_info_records_the_switches(tmp_path, monkeypatch):
     assert info["switches"] == Experiments(draft=True).switches()
     assert info["version"] == "E1"
     assert info["server"] == "local" and info["operating_system"] == "Windows 11"
+
+
+# --- Part B: the changes under test ---
+
+from thesis_tool import adapter as adapter_module  # noqa: E402
+from thesis_tool.adapter import (  # noqa: E402
+    REWRITE_SYSTEM_PROMPT,
+    call_limit,
+    num_predict,
+    word_count,
+)
+from test_adapter import DROPPED, RECOVERED, REWRITE, SOURCE, reply  # noqa: E402
+from test_paragraph_sentences import affirmative  # noqa: E402
+
+KEEP_REST = (
+    "Return the whole text. Change only what is listed and keep every other sentence "
+    "as it is."
+)
+
+
+def adapt(profiler, version, replies, *, text=SOURCE, level="B1", keywords=(),
+          i_plus_1=False, **options):  # fmt: skip
+    client = FakeOllama(*replies)
+    adapter = Adapter(profiler, client, clock=lambda: 1000.0, experiments=VERSIONS[version])
+    result = adapter.adapt(
+        text, level, i_plus_1, list(keywords),
+        "experimental_i_plus_1" if i_plus_1 else "experimental_without_i_plus_1",
+        **options,
+    )  # fmt: skip
+    return result, client
+
+
+def messages(client, index):
+    return [(m["role"], m["content"]) for m in client.calls[index]["messages"]]
+
+
+# --- E1: the second attempt shows the model its own first draft ---
+
+
+def test_e1_sends_the_second_attempt_as_a_conversation_with_the_first_draft(profiler):
+    result, client = adapt(profiler, "E1", [reply(REWRITE), reply(REWRITE)])
+
+    first, second = messages(client, 0), messages(client, 1)
+    assert first[0] == ("system", REWRITE_SYSTEM_PROMPT) and len(first) == 2
+    assert second[:2] == first  # the system message and the original prompt, unchanged
+    assert second[2] == ("assistant", json.dumps({"adapted_text": REWRITE}))
+    role, correction = second[3]
+    assert role == "user" and len(second) == 4
+    assert correction.startswith("Correct your previous rewrite: ")
+    assert correction.endswith(KEEP_REST)
+    assert "<source>" not in correction  # the source is sent once, in the prompt
+    assert result.attempts == 2
+
+
+def test_e1_leaves_out_the_keep_line_after_a_copied_first_draft(profiler):
+    _, client = adapt(profiler, "E1", [reply(SOURCE), reply(REWRITE)])
+
+    (_, correction) = messages(client, 1)[3]
+    assert "copied the source" in correction
+    assert KEEP_REST not in correction
+
+
+def test_e1_behaves_as_e0_after_an_invalid_first_reply(profiler):
+    _, e1 = adapt(profiler, "E1", ["not json", reply(REWRITE)])
+    _, e0 = adapt(profiler, "E0", ["not json", reply(REWRITE)])
+
+    assert messages(e1, 1) == messages(e0, 1)
+    assert len(messages(e1, 1)) == 2
+
+
+def test_e1_puts_the_keyword_restore_feedback_in_the_correction(profiler):
+    _, client = adapt(profiler, "E1", [reply(DROPPED), reply(REWRITE)], keywords=["meticulous"])
+
+    (_, correction) = messages(client, 1)[3]
+    assert 'restore "meticulous" exactly, adding no new explanation' in correction
+    assert messages(client, 1)[2] == ("assistant", json.dumps({"adapted_text": DROPPED}))
+
+
+def test_e1_keeps_the_sentence_repair_as_the_third_attempt_and_the_cap(profiler):
+    result, client = adapt(
+        profiler, "E1", [reply(REWRITE), reply(DROPPED)] + [reply(RECOVERED)] * 6,
+        keywords=["meticulous"],
+    )  # fmt: skip
+
+    assert result.attempts == 3
+    assert "<sentence>" in client.prompt(2)  # the E0 repair, not a third rewrite
+    assert max(e["attempt"] for e in result.attempt_log) <= 3
+
+
+def test_e1_conversation_calls_keep_their_time_limit_and_token_budget(profiler):
+    _, client = adapt(profiler, "E1", [reply(REWRITE), reply(REWRITE)])
+
+    predict = num_predict(word_count(SOURCE))
+    for call in client.calls:
+        assert call["options"]["num_predict"] == predict  # no key allowance outside E2
+        assert call["timeout"] == pytest.approx(call_limit(predict))
