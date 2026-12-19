@@ -1,0 +1,208 @@
+{
+  "passages": [
+    {
+      "id": "BENCH-41",
+      "discipline": "Agricultural Science",
+      "source_text": "Healthy soil is far more than a layer of dirt in which plants happen to grow. A single handful can contain billions of microorganisms, along with fungi, insects, and earthworms that recycle nutrients and give soil its structure. Yet modern farming, with its repeated ploughing and heavy use of chemical fertilisers, has damaged soils across large areas of the world.\n\nWhen soil is ploughed frequently, its organic matter breaks down more quickly and releases carbon into the atmosphere. The surface also becomes more vulnerable to erosion, as wind and rain carry away the most fertile layers. In some regions, scientists estimate that topsoil is being lost many times faster than natural processes can replace it. Declining soil quality eventually reduces harvests, forcing farmers to apply even more fertiliser to maintain the same yields.\n\nA growing movement known as regenerative agriculture aims to reverse this trend by rebuilding soil health. Its practices include reducing or stopping ploughing, keeping the ground covered with plants throughout the year, and rotating a diverse range of crops. Some farmers also keep grazing animals, whose manure returns nutrients to the land. Supporters claim that these methods can store significant amounts of carbon while improving resilience to drought. Researchers caution, however, that results vary considerably depending on climate and soil type, and that long-term measurements are still limited. Nevertheless, interest is expanding rapidly, as farmers search for approaches that remain productive without exhausting the land on which their livelihoods depend.",
+      "target_keywords": [
+        "erosion",
+        "fertile",
+        "resilience"
+      ],
+      "expected_polysemes_or_idioms": [
+        "breaks down",
+        "carry away",
+        "handful",
+        "matter (organic)",
+        "covered (ground)"
+      ]
+    },
+    {
+      "id": "BENCH-08",
+      "discipline": "Urban Ecology",
+      "source_text": "When a city expands, it rarely destroys natural habitats all at once. More often, roads and housing estates slowly cut forests and meadows into smaller and smaller pieces. Ecologists call this process fragmentation, and they consider it one of the most serious threats to wildlife living on the edges of growing urban areas.\n\nSmall patches of habitat can support only small populations, which are more vulnerable to disease, inbreeding, and sudden events such as fires. Animals that need to travel in search of food or partners must cross busy roads, where many are killed every night. Hedgehogs, toads, and deer are among the species most often found dead along suburban streets. Over time, isolated groups may disappear entirely, even if each patch still looks green and healthy from above. Genetic diversity within these fragments declines steadily, leaving surviving populations less able to adapt to environmental change.\n\nTo address this problem, some local governments are building wildlife corridors that reconnect separate habitats. These can be as large as bridges covered with soil and plants or as simple as gaps in garden fences that allow small mammals to pass through. Under certain roads, tunnels guide amphibians safely to their breeding ponds each spring. Monitoring studies suggest that well-designed corridors are used regularly, although their success depends on careful placement. Planners increasingly see these links not as optional extras but as basic infrastructure, as important to wildlife as roads are to people.",
+      "target_keywords": [
+        "fragmentation",
+        "corridor",
+        "vulnerable"
+      ],
+      "expected_polysemes_or_idioms": [
+        "all at once",
+        "patch (habitat)",
+        "in search of",
+        "pass through",
+        "links (connections)"
+      ]
+    },
+    {
+      "id": "BENCH-02",
+      "discipline": "Cognitive Psychology",
+      "source_text": "Anyone who has tried to read a report while answering messages knows that attention is a scarce resource. Its scarcity becomes especially apparent in environments saturated with notifications and competing demands. Psychologists portray the mind as possessing a narrow channel through which only a finite quantity of information can pass simultaneously. When two demanding tasks compete for that channel, performance on at least one of them usually deteriorates, even if we feel that we are coping well.\n\nThe popular notion of multitasking is therefore somewhat misleading. What looks like doing several things at once is often rapid switching between tasks, and every switch carries a small cost in time and accuracy. Studies of office workers show that it can take several minutes to return to full concentration after an interruption. Over a working day, these brief delays add up to a substantial loss of productive time.\n\nDrivers provide a particularly worrying example of this problem, because their errors can have fatal consequences. Experiments in driving simulators reveal that people talking on a phone react more slowly to sudden hazards, even when they use a hands-free device. The difficulty does not come from holding the phone but from the mental effort of following a conversation. For this reason, many safety experts argue that simply banning handheld phones does not go far enough. Understanding the constraints of attention helps us design workplaces and roads that correspond to how cognition genuinely operates.",
+      "target_keywords": [
+        "concentration",
+        "interruption",
+        "hazard"
+      ],
+      "expected_polysemes_or_idioms": [
+        "channel (cognitive)",
+        "add up",
+        "go far enough",
+        "carries a small cost",
+        "drops (performance)"
+      ]
+    },
+    {
+      "id": "BENCH-18",
+      "discipline": "Public Health",
+      "source_text": "Sleep is often the first thing people sacrifice when work, study, or family demands increase. Many adults regularly sleep less than seven hours a night, and surveys suggest that teenagers are even more severely affected. Although tiredness is usually treated as a private inconvenience, a growing body of research now classifies insufficient sleep as a significant public health concern.\n\nThe consequences of chronic sleep loss extend far beyond feeling drowsy during the day. Studies have linked short sleep to higher rates of obesity, diabetes, heart disease, and depression. Insufficient rest can also impair judgement and reaction time, contributing to traffic accidents and workplace injuries. In hospitals, doctors working extremely long shifts make more errors, a finding that has prompted several countries to limit their working hours. These effects carry substantial economic costs through reduced productivity and increased healthcare spending.\n\nSeveral social factors make adequate sleep difficult to achieve. Artificial lighting and electronic screens delay the body's natural signals for rest, while long commutes and irregular shift patterns disrupt daily rhythms. Adolescents face an additional challenge, since their biological clocks naturally shift later just as schools demand early arrival. Some school districts that moved their starting times later have reported improved attendance and fewer car crashes involving young drivers. Public health experts therefore argue that protecting sleep requires collective decisions about schedules and working conditions, not merely individual advice to go to bed earlier.",
+      "target_keywords": [
+        "chronic",
+        "impair",
+        "adolescent"
+      ],
+      "expected_polysemes_or_idioms": [
+        "body of research",
+        "shifts (work)",
+        "biological clocks",
+        "go to bed",
+        "carry costs"
+      ]
+    },
+    {
+      "id": "BENCH-16",
+      "discipline": "Public Health",
+      "source_text": "Vaccines rank among the most successful public health interventions ever developed, preventing millions of deaths every year. Yet in many wealthy countries, a growing number of parents delay or refuse vaccinations for their children. Health authorities describe this trend as vaccine hesitancy, a term that covers a wide range of attitudes from mild uncertainty to firm rejection.\n\nResearch suggests that hesitancy rarely stems from a single cause. Some parents worry about side effects they have read about online, while others distrust pharmaceutical companies or government agencies more generally. In certain communities, practical barriers such as inconvenient clinic hours matter more than beliefs. Paradoxically, the very success of vaccination programmes can also contribute to the problem, because diseases like measles have become so rare that many young parents have never witnessed their serious consequences.\n\nAddressing hesitancy requires more than simply repeating scientific facts. Studies indicate that people are more likely to accept vaccines when they receive information from a trusted local doctor who listens to their concerns respectfully. Lecturing or ridiculing doubtful parents tends to strengthen their resistance rather than reduce it. Some health systems now send personalised reminders and offer vaccinations in schools or pharmacies to remove unnecessary obstacles. When coverage falls below a certain threshold, outbreaks can spread rapidly through a population, endangering infants and people with weakened immune systems who cannot be protected directly. For this reason, maintaining public trust is as important as maintaining vaccine supplies.",
+      "target_keywords": [
+        "hesitancy",
+        "threshold",
+        "outbreak"
+      ],
+      "expected_polysemes_or_idioms": [
+        "stems from",
+        "side effects",
+        "coverage (vaccination)",
+        "falls below",
+        "firm rejection"
+      ]
+    },
+    {
+      "id": "BENCH-15",
+      "discipline": "Marine Archaeology",
+      "source_text": "For most of the history of underwater archaeology, recording a site meant hours of slow work with tape measures, drawing boards, and pencils. Divers sketched each timber and object by hand while trying to stay in position against moving water. The process was accurate but exhausting, and the limited time available at depth meant that large wrecks could take many seasons to document.\n\nDigital technologies have transformed this situation in less than two decades. Using a technique called photogrammetry, divers now take thousands of overlapping photographs, which software combines into precise three-dimensional models. Remotely operated vehicles carry cameras and lights to depths far beyond the reach of human divers, revealing wrecks that were previously inaccessible. Some research teams even use autonomous underwater robots that follow pre-programmed routes across the seabed, scanning large areas without direct human control.\n\nThese tools do not replace traditional skills, but they change how archaeologists spend their time and how the public experiences the results. Instead of seeing a few drawings in a specialist report, anyone with a computer can explore a virtual reconstruction of a ship lying hundreds of metres below the surface. Museums use these models to create immersive exhibitions, while scholars can measure features repeatedly without returning to the site. Nevertheless, experts warn that digital archives must be carefully maintained, because file formats become obsolete and data can be lost far more easily than physical records.",
+      "target_keywords": [
+        "inaccessible",
+        "autonomous",
+        "obsolete"
+      ],
+      "expected_polysemes_or_idioms": [
+        "stay in position",
+        "beyond the reach of",
+        "features (site)",
+        "spend their time",
+        "take many seasons"
+      ]
+    },
+    {
+      "id": "BENCH-09",
+      "discipline": "Urban Ecology",
+      "source_text": "In many cities, empty lots and rooftops are being turned into vegetable gardens managed by local residents. These community gardens began largely as a response to food shortages and rising prices, but their value is now understood to reach far beyond the harvest. Ecologists, health researchers, and social scientists have all found reasons to support them.\n\nFrom an ecological point of view, gardens provide food and shelter for bees, butterflies, and other pollinators that struggle to find flowers in heavily built areas. The soil in well-managed plots stores carbon and absorbs rainwater, reducing the pressure on drains during heavy storms. Gardeners who compost kitchen waste also cut the amount of rubbish sent to landfill. These benefits may seem small for a single plot, yet they can become significant when hundreds of gardens operate across a city.\n\nThe social effects are equally important, especially in neighbourhoods where residents have few places to meet. Working side by side on a shared project helps people from different backgrounds build trust and exchange skills. Some studies report lower levels of stress and better diets among regular participants. Nevertheless, gardens often face an uncertain future because landowners may sell the land for development. Advocates argue that cities should protect successful gardens in their planning rules, treating them as permanent public spaces rather than temporary uses of vacant ground. Securing long-term tenure would allow volunteers to invest confidently in soil quality and infrastructure.",
+      "target_keywords": [
+        "pollinator",
+        "compost",
+        "advocate"
+      ],
+      "expected_polysemes_or_idioms": [
+        "side by side",
+        "plot (land)",
+        "point of view",
+        "cut (reduce)",
+        "lots (land)"
+      ]
+    },
+    {
+      "id": "BENCH-07",
+      "discipline": "Urban Ecology",
+      "source_text": "On a hot summer afternoon, the centre of a large city can be several degrees warmer than the surrounding countryside. This disparity, known as the urban heat island effect, is caused primarily by the materials that cover urban surfaces. Asphalt, brick, and concrete absorb sunlight during the day and slowly release that heat at night, keeping temperatures high long after sunset.\n\nThe phenomenon is more than a minor inconvenience, because extreme heat is one of the deadliest weather hazards in many countries. Elderly residents, people with heart conditions, and those living in poorly insulated flats face the greatest danger during prolonged heatwaves. Hospitals in numerous cities have recorded sharp rises in admissions when night temperatures fail to drop. Air conditioning offers some relief, but it uses large amounts of energy and pushes even more warm air into the street.\n\nUrban ecologists argue that nature itself offers some of the most effective solutions to this problem. Trees cool the air by providing shade and by releasing water vapour through their leaves, a process that works like natural air conditioning. Green roofs, compact parks, and even light-coloured paving can reduce local temperatures considerably. Some cities have begun to map their hottest streets so that new trees can be planted where they are needed most. Such measures cannot reverse climate change, but they can make city life far more bearable. Investing in urban greenery is therefore increasingly regarded as a public health priority rather than mere decoration.",
+      "target_keywords": [
+        "absorb",
+        "insulated",
+        "vapour"
+      ],
+      "expected_polysemes_or_idioms": [
+        "heat island",
+        "sharp rises",
+        "fail to drop",
+        "light-coloured",
+        "air conditioning"
+      ]
+    },
+    {
+      "id": "BENCH-35",
+      "discipline": "Cultural Anthropology",
+      "source_text": "Traditional ethnography required researchers to live for long periods within a single community, observing daily life and gradually earning the trust of local people. As social life increasingly moves online, anthropologists have begun to apply these same methods to digital spaces. Online gaming worlds, social media platforms, and discussion forums are now treated as genuine field sites with their own customs, hierarchies, and shared values.\n\nStudying virtual communities presents distinctive methodological challenges. Participants may use pseudonyms, change identities, or interact across several platforms simultaneously, making it difficult to define the boundaries of a group. Researchers must decide whether public posts can be quoted without permission and how to protect individuals who might be identified through search engines. Anthropologists also debate whether observation alone is sufficient or whether they should participate actively, for example by joining a game guild or contributing to discussions.\n\nDespite these difficulties, digital ethnography has produced fascinating insights into contemporary culture. Studies of online fan communities have revealed elaborate systems of etiquette, reputation, and creative collaboration that closely resemble traditional village economies. Research on migrant families has shown how video calls and messaging applications allow relatives separated by thousands of kilometres to maintain intimate daily contact. Other projects examine how misinformation spreads within closed groups and why certain rumours become widely believed. By combining patient observation with attention to technology, anthropologists demonstrate that online interaction is not a pale imitation of real social life but an increasingly central part of it.",
+      "target_keywords": [
+        "ethnography",
+        "pseudonym",
+        "etiquette"
+      ],
+      "expected_polysemes_or_idioms": [
+        "field sites",
+        "pale imitation",
+        "guild",
+        "earning trust",
+        "spreads"
+      ]
+    },
+    {
+      "id": "BENCH-06",
+      "discipline": "Urban Ecology",
+      "source_text": "Cities are often described as concrete deserts, but anyone who walks through an old neighbourhood at dawn will hear a surprising variety of birds. Ecologists have found that some species do not merely survive in urban areas but actually thrive there. Pigeons, crows, and certain kinds of sparrow take advantage of food waste, warm buildings, and the relative absence of large predators.\n\nAdapting to city life, however, often requires real changes in behaviour. Birds living near busy roads sing at a higher pitch than their rural relatives, apparently so that their songs can be heard above the low rumble of traffic. Some individuals also start singing earlier in the morning, before the noise of commuters fills the air. Researchers have even observed blackbirds becoming bolder around humans, approaching closer to people before flying away.\n\nNot every species is able to make such adjustments, and those that cannot are slowly disappearing from many urban centres. Birds that depend on specific insects, old trees, or quiet nesting sites tend to suffer most when gardens are paved over. Planners who wish to sustain urban wildlife are therefore paying more attention to the structure of green spaces, not only to their size. Leaving dead wood in parks, planting native shrubs, and reducing night lighting can all help a wider range of species to settle in. Such modest interventions demonstrate that biodiversity and dense settlement need not be fundamentally incompatible.",
+      "target_keywords": [
+        "thrive",
+        "predator",
+        "adjustment"
+      ],
+      "expected_polysemes_or_idioms": [
+        "take advantage of",
+        "pitch (sound)",
+        "paved over",
+        "settle in",
+        "bolder"
+      ]
+    },
+    {
+      "id": "BENCH-38",
+      "discipline": "Digital Ethics",
+      "source_text": "Social media platforms host billions of messages, photographs, and videos every day, and some of this material is violent, hateful, or deliberately false. Companies employ a combination of automated filters and human reviewers to identify and remove content that breaks their rules. This activity, known as content moderation, has become one of the most controversial aspects of the digital economy.\n\nModeration involves difficult judgements about where acceptable speech ends and harmful speech begins. A post that seems offensive in one culture may be considered ordinary political criticism in another, and satire can easily be mistaken for genuine hostility. Automated systems struggle with context, irony, and minority languages, so they sometimes remove legitimate material while allowing harmful posts to remain visible. Human reviewers, meanwhile, often work under intense time pressure and are repeatedly exposed to disturbing images, which can cause lasting psychological harm.\n\nCritics from different directions accuse platforms of either censoring too much or acting too slowly against abuse and misinformation. Because a handful of private companies control spaces where much public debate now takes place, their decisions can influence elections and social movements. Several governments have introduced laws requiring platforms to remove illegal content quickly and to explain their moderation decisions more transparently. Civil liberties groups warn that such rules may encourage excessive removal and threaten freedom of expression. Finding a balance between protecting users and preserving open discussion remains one of the defining challenges for democratic societies in the digital age.",
+      "target_keywords": [
+        "moderation",
+        "satire",
+        "censor"
+      ],
+      "expected_polysemes_or_idioms": [
+        "takes place",
+        "handful",
+        "mistaken for",
+        "civil liberties",
+        "breaks their rules"
+      ]
+    },
+    {
+      "id": "BENCH-28",
+      "discipline": "Renewable Energy",
+      "source_text": "Hydrogen is the most abundant element in the universe, and when it is used as a fuel, its only direct by-product is water. These properties have made it an attractive candidate for reducing emissions in sectors that are difficult to electrify, such as steel production, shipping, and long-distance aviation. Governments in Europe and Asia have announced ambitious strategies to develop a hydrogen economy over the coming decades.\n\nThe environmental benefits of hydrogen depend entirely on how it is produced. At present, most hydrogen is manufactured from natural gas in a process that releases large quantities of carbon dioxide. So-called green hydrogen, by contrast, is produced by using renewable electricity to split water into hydrogen and oxygen through electrolysis. This method is far cleaner, but it remains considerably more expensive and requires vast amounts of renewable power that might otherwise supply homes and businesses directly.\n\nStorage and transport create further complications. Hydrogen is extremely light and must be compressed under high pressure or cooled to very low temperatures, and it can make some metals brittle over time. Converting it into other substances, such as ammonia, may simplify shipping but introduces additional energy losses. Many analysts therefore caution against treating hydrogen as a universal solution. They argue that it should be reserved for applications where direct electrification is impractical, while cars and home heating are better served by batteries and heat pumps. The coming decade will reveal whether costs fall quickly enough to justify the current enthusiasm.",
+      "target_keywords": [
+        "electrolysis",
+        "brittle",
+        "abundant"
+      ],
+      "expected_polysemes_or_idioms": [
+        "by contrast",
+        "split (water)",
+        "better served by",
+        "caution against",
+        "by-product"
+      ]
+    }
+  ]
+}

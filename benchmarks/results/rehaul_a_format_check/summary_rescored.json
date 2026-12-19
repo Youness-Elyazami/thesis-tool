@@ -1,0 +1,289 @@
+{
+  "note": "Scored again from calls.jsonl: spelled-out numbers count as their marker, and F0 is split into paragraphs after STAT's own break restoration (_restore_breaks).",
+  "formats": {
+    "F0": {
+      "replies": 10,
+      "valid_json": 10,
+      "exact_keys": 10,
+      "replies_with_empty_values": 0,
+      "done_reason_stop": 10,
+      "ran_on": [],
+      "markers_right": 132,
+      "markers_misplaced": 6,
+      "markers_missing": 2,
+      "placement_share_of_surviving": 0.9565,
+      "shape_rule_met": true
+    },
+    "F1": {
+      "replies": 10,
+      "valid_json": 10,
+      "exact_keys": 10,
+      "replies_with_empty_values": 0,
+      "done_reason_stop": 10,
+      "ran_on": [],
+      "markers_right": 118,
+      "markers_misplaced": 0,
+      "markers_missing": 22,
+      "placement_share_of_surviving": 1.0,
+      "shape_rule_met": true,
+      "goes_to_stage_1": true
+    },
+    "F2": {
+      "replies": 10,
+      "valid_json": 6,
+      "exact_keys": 6,
+      "replies_with_empty_values": 2,
+      "done_reason_stop": 6,
+      "ran_on": [],
+      "markers_right": 44,
+      "markers_misplaced": 18,
+      "markers_missing": 22,
+      "placement_share_of_surviving": 0.7097,
+      "shape_rule_met": false,
+      "paragraph_level_share": 1.0,
+      "goes_to_stage_1": false
+    }
+  },
+  "per_call": [
+    {
+      "format": "F0",
+      "seed": 42,
+      "turn": 1,
+      "right": 14,
+      "misplaced": 0,
+      "missing": 0
+    },
+    {
+      "format": "F0",
+      "seed": 42,
+      "turn": 2,
+      "right": 14,
+      "misplaced": 0,
+      "missing": 0
+    },
+    {
+      "format": "F0",
+      "seed": 43,
+      "turn": 1,
+      "right": 14,
+      "misplaced": 0,
+      "missing": 0
+    },
+    {
+      "format": "F0",
+      "seed": 43,
+      "turn": 2,
+      "right": 14,
+      "misplaced": 0,
+      "missing": 0
+    },
+    {
+      "format": "F0",
+      "seed": 44,
+      "turn": 1,
+      "right": 12,
+      "misplaced": 2,
+      "missing": 0
+    },
+    {
+      "format": "F0",
+      "seed": 44,
+      "turn": 2,
+      "right": 12,
+      "misplaced": 2,
+      "missing": 0
+    },
+    {
+      "format": "F0",
+      "seed": 45,
+      "turn": 1,
+      "right": 13,
+      "misplaced": 1,
+      "missing": 0
+    },
+    {
+      "format": "F0",
+      "seed": 45,
+      "turn": 2,
+      "right": 13,
+      "misplaced": 1,
+      "missing": 0
+    },
+    {
+      "format": "F0",
+      "seed": 46,
+      "turn": 1,
+      "right": 13,
+      "misplaced": 0,
+      "missing": 1
+    },
+    {
+      "format": "F0",
+      "seed": 46,
+      "turn": 2,
+      "right": 13,
+      "misplaced": 0,
+      "missing": 1
+    },
+    {
+      "format": "F1",
+      "seed": 42,
+      "turn": 1,
+      "right": 13,
+      "misplaced": 0,
+      "missing": 1
+    },
+    {
+      "format": "F1",
+      "seed": 42,
+      "turn": 2,
+      "right": 12,
+      "misplaced": 0,
+      "missing": 2
+    },
+    {
+      "format": "F1",
+      "seed": 43,
+      "turn": 1,
+      "right": 11,
+      "misplaced": 0,
+      "missing": 3
+    },
+    {
+      "format": "F1",
+      "seed": 43,
+      "turn": 2,
+      "right": 11,
+      "misplaced": 0,
+      "missing": 3
+    },
+    {
+      "format": "F1",
+      "seed": 44,
+      "turn": 1,
+      "right": 13,
+      "misplaced": 0,
+      "missing": 1
+    },
+    {
+      "format": "F1",
+      "seed": 44,
+      "turn": 2,
+      "right": 12,
+      "misplaced": 0,
+      "missing": 2
+    },
+    {
+      "format": "F1",
+      "seed": 45,
+      "turn": 1,
+      "right": 11,
+      "misplaced": 0,
+      "missing": 3
+    },
+    {
+      "format": "F1",
+      "seed": 45,
+      "turn": 2,
+      "right": 10,
+      "misplaced": 0,
+      "missing": 4
+    },
+    {
+      "format": "F1",
+      "seed": 46,
+      "turn": 1,
+      "right": 13,
+      "misplaced": 0,
+      "missing": 1
+    },
+    {
+      "format": "F1",
+      "seed": 46,
+      "turn": 2,
+      "right": 12,
+      "misplaced": 0,
+      "missing": 2
+    },
+    {
+      "format": "F2",
+      "seed": 42,
+      "turn": 1,
+      "right": 11,
+      "misplaced": 0,
+      "missing": 3
+    },
+    {
+      "format": "F2",
+      "seed": 42,
+      "turn": 2,
+      "right": 11,
+      "misplaced": 0,
+      "missing": 3
+    },
+    {
+      "format": "F2",
+      "seed": 43,
+      "turn": 1,
+      "right": 7,
+      "misplaced": 6,
+      "missing": 1
+    },
+    {
+      "format": "F2",
+      "seed": 43,
+      "turn": 2,
+      "right": 7,
+      "misplaced": 6,
+      "missing": 1
+    },
+    {
+      "format": "F2",
+      "seed": 44,
+      "turn": 1,
+      "right": 0,
+      "misplaced": 0,
+      "missing": 0
+    },
+    {
+      "format": "F2",
+      "seed": 44,
+      "turn": 2,
+      "right": 0,
+      "misplaced": 0,
+      "missing": 0
+    },
+    {
+      "format": "F2",
+      "seed": 45,
+      "turn": 1,
+      "right": 0,
+      "misplaced": 0,
+      "missing": 0
+    },
+    {
+      "format": "F2",
+      "seed": 45,
+      "turn": 2,
+      "right": 0,
+      "misplaced": 0,
+      "missing": 0
+    },
+    {
+      "format": "F2",
+      "seed": 46,
+      "turn": 1,
+      "right": 4,
+      "misplaced": 3,
+      "missing": 7
+    },
+    {
+      "format": "F2",
+      "seed": 46,
+      "turn": 2,
+      "right": 4,
+      "misplaced": 3,
+      "missing": 7
+    }
+  ]
+}

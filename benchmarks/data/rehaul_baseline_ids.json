@@ -1,0 +1,33 @@
+{
+  "source": "b2_benchmark_50.json",
+  "rule": "230-255 words, sorted by id, random.Random(42).sample(k=12)",
+  "eligible": 50,
+  "ids": [
+    "BENCH-41",
+    "BENCH-08",
+    "BENCH-02",
+    "BENCH-18",
+    "BENCH-16",
+    "BENCH-15",
+    "BENCH-09",
+    "BENCH-07",
+    "BENCH-35",
+    "BENCH-06",
+    "BENCH-38",
+    "BENCH-28"
+  ],
+  "word_counts": {
+    "BENCH-41": 243,
+    "BENCH-08": 239,
+    "BENCH-02": 239,
+    "BENCH-18": 233,
+    "BENCH-16": 239,
+    "BENCH-15": 233,
+    "BENCH-09": 237,
+    "BENCH-07": 244,
+    "BENCH-35": 244,
+    "BENCH-06": 235,
+    "BENCH-38": 243,
+    "BENCH-28": 245
+  }
+}
