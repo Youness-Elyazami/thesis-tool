@@ -85,6 +85,11 @@ COLUMNS = {
     # Reading rows: "approved" or "raw", and the id of the row whose text was shown.
     "shown_version": "TEXT",
     "shown_event_id": "INTEGER",
+    # Rehaul Stage 0: JSON object with every model attempt of an adaptation (text,
+    # failed checks, ranking entries, whether it won, each call's timings). In the
+    # raw CSV only, never in the Excel sheet or the PSPP file; empty for control,
+    # approval and reading rows and for rows logged before it existed.
+    "attempt_records": "TEXT",
     # Session 4: descriptive measures (thesis_tool.descriptive) of the source and of
     # the adapted text (in an approval row, the approved text). Empty in older rows,
     # which every export measures in memory without writing to them.

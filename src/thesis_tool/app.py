@@ -263,6 +263,9 @@ def _adaptation_record(
             ]
         ),
         "warnings": _json(result.warnings),
+        "attempt_records": _json({"attempts": result.attempt_log})
+        if result.attempt_log
+        else None,
         "measurement_version": MEASUREMENT_VERSION,
         "auto_explain_restored": (
             None if result.auto_explain is None else int(result.auto_explain)

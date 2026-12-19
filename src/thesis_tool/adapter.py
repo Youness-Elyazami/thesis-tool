@@ -3,6 +3,7 @@
 import inspect
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -181,6 +182,12 @@ REWRITE_SYSTEM_PROMPT = (
 )
 
 WORD = re.compile(r"\w+(?:'\w+)*")
+# Ollama's timings (nanoseconds) and counts, kept for every model call; a server
+# that does not send one leaves it blank.
+CALL_FIELDS = (
+    "load_duration", "prompt_eval_duration", "eval_duration", "total_duration",
+    "prompt_eval_count", "eval_count", "done_reason",
+)  # fmt: skip
 # A code fence opening or closing a string.
 FENCE = re.compile(r"\A```[\w-]*|```\Z")
 
@@ -453,39 +460,44 @@ class BlockRewrite(NamedTuple):
     over: int = 0  # half-steps the attempt measures above its effective target
 
     @property
-    def score(self) -> tuple:
-        """Checks passed, compared from the most to the least important.
+    def ranking(self) -> dict[str, bool | int]:
+        """Checks passed, from the most to the least important; higher is better,
+        so counts are negated ("fewer_hard_words": -3).
 
         Level fit comes right after hard words, and choppiness after long sentences
         and undershoot, so choppiness never lets an attempt above the target beat
         one on it.
         """
         failed = self.failures
-        return (
-            "leak" not in failed,  # copied instructions are never delivered
-            "copy" not in failed,
-            not ("copy" in failed and self.overlap >= ECHO_COPY_OVERLAP),
+        return {
+            "no_leak": "leak" not in failed,  # copied instructions are never delivered
+            "no_copy": "copy" not in failed,
+            "no_echo_copy": not ("copy" in failed and self.overlap >= ECHO_COPY_OVERLAP),
             # Below the copy ceiling but still mostly source wording (BENCH-11: 0.48
             # against 0.55): never delivered over a genuinely simplified attempt.
-            "near_copy" not in failed,
-            -len(self.missing),
+            "no_near_copy": "near_copy" not in failed,
+            "fewer_missing_keywords": -len(self.missing),
             # Real losses found by sentence matching, never raw count differences.
-            *(-sum(loss.kind == kind for loss in self.losses) for kind in LOSS_KINDS),
-            -len(self.above),
-            -self.over,  # level fit
-            "long" not in failed,
-            "undershoot" not in failed,
-            "choppy" not in failed,
-            "sense" not in failed,
-            "gloss" not in failed,
-            "gloss_shape" not in failed,
-            "dictionary" not in failed,
-            "negation" not in failed,
-            "cefr" not in failed,
-            "parity" not in failed,
-            "breaks" not in failed,
-            -self.gap,
-        )
+            **{
+                f"fewer_lost_{kind}": -sum(loss.kind == kind for loss in self.losses)
+                for kind in LOSS_KINDS
+            },
+            "fewer_hard_words": -len(self.above),
+            "fewer_half_steps_over": -self.over,  # level fit
+            **{
+                f"no_{check}": check not in failed
+                for check in (
+                    "long", "undershoot", "choppy", "sense", "gloss", "gloss_shape",
+                    "dictionary", "negation", "cefr", "parity", "breaks",
+                )  # fmt: skip
+            },
+            "smaller_word_gap": -self.gap,
+        }
+
+    @property
+    def score(self) -> tuple:
+        """The ranking's values, compared in order."""
+        return tuple(self.ranking.values())
 
 
 class KeywordReport(BaseModel):
@@ -1284,18 +1296,79 @@ def _reasoning_off(chat: Callable) -> dict[str, bool]:
     return {"think": False} if accepted else {}
 
 
+def num_predict(words: int) -> int:
+    """Tokens a reply may use: 2.5 per word of the source text sent."""
+    return max(256, int(words * 2.5))
+
+
+def _json_end(content: str) -> str:
+    """How a usable reply's JSON ended: "clean", "trailing whitespace", "trailing
+    junk" (complete JSON, then more tokens: a reply that ran on) or "leading text"."""
+    try:
+        json.loads(content)
+    except json.JSONDecodeError:
+        start = content.find("{")
+        try:
+            _, end = json.JSONDecoder(strict=False).raw_decode(content, max(start, 0))
+        except json.JSONDecodeError:
+            return "trailing junk"
+        return "trailing junk" if content[end:].strip() else "leading text"
+    return "trailing whitespace" if content != content.rstrip() else "clean"
+
+
+def _field(response: object, name: str) -> object:
+    """A field of the server's reply, or None if it sent none."""
+    get = getattr(response, "get", None)
+    return get(name) if get else None
+
+
 class Adapter:
     def __init__(self, profiler: LexicalProfiler, client: ChatClient) -> None:
         self._profiler = profiler
         self._client = client
         self._think = _reasoning_off(client.chat)
+        # The model calls of the adaptation running in this thread (the web app
+        # serves requests in a thread pool).
+        self._run = threading.local()
+
+    @property
+    def _calls(self) -> list[dict]:
+        if not hasattr(self._run, "calls"):
+            self._run.calls = []
+        return self._run.calls
+
+    def _gpu(self, model: str) -> tuple[float | None, int | None]:
+        """The model's share on the GPU (size_vram / size) and its size in bytes,
+        from Ollama's /api/ps; None for a server without it."""
+        if (ps := getattr(self._client, "ps", None)) is None:
+            return None, None
+        try:
+            for item in ps()["models"]:
+                if model in (item.get("name"), item.get("model")):
+                    size = item.get("size") or 0
+                    share = round((item.get("size_vram") or 0) / size, 4) if size else None
+                    return share, size or None
+        except (
+            ConnectionError, OSError, ollama.RequestError, ollama.ResponseError,
+            httpx.HTTPError, KeyError, TypeError, ValueError,
+        ):  # fmt: skip
+            pass
+        return None, None
 
     # --- model access ---
 
     def _ask[Reply: BaseModel](
         self, system: str, prompt: str, schema: type[Reply], words: int, model: str
     ) -> Reply:
-        """One structured reply; `words` is the length of the source text sent."""
+        """One structured reply; `words` is the length of the source text sent.
+
+        Every call is logged with Ollama's timings and counts, done_reason, the
+        model's share on the GPU and how its JSON ended. Complete JSON cut at the
+        token limit (done_reason "length") is used and logged as "ran on".
+        """
+        predict = num_predict(words)
+        call = {"model": model, "num_ctx": OPTIONS["num_ctx"], "num_predict": predict}
+        self._calls.append(call)
         try:
             response = self._client.chat(
                 model=model,
@@ -1304,7 +1377,7 @@ class Adapter:
                     {"role": "user", "content": prompt},
                 ],
                 format=schema.model_json_schema(),
-                options=OPTIONS | {"num_predict": max(256, int(words * 2.5))},
+                options=OPTIONS | {"num_predict": predict},
                 keep_alive=KEEP_ALIVE,
                 **self._think,
             )
@@ -1314,10 +1387,22 @@ class Adapter:
             ollama.ResponseError,
             httpx.HTTPError,
         ) as error:
+            call["error"] = str(error)
             raise OllamaUnavailable(
                 f"The model server could not run {model}: {error}"
             ) from error
-        return _parse_reply(response["message"]["content"] or "", schema)
+        call |= {name: _field(response, name) for name in CALL_FIELDS}
+        call["gpu_share"], call["size_bytes"] = self._gpu(model)
+        content = response["message"]["content"] or ""
+        call["ran_on"] = False
+        try:
+            reply = _parse_reply(content, schema)
+        except InvalidModelOutput:
+            call["reply"] = content  # moved into the attempt's log entry
+            raise
+        call["json_end"] = _json_end(content)
+        call["ran_on"] = call["done_reason"] == "length"
+        return reply
 
     # --- keyword matching ---
 
@@ -1751,6 +1836,7 @@ class Adapter:
         """
         if condition not in CONDITIONS:
             raise ValueError(f"condition must be one of {CONDITIONS}, got {condition!r}")
+        self._run.calls = []
         model = model.strip()
         if not MODEL_NAME.fullmatch(model):
             raise ValueError(f"Enter a model name without spaces, got {model!r}.")
@@ -2521,9 +2607,11 @@ class Adapter:
         feedback = ""
         candidates: list[BlockRewrite] = []
         log: list[dict] = []
+        entries: list[int] = []  # log index of each candidate's entry
         attempt, limit = 0, MAX_ATTEMPTS
         while attempt < limit:
             attempt += 1
+            first_call = len(self._calls)
             repairs: list[dict] | None = None
             if attempt > MAX_ATTEMPTS:  # the recovery attempt repairs single sentences
                 adapted, repairs = self._repair_sentences(
@@ -2543,7 +2631,12 @@ class Adapter:
                 except InvalidModelOutput:
                     if attempt == limit and not candidates:
                         raise
-                    log.append({"attempt": attempt, "invalid_reply": True})
+                    calls = self._calls[first_call:]
+                    log.append({
+                        "attempt": attempt, "invalid_reply": True,
+                        "reply": calls[-1].pop("reply", None) if calls else None,
+                        "calls": calls,
+                    })  # fmt: skip
                     feedback = (
                         "\nYour previous reply was not valid JSON. Return adapted_text."
                     )
@@ -2565,9 +2658,13 @@ class Adapter:
                 "recovery_requested": [],
                 "recovered": list(restored),
                 "above_target": len(checked.above),
+                "text": checked.text,
+                "ranking": checked.ranking,
             }
             if repairs is not None:
                 entry["sentence_repairs"] = repairs
+            entry["calls"] = self._calls[first_call:]
+            entries.append(len(log))
             log.append(entry)
             failures = {k: v for k, v in checked.failures.items() if k != "negation"}
             if not failures:
@@ -2600,8 +2697,10 @@ class Adapter:
                     **failures,
                 }
             feedback = f"\nCorrect your previous rewrite: {'; '.join(failures.values())}."
-        best = max(candidates, key=lambda candidate: candidate.score)
-        return best._replace(attempts=attempt, log=tuple(log))
+        won = max(range(len(candidates)), key=lambda i: candidates[i].score)
+        for index, at in enumerate(entries):
+            log[at]["won"] = index == won
+        return candidates[won]._replace(attempts=attempt, log=tuple(log))
 
     def _echoes(self, text: str) -> int:
         """Clause pairs, adjacent or one clause apart, that repeat each other.
@@ -2726,6 +2825,7 @@ class Adapter:
                         word_count(old) + 10 * len(items), model,
                     )
                 except InvalidModelOutput:
+                    self._calls[-1].pop("reply", None)
                     new, reason = "", "invalid reply"
                 else:
                     new, reason = self._check_repair(
@@ -2756,6 +2856,7 @@ class Adapter:
                     Rewrite, word_count(old) + 10 * len(items), model,
                 )
             except InvalidModelOutput:
+                self._calls[-1].pop("reply", None)
                 record["reason"] = "invalid reply"
                 continue
             new, record["reason"] = self._check_repair(
