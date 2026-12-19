@@ -31,3 +31,6 @@ benchmarks/results/*
 !benchmarks/results/s4b_check_15_i1/
 # Rehaul Stage 0: format check at real size (Part A) and the E0 baseline (Part F)
 !benchmarks/results/rehaul_a_format_check/
+!benchmarks/results/rehaul_d_before/
+!benchmarks/results/rehaul_d_after/
+!benchmarks/results/rehaul_d_context/

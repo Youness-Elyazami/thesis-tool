@@ -497,6 +497,13 @@ def _completed(request: Request) -> tuple[list[dict], dict[int, dict]]:
     return records, approvals
 
 
+def _step1_model(store: StudyStore) -> str:
+    """Step 1's model: the one the most recent adaptation used, if it is still
+    installed, else the default. Step 2 then rarely has to swap models."""
+    recent = store.latest_model()
+    return recent if recent and recent in (ollama_models.installed_models() or ()) else MODEL
+
+
 def _download(content: str | bytes, media_type: str, name: str) -> Response:
     return Response(
         content,
@@ -576,7 +583,9 @@ def create_app(
     ):
         try:
             flips = [int(i) for i in repair_flips.split(",") if i.strip().isdigit()]
-            analysis = request.app.state.adapter.analyze(text, flips)
+            analysis = request.app.state.adapter.analyze(
+                text, flips, _step1_model(request.app.state.store)
+            )
         except ValueError as error:
             return error_page(request, str(error), 422, text)
         return templates.TemplateResponse(

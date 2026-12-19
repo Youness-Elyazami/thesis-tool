@@ -1,0 +1,28 @@
+{
+  "server": "local",
+  "operating_system": "Windows 11",
+  "hardware": "RTX 3070, 16 GB RAM",
+  "commit": "e405dadfdca5dfee0f5167d10e02c34219f05584",
+  "ollama_version": "0.40.22",
+  "model": "qwen3.5:9b",
+  "model_digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+  "model_options": {
+    "temperature": 0.15,
+    "seed": 42,
+    "num_ctx": [
+      2048,
+      4096
+    ],
+    "num_predict": 612
+  },
+  "gpu_cpu_split": {
+    "2048": [
+      1.0
+    ],
+    "4096": [
+      1.0
+    ]
+  },
+  "date_utc": "2026-12-19T01:08:13+00:00",
+  "note": "Rehaul Stage 0 Part D.3 context-size check; first replies only."
+}

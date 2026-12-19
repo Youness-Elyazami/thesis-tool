@@ -70,7 +70,7 @@ MODEL = MODELS[0]
 # Any model the server knows: tags, namespaces and registry paths, never whitespace.
 MODEL_NAME = re.compile(r"[A-Za-z0-9][\w.:/@+\-]{0,127}")
 # One context size for both calls, so Ollama does not reload the model between them.
-OPTIONS = {"temperature": 0.15, "seed": 42, "num_ctx": 2048}
+OPTIONS = {"temperature": 0.15, "seed": 42, "num_ctx": 4096}
 KEEP_ALIVE = "15m"
 CONTROL, EXPERIMENTAL, EXPERIMENTAL_I_PLUS_1 = (
     "control", "experimental_without_i_plus_1", "experimental_i_plus_1",
@@ -1330,12 +1330,25 @@ class Adapter:
         # The model calls of the adaptation running in this thread (the web app
         # serves requests in a thread pool).
         self._run = threading.local()
+        self._last_model: str | None = None  # the model this adapter asked last
 
     @property
     def _calls(self) -> list[dict]:
         if not hasattr(self._run, "calls"):
             self._run.calls = []
         return self._run.calls
+
+    def _prepare(self, model: str) -> None:
+        """Unload the model this adapter asked last if it is a different one, so
+        two models never share the GPU (Step 1 on the 4B model left too little room
+        for the 9B one)."""
+        last, self._last_model = self._last_model, model
+        if last in (None, model) or (unload := getattr(self._client, "unload", None)) is None:
+            return
+        try:
+            unload(last)
+        except (ConnectionError, OSError, httpx.HTTPError):
+            pass  # the server frees it at its own keep_alive
 
     def _gpu(self, model: str) -> tuple[float | None, int | None]:
         """The model's share on the GPU (size_vram / size) and its size in bytes,
@@ -1675,20 +1688,28 @@ class Adapter:
 
     # --- pre-adaptation analysis ---
 
-    def analyze(self, text: str, repair_flips: Iterable[int] = ()) -> Analysis:
-        """Measure the text after the Step 1 repairs; `repair_flips` reverses items."""
+    def analyze(
+        self, text: str, repair_flips: Iterable[int] = (), model: str = MODEL
+    ) -> Analysis:
+        """Measure the text after the Step 1 repairs; `repair_flips` reverses items.
+
+        `model` gives the comment; the web app passes the model of the most recent
+        adaptation, so Step 2 usually finds it already loaded.
+        """
         original = _clean_source(text)
         text, repairs = repair_text(original, repair_flips)
         diagnosis = self._profiler.diagnose(text)
         warnings = []
         count = word_count(text)
+        self._run.calls = []
         try:
+            self._prepare(model)
             opinion = self._ask(
                 SYSTEM_PROMPT,
                 self._analysis_prompt(text, diagnosis),
                 ModelOpinion,
                 min(count, EXCERPT_WORDS),
-                MODEL,
+                model,
             )
         except AdapterError as error:
             opinion = None
@@ -1986,6 +2007,7 @@ class Adapter:
             ]
             latency_ms, model = 0, "none"
         else:
+            self._prepare(model)
             started = time.perf_counter()
             rewrites = []
             slots = MAX_COMMA_GLOSSES - sum(r.glossed for r in reports)

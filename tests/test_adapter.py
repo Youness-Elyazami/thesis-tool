@@ -148,7 +148,7 @@ def test_model_calls_are_reproducible_and_structured(profiler):
     call = client.calls[0]
     assert call["model"] == "qwen3.5:4b"
     assert call["options"] == {
-        "temperature": 0.15, "seed": 42, "num_ctx": 2048, "num_predict": 256,
+        "temperature": 0.15, "seed": 42, "num_ctx": 4096, "num_predict": 256,
     }
     assert call["keep_alive"] == "15m"
     assert call["think"] is False

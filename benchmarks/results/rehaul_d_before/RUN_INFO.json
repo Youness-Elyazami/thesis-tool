@@ -1,0 +1,23 @@
+{
+  "server": "local",
+  "operating_system": "Windows 11",
+  "hardware": "RTX 3070, 16 GB RAM",
+  "commit": "e405dadfdca5dfee0f5167d10e02c34219f05584",
+  "branch": "rehaul",
+  "ollama_version": "0.40.22",
+  "model": "qwen3.5:9b",
+  "model_digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+  "model_options": {
+    "temperature": 0.15,
+    "seed": 42,
+    "num_ctx": 2048
+  },
+  "gpu_cpu_split": [
+    [
+      "qwen3.5:9b",
+      1.0
+    ]
+  ],
+  "date_utc": "2026-12-19T01:04:16+00:00",
+  "note": "Rehaul Stage 0 Part D timing on a temporary copy of the study log; every run starts with no model loaded."
+}

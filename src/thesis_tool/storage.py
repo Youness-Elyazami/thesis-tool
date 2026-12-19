@@ -188,6 +188,16 @@ class StudyStore:
         with self._connect() as db:
             return [dict(row) for row in db.execute(query)]
 
+    def latest_model(self) -> str | None:
+        """The model of the most recent adaptation that used one; control uses none."""
+        query = (
+            "SELECT slm_model_name FROM events WHERE event_type = 'adaptation' "
+            "AND slm_model_name NOT IN ('', 'none') ORDER BY id DESC LIMIT 1"
+        )
+        with self._connect() as db:
+            row = db.execute(query).fetchone()
+        return row["slm_model_name"] if row else None
+
     def adaptations(self) -> list[dict]:
         """Every adaptation in full, oldest first; reading events are left out."""
         query = "SELECT * FROM events WHERE event_type = 'adaptation' ORDER BY id"

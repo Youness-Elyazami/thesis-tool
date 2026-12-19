@@ -1,0 +1,108 @@
+{
+  "passages": [
+    "BENCH-01",
+    "BENCH-03",
+    "BENCH-04"
+  ],
+  "sizes": [
+    2048,
+    4096
+  ],
+  "identical_first_reply": {
+    "BENCH-01": true,
+    "BENCH-03": true,
+    "BENCH-04": true
+  },
+  "rows": [
+    {
+      "passage": "BENCH-01",
+      "num_ctx": 2048,
+      "content": "{\"adapted_text\": \"Most people think their memories work like a video camera. They believe the brain captures events exactly as they happen. It also keeps these moments for later use. This idea seems very simple and clear to many minds. Research over the past fifty years shows something different now. Remembering looks more like building a story from small pieces. We put scattered fragments together on each occasion we try. When we recall a birthday party from childhood, our brain mixes real details with general knowledge. It adds generic ideas about what such parties usually look like. This happens often in our daily lives without us noticing it.\\n\\nThis process of reconstruction explains why confident witnesses can remain mistaken about crucial facts. In a well-known series of experiments, participants watched a short film of a car accident. They later answered questions about its speed after watching the clip. Those who heard the word smashed instead of hit gave higher estimates for the speed. They were more likely to report broken glass too. None had appeared on screen during the short film shown before. A single word was enough to change the picture they carried in their heads. This shows how words can alter our inner views greatly.\\n\\nThese findings have serious implications for courts today everywhere. Testimony from eyewitnesses has often been treated as the strongest form of evidence there. Many legal systems now take into account the risk that police interviews may shape what a witness believes he or she saw. Investigators are trained to pose neutral questions during their work. They avoid implying answers when they ask people about events. They also document each conversation meticulously for future review. Memory remains useful in daily life for everyone who uses it. But these studies remind us that it is a creative tool rather than a perfect archive. Acknowledging this fragility does not undermine personal recollection at all. It simply encourages appropriate caution whenever substantial consequences depend on it.\"}",
+      "done_reason": "stop",
+      "prompt_eval_count": 881,
+      "eval_count": 377,
+      "load_duration": 52604771000,
+      "prompt_eval_duration": 833367000,
+      "eval_duration": 7628488000,
+      "total_duration": 61082041100,
+      "tokens_per_s": 49.42,
+      "gpu_share": 1.0,
+      "size_bytes": 5537131396
+    },
+    {
+      "passage": "BENCH-03",
+      "num_ctx": 2048,
+      "content": "{\"adapted_text\": \"Every day we make hundreds of decisions. We choose our breakfast food each morning. We also judge if a stranger can be trusted today. To cope with this big load, the brain uses mental shortcuts. These shortcuts allow quick answers without careful calculation steps. Psychologists call these shortcuts heuristics in their books. While they usually serve us well most days, they can lead to predictable errors too. These mistakes appear across different cultures and age groups everywhere.\\n\\nOne common shortcut involves judging how likely an event is by how easily examples come to mind quickly. After watching news reports about a plane crash on TV, many travellers overestimate the danger of flying now. They think flying is very risky even though driving remains far more dangerous statistically in fact. Dramatic events are easy to recall from memory, so they feel more frequent than they really are today. Another shortcut leads people to rely too heavily on the first number they hear during talks. This first number then anchors their later estimates during negotiations or shopping trips often.\\n\\nRecognising these patterns does not make us immune to them completely. Awareness alone rarely eliminates bias from our minds fully. Since the underlying processes operate automatically and largely outside conscious control, we cannot stop them easily. Nevertheless, awareness can reduce their influence when the stakes are high for everyone. Doctors, for example, are now encouraged to consider alternative diagnoses before settling on the first explanation that fits a patient's symptoms well. Similarly, some companies ask managers to write down their reasons before making hiring decisions for new staff. This slows the process and exposes hidden assumptions inside our heads clearly. Such methods accept that human judgement is imperfect while still trusting people to learn from their mistakes over time.\"}",
+      "done_reason": "stop",
+      "prompt_eval_count": 883,
+      "eval_count": 346,
+      "load_duration": 6004500,
+      "prompt_eval_duration": 505869000,
+      "eval_duration": 7248681000,
+      "total_duration": 7793818400,
+      "tokens_per_s": 47.73,
+      "gpu_share": 1.0,
+      "size_bytes": 5537131396
+    },
+    {
+      "passage": "BENCH-04",
+      "num_ctx": 2048,
+      "content": "{\n  \"adapted_text\": \"Students often stay up late before a test. They read their notes again and again. They hope that repeating the words will help them remember everything. Research shows this habit is not very good for learning. Reading makes students feel like they know the material well. But this feeling is not always true. The information might be gone in one week. A better way to learn is called retrieval practice. In this method, learners test themselves on what they know. They try to pull answers from their memory without looking at notes. Each time they try, the path to the answer gets stronger. This makes it easier and faster to remember things later. It helps even if they make mistakes first. They just need feedback after trying. Doing these practice sessions over many days works best. Cramming all study into one night is not as good. Many students do not like this new way. They think it feels hard and unpleasant at first. Teachers can help them try anyway. Short quizzes inside lessons are a good start. Teachers should explain that feeling difficult means you are growing. Some schools now have special classes for new students. These classes teach how to plan study time wisely. The main lesson is simple but easy to forget. Learning that feels too easy might not last long. Learning that needs effort tends to stay in the mind. Teachers who accept this idea can help students remember more. This helps across many different school subjects and topics.\"\n}",
+      "done_reason": "stop",
+      "prompt_eval_count": 861,
+      "eval_count": 296,
+      "load_duration": 4501700,
+      "prompt_eval_duration": 479704000,
+      "eval_duration": 6120684000,
+      "total_duration": 6638089800,
+      "tokens_per_s": 48.36,
+      "gpu_share": 1.0,
+      "size_bytes": 5537131396
+    },
+    {
+      "passage": "BENCH-01",
+      "num_ctx": 4096,
+      "content": "{\"adapted_text\": \"Most people think their memories work like a video camera. They believe the brain captures events exactly as they happen. It also keeps these moments for later use. This idea seems very simple and clear to many minds. Research over the past fifty years shows something different now. Remembering looks more like building a story from small pieces. We put scattered fragments together on each occasion we try. When we recall a birthday party from childhood, our brain mixes real details with general knowledge. It adds generic ideas about what such parties usually look like. This happens often in our daily lives without us noticing it.\\n\\nThis process of reconstruction explains why confident witnesses can remain mistaken about crucial facts. In a well-known series of experiments, participants watched a short film of a car accident. They later answered questions about its speed after watching the clip. Those who heard the word smashed instead of hit gave higher estimates for the speed. They were more likely to report broken glass too. None had appeared on screen during the short film shown before. A single word was enough to change the picture they carried in their heads. This shows how words can alter our inner views greatly.\\n\\nThese findings have serious implications for courts today everywhere. Testimony from eyewitnesses has often been treated as the strongest form of evidence there. Many legal systems now take into account the risk that police interviews may shape what a witness believes he or she saw. Investigators are trained to pose neutral questions during their work. They avoid implying answers when they ask people about events. They also document each conversation meticulously for future review. Memory remains useful in daily life for everyone who uses it. But these studies remind us that it is a creative tool rather than a perfect archive. Acknowledging this fragility does not undermine personal recollection at all. It simply encourages appropriate caution whenever substantial consequences depend on it.\"}",
+      "done_reason": "stop",
+      "prompt_eval_count": 881,
+      "eval_count": 377,
+      "load_duration": 49542237200,
+      "prompt_eval_duration": 773101000,
+      "eval_duration": 8331971000,
+      "total_duration": 58675837000,
+      "tokens_per_s": 45.25,
+      "gpu_share": 1.0,
+      "size_bytes": 5606337412
+    },
+    {
+      "passage": "BENCH-03",
+      "num_ctx": 4096,
+      "content": "{\"adapted_text\": \"Every day we make hundreds of decisions. We choose our breakfast food each morning. We also judge if a stranger can be trusted today. To cope with this big load, the brain uses mental shortcuts. These shortcuts allow quick answers without careful calculation steps. Psychologists call these shortcuts heuristics in their books. While they usually serve us well most days, they can lead to predictable errors too. These mistakes appear across different cultures and age groups everywhere.\\n\\nOne common shortcut involves judging how likely an event is by how easily examples come to mind quickly. After watching news reports about a plane crash on TV, many travellers overestimate the danger of flying now. They think flying is very risky even though driving remains far more dangerous statistically in fact. Dramatic events are easy to recall from memory, so they feel more frequent than they really are today. Another shortcut leads people to rely too heavily on the first number they hear during talks. This first number then anchors their later estimates during negotiations or shopping trips often.\\n\\nRecognising these patterns does not make us immune to them completely. Awareness alone rarely eliminates bias from our minds fully. Since the underlying processes operate automatically and largely outside conscious control, we cannot stop them easily. Nevertheless, awareness can reduce their influence when the stakes are high for everyone. Doctors, for example, are now encouraged to consider alternative diagnoses before settling on the first explanation that fits a patient's symptoms well. Similarly, some companies ask managers to write down their reasons before making hiring decisions for new staff. This slows the process and exposes hidden assumptions inside our heads clearly. Such methods accept that human judgement is imperfect while still trusting people to learn from their mistakes over time.\"}",
+      "done_reason": "stop",
+      "prompt_eval_count": 883,
+      "eval_count": 346,
+      "load_duration": 6500200,
+      "prompt_eval_duration": 482753000,
+      "eval_duration": 7223191000,
+      "total_duration": 7747051400,
+      "tokens_per_s": 47.9,
+      "gpu_share": 1.0,
+      "size_bytes": 5606337412
+    },
+    {
+      "passage": "BENCH-04",
+      "num_ctx": 4096,
+      "content": "{\n  \"adapted_text\": \"Students often stay up late before a test. They read their notes again and again. They hope that repeating the words will help them remember everything. Research shows this habit is not very good for learning. Reading makes students feel like they know the material well. But this feeling is not always true. The information might be gone in one week. A better way to learn is called retrieval practice. In this method, learners test themselves on what they know. They try to pull answers from their memory without looking at notes. Each time they try, the path to the answer gets stronger. This makes it easier and faster to remember things later. It helps even if they make mistakes first. They just need feedback after trying. Doing these practice sessions over many days works best. Cramming all study into one night is not as good. Many students do not like this new way. They think it feels hard and unpleasant at first. Teachers can help them try anyway. Short quizzes inside lessons are a good start. Teachers should explain that feeling difficult means you are growing. Some schools now have special classes for new students. These classes teach how to plan study time wisely. The main lesson is simple but easy to forget. Learning that feels too easy might not last long. Learning that needs effort tends to stay in the mind. Teachers who accept this idea can help students remember more. This helps across many different school subjects and topics.\"\n}",
+      "done_reason": "stop",
+      "prompt_eval_count": 861,
+      "eval_count": 296,
+      "load_duration": 4501700,
+      "prompt_eval_duration": 503944000,
+      "eval_duration": 6207857000,
+      "total_duration": 6748512200,
+      "tokens_per_s": 47.68,
+      "gpu_share": 1.0,
+      "size_bytes": 5606337412
+    }
+  ]
+}

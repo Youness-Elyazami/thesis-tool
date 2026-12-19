@@ -1,0 +1,437 @@
+[
+  {
+    "run": 1,
+    "unload_seconds": 1.52,
+    "step1_seconds": 59.33,
+    "step1_status": 200,
+    "after_step1": [
+      {
+        "model": "qwen3.5:9b",
+        "size": 5606337412,
+        "size_vram": 5606337412,
+        "gpu_share": 1.0
+      }
+    ],
+    "step2_seconds": 27.31,
+    "step2_status": 200,
+    "after_step2": [
+      {
+        "model": "qwen3.5:9b",
+        "size": 5606337412,
+        "size_vram": 5606337412,
+        "gpu_share": 1.0
+      }
+    ],
+    "generation_latency_ms": 19945,
+    "attempts": 2,
+    "attempt_records": {
+      "attempts": [
+        {
+          "block": 1,
+          "attempt": 1,
+          "missing": [],
+          "failed_checks": [
+            "copy",
+            "lexis",
+            "long",
+            "parity"
+          ],
+          "recovery_requested": [],
+          "recovered": [],
+          "above_target": 51,
+          "text": "When the harbour town of Kestrelby lost its fishing fleet, few residents expected the old lighthouse to lead its recovery. The tower was built in 1873 and had been abandoned for many years. It was falling apart near the sea water.\n\nThe turning point came when Miriam Ashdown, a retired engineer, persuaded the council to commission a structural survey instead of demolishing it. Although the cost seemed very high, 380 volunteers signed up within one month to help with fundraising and restoration work. Many people wanted to fix the building.\n\nLocal businesses contributed materials for the repair job. A carpenter named Tobias Wren donated hundreds of hours to rebuilding the wooden staircase inside. Meanwhile, pupils from Pelham Academy interviewed elderly residents and recorded their memories of the former keepers. These recordings were broadcast on a regional radio station. This attracted donations from as far away as Brisbane.\n\nBy 2019, the exterior had been restored, although the interior still required considerable investment money. Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee. The idea proved remarkably popular with everyone. A journalist from the Northern Courier called it a model for other struggling towns nearby.\n\nToday the lighthouse operates as a small museum that has welcomed visitors from 31 countries around the world. Its success has encouraged the town to campaign for reopening the railway line to Dunmore, which closed during the decline years. Critics such as the economist Priya Raman argue that tourism cannot fully replace the stable employment that fishing once provided for locals. Nevertheless, most residents agree that the restoration has revived a pride that had been missing since 1987. Everyone feels happy again.",
+          "ranking": {
+            "no_leak": true,
+            "no_copy": false,
+            "no_echo_copy": true,
+            "no_near_copy": true,
+            "fewer_missing_keywords": 0,
+            "fewer_lost_negation": 0,
+            "fewer_lost_numbers": 0,
+            "fewer_lost_caution": 0,
+            "fewer_hard_words": -51,
+            "fewer_half_steps_over": -3,
+            "no_long": false,
+            "no_undershoot": true,
+            "no_choppy": true,
+            "no_sense": true,
+            "no_gloss": true,
+            "no_gloss_shape": true,
+            "no_dictionary": true,
+            "no_negation": true,
+            "no_cefr": true,
+            "no_parity": false,
+            "no_breaks": true,
+            "smaller_word_gap": -32
+          },
+          "calls": [
+            {
+              "model": "qwen3.5:9b",
+              "num_ctx": 4096,
+              "num_predict": 640,
+              "load_duration": 8475500,
+              "prompt_eval_duration": 650236000,
+              "eval_duration": 9160198000,
+              "total_duration": 9850996000,
+              "prompt_eval_count": 893,
+              "eval_count": 368,
+              "done_reason": "stop",
+              "gpu_share": 1.0,
+              "size_bytes": 5606337412,
+              "ran_on": false,
+              "json_end": "clean"
+            }
+          ],
+          "won": false
+        },
+        {
+          "block": 1,
+          "attempt": 2,
+          "missing": [],
+          "failed_checks": [
+            "choppy",
+            "lexis",
+            "negation"
+          ],
+          "recovery_requested": [],
+          "recovered": [],
+          "above_target": 13,
+          "text": "The town of Kestrelby lost its fishing boats. Few people thought the old tower would help fix the town. This big light tower was built in 1873. It sat empty for many years. The sea broke parts of it away.\n\nA change happened when Miriam Ashdown spoke to leaders. She is an old engineer now. She told them to check the building first. They did not want to tear it down. The price looked very high at first. But 380 helpers joined in one month. They raised money and fixed parts.\n\nShops gave things they needed. A man named Tobias Wren worked hard on wood steps. He gave many hours of his time. Students from Pelham Academy talked to old people there. They wrote down stories about the past keepers. These voices played on a radio show. Many people sent cash from far places like Brisbane.\n\nIn 2019, the outside looked new again. The inside still needed lots of work. Leaders did not want one rich friend to pay all costs. Instead, fans could buy a step for a small yearly fee. This idea worked very well. A writer from the Northern Courier said it was good for other towns too.\n\nNow the tower works as a small museum. It has welcomed guests from 31 lands. Its success made the town want to open the train line again. That line stopped running when fishing died down. Some experts like Priya Raman say tourism cannot fix jobs fully. Fishing gave steady work before. Still, most people agree the fix brought back pride. This feeling was gone since 1987.",
+          "ranking": {
+            "no_leak": true,
+            "no_copy": true,
+            "no_echo_copy": true,
+            "no_near_copy": true,
+            "fewer_missing_keywords": 0,
+            "fewer_lost_negation": 0,
+            "fewer_lost_numbers": -1,
+            "fewer_lost_caution": 0,
+            "fewer_hard_words": -13,
+            "fewer_half_steps_over": 0,
+            "no_long": true,
+            "no_undershoot": true,
+            "no_choppy": false,
+            "no_sense": true,
+            "no_gloss": true,
+            "no_gloss_shape": true,
+            "no_dictionary": true,
+            "no_negation": false,
+            "no_cefr": true,
+            "no_parity": true,
+            "no_breaks": true,
+            "smaller_word_gap": -11
+          },
+          "calls": [
+            {
+              "model": "qwen3.5:9b",
+              "num_ctx": 4096,
+              "num_predict": 640,
+              "load_duration": 5513800,
+              "prompt_eval_duration": 428381000,
+              "eval_duration": 8894180000,
+              "total_duration": 9336774600,
+              "prompt_eval_count": 1072,
+              "eval_count": 347,
+              "done_reason": "stop",
+              "gpu_share": 1.0,
+              "size_bytes": 5606337412,
+              "ran_on": false,
+              "json_end": "clean"
+            }
+          ],
+          "won": true
+        }
+      ]
+    }
+  },
+  {
+    "run": 2,
+    "unload_seconds": 1.31,
+    "step1_seconds": 49.83,
+    "step1_status": 200,
+    "after_step1": [
+      {
+        "model": "qwen3.5:9b",
+        "size": 5606337412,
+        "size_vram": 5606337412,
+        "gpu_share": 1.0
+      }
+    ],
+    "step2_seconds": 21.31,
+    "step2_status": 200,
+    "after_step2": [
+      {
+        "model": "qwen3.5:9b",
+        "size": 5606337412,
+        "size_vram": 5606337412,
+        "gpu_share": 1.0
+      }
+    ],
+    "generation_latency_ms": 19935,
+    "attempts": 2,
+    "attempt_records": {
+      "attempts": [
+        {
+          "block": 1,
+          "attempt": 1,
+          "missing": [],
+          "failed_checks": [
+            "copy",
+            "lexis",
+            "long",
+            "parity"
+          ],
+          "recovery_requested": [],
+          "recovered": [],
+          "above_target": 51,
+          "text": "When the harbour town of Kestrelby lost its fishing fleet, few residents expected the old lighthouse to lead its recovery. The tower was built in 1873 and had been abandoned for many years. It was falling apart near the sea water.\n\nThe turning point came when Miriam Ashdown, a retired engineer, persuaded the council to commission a structural survey instead of demolishing it. Although the cost seemed very high, 380 volunteers signed up within one month to help with fundraising and restoration work. Many people wanted to fix the building.\n\nLocal businesses contributed materials for the repair job. A carpenter named Tobias Wren donated hundreds of hours to rebuilding the wooden staircase inside. Meanwhile, pupils from Pelham Academy interviewed elderly residents and recorded their memories of the former keepers. These recordings were broadcast on a regional radio station. This attracted donations from as far away as Brisbane.\n\nBy 2019, the exterior had been restored, although the interior still required considerable investment money. Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee. The idea proved remarkably popular with everyone. A journalist from the Northern Courier called it a model for other struggling towns nearby.\n\nToday the lighthouse operates as a small museum that has welcomed visitors from 31 countries around the world. Its success has encouraged the town to campaign for reopening the railway line to Dunmore, which closed during the decline years. Critics such as the economist Priya Raman argue that tourism cannot fully replace the stable employment that fishing once provided for locals. Nevertheless, most residents agree that the restoration has revived a pride that had been missing since 1987. Everyone feels happy again.",
+          "ranking": {
+            "no_leak": true,
+            "no_copy": false,
+            "no_echo_copy": true,
+            "no_near_copy": true,
+            "fewer_missing_keywords": 0,
+            "fewer_lost_negation": 0,
+            "fewer_lost_numbers": 0,
+            "fewer_lost_caution": 0,
+            "fewer_hard_words": -51,
+            "fewer_half_steps_over": -3,
+            "no_long": false,
+            "no_undershoot": true,
+            "no_choppy": true,
+            "no_sense": true,
+            "no_gloss": true,
+            "no_gloss_shape": true,
+            "no_dictionary": true,
+            "no_negation": true,
+            "no_cefr": true,
+            "no_parity": false,
+            "no_breaks": true,
+            "smaller_word_gap": -32
+          },
+          "calls": [
+            {
+              "model": "qwen3.5:9b",
+              "num_ctx": 4096,
+              "num_predict": 640,
+              "load_duration": 7011100,
+              "prompt_eval_duration": 532828000,
+              "eval_duration": 9464289000,
+              "total_duration": 10040762600,
+              "prompt_eval_count": 893,
+              "eval_count": 368,
+              "done_reason": "stop",
+              "gpu_share": 1.0,
+              "size_bytes": 5606337412,
+              "ran_on": false,
+              "json_end": "clean"
+            }
+          ],
+          "won": false
+        },
+        {
+          "block": 1,
+          "attempt": 2,
+          "missing": [],
+          "failed_checks": [
+            "choppy",
+            "lexis",
+            "negation"
+          ],
+          "recovery_requested": [],
+          "recovered": [],
+          "above_target": 13,
+          "text": "The town of Kestrelby lost its fishing boats. Few people thought the old tower would help fix the town. This big light tower was built in 1873. It sat empty for many years. The sea broke parts of it away.\n\nA change happened when Miriam Ashdown spoke to leaders. She is an old engineer now. She told them to check the building first. They did not want to tear it down. The price looked very high at first. But 380 helpers joined in one month. They raised money and fixed parts.\n\nShops gave things they needed. A man named Tobias Wren worked hard on wood steps. He gave many hours of his time. Students from Pelham Academy talked to old people there. They wrote down stories about the past keepers. These voices played on a radio show. Many people sent cash from far places like Brisbane.\n\nIn 2019, the outside looked new again. The inside still needed lots of work. Leaders did not want one rich friend to pay all costs. Instead, fans could buy a step for a small yearly fee. This idea worked very well. A writer from the Northern Courier said it was good for other towns too.\n\nNow the tower works as a small museum. It has welcomed guests from 31 lands. Its success made the town want to open the train line again. That line stopped running when fishing died down. Some experts like Priya Raman say tourism cannot fix jobs fully. Fishing gave steady work before. Still, most people agree the fix brought back pride. This feeling was gone since 1987.",
+          "ranking": {
+            "no_leak": true,
+            "no_copy": true,
+            "no_echo_copy": true,
+            "no_near_copy": true,
+            "fewer_missing_keywords": 0,
+            "fewer_lost_negation": 0,
+            "fewer_lost_numbers": -1,
+            "fewer_lost_caution": 0,
+            "fewer_hard_words": -13,
+            "fewer_half_steps_over": 0,
+            "no_long": true,
+            "no_undershoot": true,
+            "no_choppy": false,
+            "no_sense": true,
+            "no_gloss": true,
+            "no_gloss_shape": true,
+            "no_dictionary": true,
+            "no_negation": false,
+            "no_cefr": true,
+            "no_parity": true,
+            "no_breaks": true,
+            "smaller_word_gap": -11
+          },
+          "calls": [
+            {
+              "model": "qwen3.5:9b",
+              "num_ctx": 4096,
+              "num_predict": 640,
+              "load_duration": 6008300,
+              "prompt_eval_duration": 440884000,
+              "eval_duration": 8667729000,
+              "total_duration": 9123582200,
+              "prompt_eval_count": 1072,
+              "eval_count": 347,
+              "done_reason": "stop",
+              "gpu_share": 1.0,
+              "size_bytes": 5606337412,
+              "ran_on": false,
+              "json_end": "clean"
+            }
+          ],
+          "won": true
+        }
+      ]
+    }
+  },
+  {
+    "run": 3,
+    "unload_seconds": 1.29,
+    "step1_seconds": 49.04,
+    "step1_status": 200,
+    "after_step1": [
+      {
+        "model": "qwen3.5:9b",
+        "size": 5606337412,
+        "size_vram": 5606337412,
+        "gpu_share": 1.0
+      }
+    ],
+    "step2_seconds": 17.89,
+    "step2_status": 200,
+    "after_step2": [
+      {
+        "model": "qwen3.5:9b",
+        "size": 5606337412,
+        "size_vram": 5606337412,
+        "gpu_share": 1.0
+      }
+    ],
+    "generation_latency_ms": 16520,
+    "attempts": 2,
+    "attempt_records": {
+      "attempts": [
+        {
+          "block": 1,
+          "attempt": 1,
+          "missing": [],
+          "failed_checks": [
+            "copy",
+            "lexis",
+            "long",
+            "parity"
+          ],
+          "recovery_requested": [],
+          "recovered": [],
+          "above_target": 51,
+          "text": "When the harbour town of Kestrelby lost its fishing fleet, few residents expected the old lighthouse to lead its recovery. The tower was built in 1873 and had been abandoned for many years. It was falling apart near the sea water.\n\nThe turning point came when Miriam Ashdown, a retired engineer, persuaded the council to commission a structural survey instead of demolishing it. Although the cost seemed very high, 380 volunteers signed up within one month to help with fundraising and restoration work. Many people wanted to fix the building.\n\nLocal businesses contributed materials for the repair job. A carpenter named Tobias Wren donated hundreds of hours to rebuilding the wooden staircase inside. Meanwhile, pupils from Pelham Academy interviewed elderly residents and recorded their memories of the former keepers. These recordings were broadcast on a regional radio station. This attracted donations from as far away as Brisbane.\n\nBy 2019, the exterior had been restored, although the interior still required considerable investment money. Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee. The idea proved remarkably popular with everyone. A journalist from the Northern Courier called it a model for other struggling towns nearby.\n\nToday the lighthouse operates as a small museum that has welcomed visitors from 31 countries around the world. Its success has encouraged the town to campaign for reopening the railway line to Dunmore, which closed during the decline years. Critics such as the economist Priya Raman argue that tourism cannot fully replace the stable employment that fishing once provided for locals. Nevertheless, most residents agree that the restoration has revived a pride that had been missing since 1987. Everyone feels happy again.",
+          "ranking": {
+            "no_leak": true,
+            "no_copy": false,
+            "no_echo_copy": true,
+            "no_near_copy": true,
+            "fewer_missing_keywords": 0,
+            "fewer_lost_negation": 0,
+            "fewer_lost_numbers": 0,
+            "fewer_lost_caution": 0,
+            "fewer_hard_words": -51,
+            "fewer_half_steps_over": -3,
+            "no_long": false,
+            "no_undershoot": true,
+            "no_choppy": true,
+            "no_sense": true,
+            "no_gloss": true,
+            "no_gloss_shape": true,
+            "no_dictionary": true,
+            "no_negation": true,
+            "no_cefr": true,
+            "no_parity": false,
+            "no_breaks": true,
+            "smaller_word_gap": -32
+          },
+          "calls": [
+            {
+              "model": "qwen3.5:9b",
+              "num_ctx": 4096,
+              "num_predict": 640,
+              "load_duration": 6108400,
+              "prompt_eval_duration": 470668000,
+              "eval_duration": 8607334000,
+              "total_duration": 9123396900,
+              "prompt_eval_count": 893,
+              "eval_count": 368,
+              "done_reason": "stop",
+              "gpu_share": 1.0,
+              "size_bytes": 5606337412,
+              "ran_on": false,
+              "json_end": "clean"
+            }
+          ],
+          "won": false
+        },
+        {
+          "block": 1,
+          "attempt": 2,
+          "missing": [],
+          "failed_checks": [
+            "choppy",
+            "lexis",
+            "negation"
+          ],
+          "recovery_requested": [],
+          "recovered": [],
+          "above_target": 13,
+          "text": "The town of Kestrelby lost its fishing boats. Few people thought the old tower would help fix the town. This big light tower was built in 1873. It sat empty for many years. The sea broke parts of it away.\n\nA change happened when Miriam Ashdown spoke to leaders. She is an old engineer now. She told them to check the building first. They did not want to tear it down. The price looked very high at first. But 380 helpers joined in one month. They raised money and fixed parts.\n\nShops gave things they needed. A man named Tobias Wren worked hard on wood steps. He gave many hours of his time. Students from Pelham Academy talked to old people there. They wrote down stories about the past keepers. These voices played on a radio show. Many people sent cash from far places like Brisbane.\n\nIn 2019, the outside looked new again. The inside still needed lots of work. Leaders did not want one rich friend to pay all costs. Instead, fans could buy a step for a small yearly fee. This idea worked very well. A writer from the Northern Courier said it was good for other towns too.\n\nNow the tower works as a small museum. It has welcomed guests from 31 lands. Its success made the town want to open the train line again. That line stopped running when fishing died down. Some experts like Priya Raman say tourism cannot fix jobs fully. Fishing gave steady work before. Still, most people agree the fix brought back pride. This feeling was gone since 1987.",
+          "ranking": {
+            "no_leak": true,
+            "no_copy": true,
+            "no_echo_copy": true,
+            "no_near_copy": true,
+            "fewer_missing_keywords": 0,
+            "fewer_lost_negation": 0,
+            "fewer_lost_numbers": -1,
+            "fewer_lost_caution": 0,
+            "fewer_hard_words": -13,
+            "fewer_half_steps_over": 0,
+            "no_long": true,
+            "no_undershoot": true,
+            "no_choppy": false,
+            "no_sense": true,
+            "no_gloss": true,
+            "no_gloss_shape": true,
+            "no_dictionary": true,
+            "no_negation": false,
+            "no_cefr": true,
+            "no_parity": true,
+            "no_breaks": true,
+            "smaller_word_gap": -11
+          },
+          "calls": [
+            {
+              "model": "qwen3.5:9b",
+              "num_ctx": 4096,
+              "num_predict": 640,
+              "load_duration": 4392900,
+              "prompt_eval_duration": 359162000,
+              "eval_duration": 6294576000,
+              "total_duration": 6665930700,
+              "prompt_eval_count": 1072,
+              "eval_count": 347,
+              "done_reason": "stop",
+              "gpu_share": 1.0,
+              "size_bytes": 5606337412,
+              "ran_on": false,
+              "json_end": "clean"
+            }
+          ],
+          "won": true
+        }
+      ]
+    }
+  }
+]
