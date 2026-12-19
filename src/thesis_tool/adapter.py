@@ -19,7 +19,7 @@ from pydantic import (
     ValidationError,
 )
 from spacy.lang.en.stop_words import STOP_WORDS
-from spacy.tokens import Token
+from spacy.tokens import Span, Token
 
 from thesis_tool.descriptive import describe, prefixed
 from thesis_tool.meaning_checks import (
@@ -46,6 +46,7 @@ from thesis_tool.profiler import (
     Mwe,
     MweProfile,
     NOT_GLOSS_OPENERS,
+    PARAGRAPH_BREAK,
     PolysemyProfile,
     Sense,
     TextDiagnosis,
@@ -808,7 +809,9 @@ def _repair_advice(reason: str, items: list) -> str:
         "lost its closing punctuation": "end the sentence with its original mark",
         "malformed punctuation": "use one punctuation mark at a time, never two "
         "together",
-        "too long": "add only the keyword and its short explanation, nothing else",
+        "too long": "add only the keyword and its short explanation, nothing else"
+        if any(report.glossed for report, _, _ in items)
+        else "add only the keyword, nothing else",
         "repeated clause": "do not repeat any part of the sentence",
         "invalid reply": "return valid JSON with adapted_text",
     }.get(reason, reason)
@@ -2256,9 +2259,11 @@ class Adapter:
                 f"{', '.join(unglossed)}"
             )
         if leak := instruction_leak(adapted, source):
-            failures["leak"] = (
-                f"it contains the instruction text “{leak}”, so write the "
-                "actual definition between commas instead"
+            # A definition is asked for only where this block requested one.
+            failures["leak"] = f"it contains the instruction text “{leak}”, so " + (
+                "write the actual definition between commas instead"
+                if any(r.glossed for r in reports)
+                else "remove the instruction text and add no explanation"
             )
         # No form of a protected word, nor any part of a dropped expression, may be
         # listed for replacement, however spaCy lemmatised it.
@@ -2347,7 +2352,23 @@ class Adapter:
         )
 
     def _sentences(self, text: str) -> list:
-        return [s for s in self._profiler.parse(unwrap_lines(text)).sents if s.text.strip()]
+        """Sentences found paragraph by paragraph, in order: parsed whole, spaCy can
+        join a heading without a full stop to the next paragraph's first sentence."""
+        return [
+            s for doc in self._profiler.paragraphs(text) for s in doc.sents if s.text.strip()
+        ]
+
+    def _placed_sentences(self, text: str) -> list[tuple[int, Span]]:
+        """Each sentence of `text`, found inside its own paragraph, with the offset of
+        that paragraph in `text`, so a sentence can be spliced by character offset."""
+        placed, offset = [], 0
+        for part in CAPTURED_BREAK.split(text):
+            if not PARAGRAPH_BREAK.fullmatch(part):
+                placed += [
+                    (offset, s) for s in self._profiler.parse(part).sents if s.text.strip()
+                ]
+            offset += len(part)
+        return placed
 
     def losses(self, source: str, adapted: str, titles: Iterable[str] = ()) -> list[Loss]:
         """Lost negations, changed numbers and lost caution, in that order."""
@@ -2631,11 +2652,12 @@ class Adapter:
         too long or repeats a clause is rejected, leaving the sentence unchanged.
         """
         draft = last.text
-        sentences = list(self._profiler.parse(draft).sents)
+        sentences = self._placed_sentences(draft)
         if not sentences:
             return draft, []
-        contents = [content_lemmas(sentence) for sentence in sentences]
+        contents = [content_lemmas(sentence) for _, sentence in sentences]
         source_tokens = self._profiler.tokens(text)
+        source_sentences = self._placed_sentences(text)
         groups: dict[int, list[tuple[KeywordReport, str, str]]] = {}
         for report in reports:
             found = self._profiler.occurrences(report.keyword, source_tokens)
@@ -2643,12 +2665,16 @@ class Adapter:
                 continue
             window = found[0]
             form = text[window[0].idx : window[-1].idx + len(window[-1])]
-            origin = window[0].sent
-            starts = [sent.start for sent in origin.doc.sents]
+            index = max(
+                i
+                for i, (at, sent) in enumerate(source_sentences)
+                if i == 0 or at + sent.start_char <= window[0].idx
+            )
+            origin = source_sentences[index][1]
             # The best-matching rewritten sentence, or both halves of a split one,
             # the next one first, since the keyword may sit in either half.
             first, end = match_window(
-                content_lemmas(origin), contents, starts.index(origin.start), len(starts)
+                content_lemmas(origin), contents, index, len(source_sentences)
             )
             groups.setdefault(first, [end, []])
             groups[first][0] = max(groups[first][0], end)
@@ -2663,16 +2689,15 @@ class Adapter:
                 merged.append((first, end, items))
         repairs = []
         for first, end, items in reversed(merged):  # later splices keep offsets
-            # spaCy keeps a following paragraph break inside a sentence span, so
-            # only the sentences' own text is replaced.
-            raw = sentences[first].text
-            start = sentences[first].start_char + len(raw) - len(raw.lstrip())
-            stop = sentences[end].start_char + len(sentences[end].text.rstrip())
+            # Only the sentences' own text is replaced, not the space around them.
+            (head_at, head), (tail_at, tail) = sentences[first], sentences[end]
+            start = head_at + head.start_char + len(head.text) - len(head.text.lstrip())
+            stop = tail_at + tail.start_char + len(tail.text.rstrip())
             old = draft[start:stop]
             offenders = list(
                 dict.fromkeys(
                     t.text
-                    for s in sentences[first : end + 1]
+                    for _, s in sentences[first : end + 1]
                     for t in s
                     if rated_lemma(t) in last.above
                 )
@@ -2681,7 +2706,7 @@ class Adapter:
                 old, items, target, offenders, end - first + 1
             )
             context = " ".join(
-                s.text.strip() for s in sentences[max(0, first - 1) : end + 2]
+                s.text.strip() for _, s in sentences[max(0, first - 1) : end + 2]
             )
             record = {
                 "sentence": first + 1,
