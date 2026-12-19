@@ -37,3 +37,5 @@ benchmarks/results/*
 !benchmarks/results/rehaul_e_stop_check/
 !benchmarks/results/rehaul_e0_no_i1/
 !benchmarks/results/rehaul_e0_i1/
+# Rehaul Stage 1: the E0 check of Part C (no model run)
+!benchmarks/results/rehaul_c_e0_check/

@@ -534,3 +534,24 @@ def test_no_version_asks_for_an_explanation_when_explanations_are_off(profiler, 
     assert any("<sentence>" in c for c in contents)  # the repair branch was reached
     assert [found for c in contents if (found := affirmative(c))] == []
 
+
+# --- the stress script records each turn and each raw reply ---
+
+
+def test_watch_prompts_records_the_draft_turn_and_every_raw_reply(profiler):
+    replies = [reply(REWRITE), "not json", reply(SECOND), reply(REWRITE)]
+    outcomes, prompts = [], None
+    for watched in (False, True):
+        client = FakeOllama(*replies)
+        adapter = Adapter(profiler, client, clock=lambda: 1000.0, experiments=VERSIONS["E1b"])
+        prompts = run_stress.watch_prompts(adapter) if watched else None
+        result = adapter.adapt(SOURCE, "B1", False, [], "experimental_without_i_plus_1")
+        outcomes.append((result.adapted_text, client.calls))
+
+    assert outcomes[0] == outcomes[1]  # watching changed nothing
+    assert [p["reply"] for p in prompts] == [
+        json.dumps(r) if isinstance(r, dict) else r for r in replies[: len(prompts)]
+    ]
+    assert all(p["kind"] == "rewrite" and p["prompt"].startswith("Rewrite") for p in prompts)
+    assert prompts[0]["draft"] is None and prompts[1]["draft"] is not None
+    assert prompts[1]["retry"].startswith("Correct your previous rewrite:")

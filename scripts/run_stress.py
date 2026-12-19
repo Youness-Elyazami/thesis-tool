@@ -80,22 +80,47 @@ def watch_attempts(adapter: Adapter) -> list[list]:
 RETRY_MARKER = "\nCorrect your previous rewrite:"
 
 
+class _RecordingClient:
+    """The adapter's chat client, keeping each raw reply on the latest prompt record."""
+
+    def __init__(self, client, prompts: list[dict]) -> None:
+        self._client, self._prompts = client, prompts
+
+    def chat(self, **kwargs):
+        response = self._client.chat(**kwargs)
+        if self._prompts:
+            self._prompts[-1]["reply"] = response["message"]["content"]
+        return response
+
+    def __getattr__(self, name):  # load, unload and ps, where the client has them
+        return getattr(self._client, name)
+
+
 def watch_prompts(adapter: Adapter) -> list[dict]:
-    """Record every prompt the adapter sends to the model, as it sends it.
+    """Record every prompt the adapter sends to the model, as it sends it, and the
+    model's raw reply ("reply", before any parsing or paragraph repair).
 
     Wraps the instance's `_ask` and returns what it returns. A rewrite prompt is split
     into the prompt itself and the retry message appended to it ("" on a first try).
+    A correction sent as a conversation (Rehaul Stage 1, E1) records the original
+    prompt, the correction as its retry, and the draft shown as the model's turn.
     """
     prompts: list[dict] = []
     ask = adapter._ask
+    adapter._client = _RecordingClient(adapter._client, prompts)
 
     def ask_model(system, prompt, schema, *args, **kwargs):
-        base, marker, retry = prompt.partition(RETRY_MARKER)
-        retry = (marker + retry).strip()
+        history = args[2] if len(args) > 2 else kwargs.get("history", ())
+        if history:
+            base, retry, draft = history[0]["content"], prompt, history[1]["content"]
+        else:
+            base, marker, retry = prompt.partition(RETRY_MARKER)
+            retry, draft = (marker + retry).strip(), None
         kind = "rewrite" if base.startswith("Rewrite the source text.") else schema.__name__
         prompts.append({
             "kind": kind, "prompt": base, "words": len(base.split()), "chars": len(base),
             "retry": retry, "retry_words": len(retry.split()), "retry_chars": len(retry),
+            "draft": draft, "reply": None,
         })  # fmt: skip
         return ask(system, prompt, schema, *args, **kwargs)
 

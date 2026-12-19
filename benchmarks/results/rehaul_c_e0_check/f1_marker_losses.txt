@@ -1,0 +1,69 @@
+seed 42 turn 1 [96] vague
+  source:  Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee.
+  written: Instead, fans could buy a step to own it.
+seed 42 turn 2 [96] vague
+  source:  Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee.
+  written: Instead, fans could buy a step to own it.
+seed 42 turn 2 [Raman] vague
+  source:  Critics such as the economist Priya Raman argue that tourism cannot fully replace the stable employment that fishing once provided.
+  written: Fishing gave steady jobs that money cannot replace.
+seed 43 turn 1 [2019] changed
+  source:  By 2019, the exterior had been restored, although the interior still required considerable investment.
+  written: But the inside needed more work still.
+seed 43 turn 1 [96] vague
+  source:  Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee.
+  written: Instead, they let fans buy parts of the steps.
+seed 43 turn 1 [Dunmore] vague
+  source:  Its success has encouraged the town to campaign for reopening the railway line to Dunmore, which closed during the decline.
+  written: Their success made the town want to open the train line again.
+seed 43 turn 2 [2019] changed
+  source:  By 2019, the exterior had been restored, although the interior still required considerable investment.
+  written: But the inside needed more work still.
+seed 43 turn 2 [96] vague
+  source:  Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee.
+  written: Instead, they let fans buy parts of the steps.
+seed 43 turn 2 [Dunmore] vague
+  source:  Its success has encouraged the town to campaign for reopening the railway line to Dunmore, which closed during the decline.
+  written: Their success made the town want to open the train line again.
+seed 44 turn 1 [96] vague
+  source:  Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee.
+  written: Instead, they let fans buy a step on the tower.
+seed 44 turn 2 [96] vague
+  source:  Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee.
+  written: Instead, they let fans buy a step on the tower.
+seed 44 turn 2 [Raman] vague
+  source:  Critics such as the economist Priya Raman argue that tourism cannot fully replace the stable employment that fishing once provided.
+  written: Some experts say tourism cannot fix all lost jobs.
+seed 45 turn 1 [2019] changed
+  source:  By 2019, the exterior had been restored, although the interior still required considerable investment.
+  written: The inside still needed lots of money to finish.
+seed 45 turn 1 [96] vague
+  source:  Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee.
+  written: Instead, fans could buy a step to help support the work.
+seed 45 turn 1 [Dunmore] vague
+  source:  Its success has encouraged the town to campaign for reopening the railway line to Dunmore, which closed during the decline.
+  written: Its good work made the town want to open the train line again.
+seed 45 turn 2 [2019] changed
+  source:  By 2019, the exterior had been restored, although the interior still required considerable investment.
+  written: The inside still needed lots of money to finish.
+seed 45 turn 2 [96] vague
+  source:  Rather than seeking a single wealthy sponsor, the organisers let supporters adopt one of the 96 steps for a modest annual fee.
+  written: Instead, fans could buy a step to help support the work.
+seed 45 turn 2 [Dunmore] vague
+  source:  Its success has encouraged the town to campaign for reopening the railway line to Dunmore, which closed during the decline.
+  written: Its good work made the town want to open the train line again.
+seed 45 turn 2 [Raman] vague
+  source:  Critics such as the economist Priya Raman argue that tourism cannot fully replace the stable employment that fishing once provided.
+  written: Some experts say tourism cannot fix all lost jobs.
+seed 46 turn 1 [Brisbane] vague
+  source:  These recordings were broadcast on a regional radio station, attracting donations from as far away as Brisbane.
+  written: Then they played them on a radio show.
+seed 46 turn 2 [Brisbane] vague
+  source:  These recordings were broadcast on a regional radio station, attracting donations from as far away as Brisbane.
+  written: Then they played them on a radio show.
+seed 46 turn 2 [Raman] vague
+  source:  Critics such as the economist Priya Raman argue that tourism cannot fully replace the stable employment that fishing once provided.
+  written: Some experts say tourism is not enough.
+
+22 lost; by marker {'96': 8, 'Raman': 4, '2019': 4, 'Dunmore': 4, 'Brisbane': 2}; by turn {1: 9, 2: 13}; by kind {'vague': 18, 'changed': 4}
+marker and turn: {('96', 1): 4, ('96', 2): 4, ('Raman', 2): 4, ('2019', 1): 2, ('Dunmore', 1): 2, ('2019', 2): 2, ('Dunmore', 2): 2, ('Brisbane', 1): 1, ('Brisbane', 2): 1}
