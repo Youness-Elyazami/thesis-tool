@@ -7,7 +7,6 @@ compared with the saved copy. All texts are invented.
 """
 
 from fakes import FakeOllama
-from thesis_tool.adapter import Adapter, ItemTreatment
 from test_adapter import (
     DROPPED,
     GLOSSED_REWRITE,
@@ -18,6 +17,8 @@ from test_adapter import (
     SOURCE,
     reply,
 )
+
+from thesis_tool.adapter import Adapter, ItemTreatment
 
 # Three invented paragraphs well above A2, lowered to A2 (and A2+ for i+1).
 ARTICLE = (

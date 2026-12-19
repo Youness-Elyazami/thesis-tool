@@ -124,6 +124,13 @@ NO_REWRITE_IN_TIME = (
 COPY_OVERLAP = 0.70  # a rewrite above this 4-gram Jaccard overlap is a copy
 LOWERING_COPY_OVERLAP = 0.55  # the ceiling when lowering by a full CEFR band or more
 MIN_COPY_WORDS = 8  # shorter paragraphs, such as headings, may be kept as they are
+# Rehaul Stage 1 (E4), a priori values: when lowering, a source sentence is "kept
+# hard" if a rewritten sentence shares at least KEPT_SENTENCE_OVERLAP of its 4-grams
+# and still has a word above the target or more than KEPT_LONG_WORDS words; the
+# check fails when more than KEPT_HARD_SHARE of the source sentences are kept hard.
+KEPT_SENTENCE_OVERLAP = 0.70
+KEPT_LONG_WORDS = 20
+KEPT_HARD_SHARE = 0.25
 # Share of the copy ceiling above which a rewrite still counts as a near copy: 0.41
 # when lowering a full band. Delivered texts in the 50-passage run had a median
 # overlap of 0.05; the two above 0.41 were near copies left at B1+.
@@ -570,6 +577,8 @@ class BlockRewrite(NamedTuple):
     losses: tuple[Loss, ...] = ()
     over: int = 0  # half-steps the attempt measures above its effective target
     unfinished: bool = False  # a time limit ended the block's last attempt
+    copy_rule: bool = False  # E4 replaced the copy checks (a text being lowered)
+    kept: tuple[str, ...] = ()  # E4: source sentences kept nearly unchanged and hard
 
     @property
     def ranking(self) -> dict[str, bool | int]:
@@ -581,13 +590,16 @@ class BlockRewrite(NamedTuple):
         one on it.
         """
         failed = self.failures
-        return {
-            "no_leak": "leak" not in failed,  # copied instructions are never delivered
+        copies = {"no_kept_hard": "kept_hard" not in failed} if self.copy_rule else {
             "no_copy": "copy" not in failed,
             "no_echo_copy": not ("copy" in failed and self.overlap >= ECHO_COPY_OVERLAP),
             # Below the copy ceiling but still mostly source wording (BENCH-11: 0.48
             # against 0.55): never delivered over a genuinely simplified attempt.
             "no_near_copy": "near_copy" not in failed,
+        }
+        return {
+            "no_leak": "leak" not in failed,  # copied instructions are never delivered
+            **copies,
             "fewer_missing_keywords": -len(self.missing),
             # Real losses found by sentence matching, never raw count differences.
             **{
@@ -2280,7 +2292,7 @@ class Adapter:
             check: [n for n, r in enumerate(rewrites, 1) if check in r.failures]
             for check in (
                 "copy", "cefr", "undershoot", "choppy", "negation", "sense", "leak",
-                "long", "dictionary", "near_copy", "gloss_shape",
+                "long", "dictionary", "near_copy", "gloss_shape", "kept_hard",
             )  # fmt: skip
         }
         copied = failed["copy"]
@@ -2306,6 +2318,15 @@ class Adapter:
                 "Long stretches of the source wording were kept"
                 f"{_in_blocks(failed['near_copy'], len(blocks))} (4-gram overlap above "
                 f"{NEAR_COPY_SHARE:.0%} of the copy ceiling); check that it is adapted."
+            )
+        if failed["kept_hard"]:
+            kept = list(dict.fromkeys(
+                k for n in failed["kept_hard"] for k in rewrites[n - 1].kept
+            ))  # fmt: skip
+            warnings.append(
+                "Source sentences were kept nearly unchanged and still hard"
+                f"{_in_blocks(failed['kept_hard'], len(blocks))}: "
+                f"{' '.join(f'“{k}”' for k in kept)}; check that the text is adapted."
             )
         if failed["cefr"]:
             warnings.append(
@@ -2518,7 +2539,11 @@ class Adapter:
         failures: dict[str, str] = {}
         ceiling = _copy_ceiling(before.overall_level, target)
         overlap = _overlap(source, adapted)
-        if overlap > ceiling:
+        # E4: when lowering, sentences kept hard replace both whole-text copy checks.
+        rule = self.experiments.copy_rule and _steps_down(before.overall_level, target) > 0
+        if rule:
+            pass
+        elif overlap > ceiling:
             failures["copy"] = "it copied the source nearly verbatim, so paraphrase"
         elif _steps_down(before.overall_level, target) and overlap > (
             ceiling * NEAR_COPY_SHARE
@@ -2628,6 +2653,14 @@ class Adapter:
                 f"Replace these non-target words above {target} with simpler words "
                 f"at or below {target}: {_banded(offenders, MAX_FEEDBACK_WORDS)}"
             )
+        kept = self._kept_hard(source, adapted, above) if rule else []
+        if kept and len(kept) > KEPT_HARD_SHARE * len(self._sentences(source)):
+            quoted = " ".join(f"“{sentence}”" for sentence in kept)
+            failures = {
+                "kept_hard": f"it kept these source sentences almost unchanged and "
+                f"still hard: {quoted}, so rewrite each of them in simpler words",
+                **failures,
+            }
         expected, found = (len(NEGATION.findall(t)) for t in (source, adapted))
         if found != expected:
             failures["negation"] = (
@@ -2677,7 +2710,28 @@ class Adapter:
             over=max(0, GRANULAR_LEVELS.index(level) - GRANULAR_LEVELS.index(target))
             if level in GRANULAR_LEVELS and target in GRANULAR_LEVELS
             else 0,
+            copy_rule=rule, kept=tuple(kept),
         )
+
+    def _kept_hard(self, source: str, adapted: str, above: dict[str, str]) -> list[str]:
+        """E4: source sentences that a rewritten sentence keeps nearly unchanged (at
+        least KEPT_SENTENCE_OVERLAP of the source sentence's 4-grams) while it still
+        has a word in `above` or more than KEPT_LONG_WORDS words. An easy sentence
+        kept as it is does not count."""
+        rewritten = [
+            (_four_grams(s.text), {rated_lemma(t) for t in s}, word_count(s.text))
+            for s in self._sentences(adapted)
+        ]
+        kept = []
+        for sentence in self._sentences(source):
+            grams = _four_grams(sentence.text)
+            if any(
+                len(grams & other) / len(grams) >= KEPT_SENTENCE_OVERLAP
+                and (lemmas & above.keys() or words > KEPT_LONG_WORDS)
+                for other, lemmas, words in rewritten
+            ):
+                kept.append(sentence.text.strip())
+        return kept
 
     def _sentences(self, text: str) -> list:
         """Sentences found paragraph by paragraph, in order: parsed whole, spaCy can

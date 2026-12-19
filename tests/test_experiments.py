@@ -6,11 +6,11 @@ import sys
 from pathlib import Path
 
 import pytest
-
 from fakes import FakeOllama
 from golden_scenarios import SCENARIOS, run_scenario
+
 from thesis_tool.adapter import Adapter
-from thesis_tool.experiments import Experiments, VERSIONS
+from thesis_tool.experiments import VERSIONS, Experiments
 from thesis_tool.profiler import get_profiler
 
 GOLDEN = json.loads(
@@ -78,7 +78,7 @@ def test_the_stat_screen_uses_no_switch(profiler, tmp_path):
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import run_stress  # noqa: E402
+import run_stress
 
 
 def stress_run(monkeypatch, tmp_path, *extra):
@@ -156,15 +156,16 @@ def test_run_info_records_the_switches(tmp_path, monkeypatch):
 
 # --- Part B: the changes under test ---
 
-from thesis_tool import adapter as adapter_module  # noqa: E402
-from thesis_tool.adapter import (  # noqa: E402
+from test_adapter import DROPPED, RECOVERED, REWRITE, SOURCE, reply
+from test_paragraph_sentences import affirmative
+
+from thesis_tool import adapter as adapter_module
+from thesis_tool.adapter import (
     REWRITE_SYSTEM_PROMPT,
     call_limit,
     num_predict,
     word_count,
 )
-from test_adapter import DROPPED, RECOVERED, REWRITE, SOURCE, reply  # noqa: E402
-from test_paragraph_sentences import affirmative  # noqa: E402
 
 KEEP_REST = (
     "Return the whole text. Change only what is listed and keep every other sentence "
@@ -252,7 +253,7 @@ def test_e1_conversation_calls_keep_their_time_limit_and_token_budget(profiler):
 
 # --- E2: one required key per paragraph ---
 
-from golden_scenarios import ARTICLE, ARTICLE_MERGED  # noqa: E402
+from golden_scenarios import ARTICLE, ARTICLE_MERGED
 
 ARTICLE_PARAGRAPHS = ARTICLE_MERGED.split(" Some people first")[0], (
     "Some people first" + ARTICLE_MERGED.split(" Some people first")[1].split(" If the")[0]
@@ -408,3 +409,128 @@ def test_e1b_keeps_the_cap_of_three_attempts_and_a_limit_for_every_call(profiler
     assert max(e["attempt"] for e in result.attempt_log) == 3
     predict = num_predict(word_count(SOURCE))
     assert all(c["timeout"] == pytest.approx(call_limit(predict)) for c in client.calls)
+
+
+# --- E4: source sentences kept nearly unchanged and still hard ---
+
+MIXED = (
+    "The municipal council has approved an ambitious proposal to transform the "
+    "derelict railway depot into a community garden. The garden will open in May. "
+    "Residents had campaigned persistently for several years. Children can play "
+    "there after school. Critics questioned whether the contaminated soil could "
+    "sustain vegetables. Many people like the idea."
+)
+HARD_1, HARD_2 = MIXED.split(". ")[0] + ".", "Residents had campaigned persistently for several years."
+EASY_KEPT = (
+    "The town has said yes to a big plan to turn the old train building into a garden "
+    "for everyone. The garden will open in May. People who live there asked for it "
+    "for many years. Children can play there after school. Some people asked if the "
+    "dirty ground could grow food. Many people like the idea."
+)
+TWO_HARD = EASY_KEPT.replace(EASY_KEPT.split(". ")[0] + ".", HARD_1).replace(
+    "People who live there asked for it for many years.", HARD_2
+)
+ONE_HARD = EASY_KEPT.replace(EASY_KEPT.split(". ")[0] + ".", HARD_1)
+
+
+def checks(result):
+    return [set(e["failed_checks"]) for e in result.attempt_log if "failed_checks" in e]
+
+
+def test_e4_fails_a_rewrite_that_keeps_over_a_quarter_of_source_sentences_hard(profiler):
+    result, client = adapt(profiler, "E4", [reply(TWO_HARD), reply(EASY_KEPT)],
+                           text=MIXED, level="A2")  # fmt: skip
+
+    first = checks(result)[0]
+    assert "kept_hard" in first and not first & {"copy", "near_copy"}
+    retry = client.prompt(1).splitlines()[-1]
+    assert f"“{HARD_1}”" in retry and f"“{HARD_2}”" in retry
+    assert "kept_hard" not in checks(result)[1]
+    _, e0 = adapt(profiler, "E0", [reply(TWO_HARD), reply(EASY_KEPT)], text=MIXED, level="A2")
+    assert "copied the source" in e0.prompt(1)  # E0 called the same reply a copy
+
+
+@pytest.mark.parametrize("adapted", [EASY_KEPT, ONE_HARD], ids=["easy kept", "one of six"])
+def test_e4_allows_easy_sentences_and_up_to_a_quarter_kept_hard(profiler, adapted):
+    result, _ = adapt(profiler, "E4", [reply(adapted)] * 2, text=MIXED, level="A2")
+
+    assert not any({"kept_hard", "copy", "near_copy"} & c for c in checks(result))
+
+
+def test_e4_counts_a_long_kept_sentence_without_hard_words(profiler):
+    adapter = Adapter(profiler, FakeOllama(), experiments=VERSIONS["E4"])
+    long_easy = (
+        "Every morning the children walk to the small school near the river with "
+        "their friends and their dogs and they sing songs."
+    )
+    assert word_count(long_easy) > 20
+
+    assert adapter._kept_hard(long_easy, long_easy, {}) == [long_easy]
+    assert adapter._kept_hard("The dog is happy.", "The dog is happy.", {}) == []
+
+
+def test_e4_replaces_the_copy_entries_in_the_ranking_when_lowering(profiler):
+    result, _ = adapt(profiler, "E4", [reply(TWO_HARD), reply(EASY_KEPT)],
+                      text=MIXED, level="A2")  # fmt: skip
+
+    ranking = list(result.attempt_log[0]["ranking"])
+    assert ranking[:3] == ["no_leak", "no_kept_hard", "fewer_missing_keywords"]
+    assert not {"no_copy", "no_echo_copy", "no_near_copy"} & set(ranking)
+    assert result.attempt_log[0]["ranking"]["no_kept_hard"] is False
+
+
+def test_e4_keeps_the_copy_check_when_not_lowering(profiler):
+    result, _ = adapt(profiler, "E4", [reply(SOURCE), reply(REWRITE)], level="C1")
+
+    assert "copy" in checks(result)[0]
+    assert "no_copy" in result.attempt_log[0]["ranking"]
+
+
+def test_e4_warns_the_researcher_about_sentences_kept_hard(profiler):
+    result, _ = adapt(profiler, "E4", [reply(TWO_HARD)] * 2, text=MIXED, level="A2")
+
+    assert any(w.startswith("Source sentences were kept nearly unchanged") for w in result.warnings)
+
+
+def test_all_leaves_out_the_keep_line_after_sentences_kept_hard(profiler):
+    _, client = adapt(profiler, "ALL", [reply(TWO_HARD)] * 3, text=MIXED, level="A2")
+
+    correction = messages(client, 1)[3][1]
+    assert "kept" in correction and KEEP_REST not in correction
+
+
+def test_the_copy_rule_values_are_70_20_and_25_percent():
+    from thesis_tool.adapter import (
+        KEPT_HARD_SHARE,
+        KEPT_LONG_WORDS,
+        KEPT_SENTENCE_OVERLAP,
+    )
+
+    assert (KEPT_SENTENCE_OVERLAP, KEPT_LONG_WORDS, KEPT_HARD_SHARE) == (0.70, 20, 0.25)
+
+
+# --- every version: no prompt asks for an explanation when explanations are off ---
+
+
+@pytest.mark.parametrize("version", ["E1", "E1b", "E2", "E4", "ALL"])
+def test_no_version_asks_for_an_explanation_when_explanations_are_off(profiler, version):
+    from golden_scenarios import ARTICLE_SPLIT
+
+    leaked = REWRITE.replace("truly awful", "in your own words")
+    contents = []
+    for replies, text, level in (
+        (["not json", reply(REWRITE)], SOURCE, "B1"),
+        ([reply(leaked), reply(DROPPED), reply(RECOVERED)], SOURCE, "B1"),
+        ([reply(DROPPED), reply(DROPPED), reply(RECOVERED)], SOURCE, "B1"),
+        ([reply(SOURCE), reply(REWRITE)], SOURCE, "B1"),
+        ([reply(TWO_HARD), reply(EASY_KEPT)], MIXED, "A2"),
+        ([KEYED, reply(ARTICLE_SPLIT)], ARTICLE, "A2"),
+    ):
+        spare = [replies[-1]] * 6
+        _, client = adapt(profiler, version, replies + spare, text=text, level=level,
+                          keywords=["meticulous"] if text == SOURCE else [])  # fmt: skip
+        contents += [m["content"] for call in client.calls for m in call["messages"]]
+
+    assert any("<sentence>" in c for c in contents)  # the repair branch was reached
+    assert [found for c in contents if (found := affirmative(c))] == []
+
