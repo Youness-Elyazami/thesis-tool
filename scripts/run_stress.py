@@ -37,6 +37,7 @@ from run_benchmark import (
 )
 from thesis_tool import ollama_models
 from thesis_tool.adapter import Adapter, OllamaUnavailable
+from thesis_tool.experiments import VERSIONS, Experiments
 from thesis_tool.meaning_checks import LOSS_KINDS
 from thesis_tool.profiler import get_profiler
 from thesis_tool.storage import text_file_id
@@ -162,14 +163,26 @@ def main(argv: list[str] | None = None) -> int:
         "--auto-explain", action="store_true",
         help="explain restored keywords automatically (off by default, as in STAT)",
     )
+    parser.add_argument(
+        "--version", choices=sorted(VERSIONS),
+        help="Rehaul Stage 1: turn on the switches of one version (default E0, all off)",
+    )
+    parser.add_argument(
+        "--switch", action="append", default=[], choices=sorted(Experiments().switches()),
+        help="Rehaul Stage 1: turn on one switch; may be repeated",
+    )
     args = parser.parse_args(argv)
+    on = VERSIONS[args.version or "E0"].switches() | dict.fromkeys(args.switch, True)
+    experiments = Experiments(**on)
 
     corpus = json.loads(args.corpus.read_text(encoding="utf-8"))
     settings = {
         "condition": args.condition, "target_level": args.target_level,
         "model": args.model, "corpus": args.corpus.name, "commit": commit(),
-        "auto_explain": args.auto_explain,
+        "auto_explain": args.auto_explain, "switches": experiments.switches(),
     }  # fmt: skip
+    if args.version:
+        settings["version"] = args.version
     if args.limit is not None:  # older runs have no limit key, so they still resume
         settings["limit"] = args.limit
     args.out_dir.mkdir(parents=True, exist_ok=True)
@@ -182,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
         audit = {"settings": settings, "results": [], "failures": {}}
     done = {r["id"] for r in audit["results"]}
     profiler = get_profiler()
-    adapter = Adapter(profiler, chat_client(ollama_models.OLLAMA_URL))
+    adapter = Adapter(profiler, chat_client(ollama_models.OLLAMA_URL), experiments=experiments)
     blocks = watch_attempts(adapter)
     prompts = watch_prompts(adapter)
     passages = [{"discipline": "", "keywords": [], **p} for p in corpus["passages"][: args.limit]]

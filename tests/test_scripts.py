@@ -42,7 +42,7 @@ def stress(monkeypatch, tmp_path):
 
     monkeypatch.setattr(run_stress, "run_passage", run_passage)
     monkeypatch.setattr(run_stress, "get_profiler", lambda: None)
-    monkeypatch.setattr(run_stress, "Adapter", lambda *_: NoAdapter())
+    monkeypatch.setattr(run_stress, "Adapter", lambda *_, **__: NoAdapter())
     monkeypatch.setattr(run_stress, "chat_client", lambda _url: None)
     monkeypatch.setattr(run_stress, "commit", lambda: "abc1234")
 

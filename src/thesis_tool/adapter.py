@@ -23,6 +23,7 @@ from spacy.lang.en.stop_words import STOP_WORDS
 from spacy.tokens import Span, Token
 
 from thesis_tool.descriptive import describe, prefixed
+from thesis_tool.experiments import Experiments
 from thesis_tool.meaning_checks import (
     LOSS_KINDS,
     NEGATION,
@@ -1428,9 +1429,11 @@ class Adapter:
         profiler: LexicalProfiler,
         client: ChatClient,
         clock: Callable[[], float] = time.monotonic,
+        experiments: Experiments = Experiments(),
     ) -> None:
         self._profiler = profiler
         self._client = client
+        self.experiments = experiments  # Rehaul Stage 1 switches: all off in STAT
         self._think = _reasoning_off(client.chat)
         self._timed = _accepts(client.chat, "timeout")
         self._clock = clock

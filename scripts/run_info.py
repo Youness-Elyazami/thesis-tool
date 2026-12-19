@@ -18,6 +18,7 @@ from pathlib import Path
 
 from run_benchmark import PROJECT_DIR
 from thesis_tool.adapter import KEEP_ALIVE, MAX_ATTEMPTS, OPTIONS
+from thesis_tool.experiments import Experiments
 
 OLLAMA = "http://127.0.0.1:11434"  # this computer only: the server must be "local"
 
@@ -63,6 +64,9 @@ def main(argv: list[str] | None = None) -> int:
             "think": False,
         },  # fmt: skip
         "max_attempts": MAX_ATTEMPTS,
+        # Rehaul Stage 1 switches; runs before Stage 1 had none, so all were off.
+        "switches": settings.get("switches", Experiments().switches()),
+        "version": settings.get("version"),
         "gpu_cpu_split": split,
         "ollama_ps": ps[0] if ps else None,
         "date_utc": datetime.now(UTC).isoformat(timespec="seconds"),
