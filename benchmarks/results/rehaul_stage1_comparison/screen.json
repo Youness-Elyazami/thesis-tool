@@ -1,0 +1,93 @@
+{
+  "E0": {
+    "figures": {
+      "missing_keywords": 9,
+      "texts_leaked_instructions": 0,
+      "texts_repeated_clauses": 1,
+      "meaning_warnings": 17,
+      "names_numbers_lost": 2,
+      "outside_word_limit": 9,
+      "invalid_or_unfinished": 1
+    }
+  },
+  "E0 repeat": {
+    "figures": {
+      "missing_keywords": 9,
+      "texts_leaked_instructions": 0,
+      "texts_repeated_clauses": 1,
+      "meaning_warnings": 17,
+      "names_numbers_lost": 2,
+      "outside_word_limit": 9,
+      "invalid_or_unfinished": 1
+    },
+    "dropped_by": []
+  },
+  "E1": {
+    "figures": {
+      "missing_keywords": 8,
+      "texts_leaked_instructions": 0,
+      "texts_repeated_clauses": 1,
+      "meaning_warnings": 20,
+      "names_numbers_lost": 4,
+      "outside_word_limit": 7,
+      "invalid_or_unfinished": 0
+    },
+    "dropped_by": []
+  },
+  "E1b": {
+    "figures": {
+      "missing_keywords": 7,
+      "texts_leaked_instructions": 0,
+      "texts_repeated_clauses": 1,
+      "meaning_warnings": 21,
+      "names_numbers_lost": 4,
+      "outside_word_limit": 7,
+      "invalid_or_unfinished": 0
+    },
+    "dropped_by": [
+      "3: meaning warnings 21 vs 17 (more than 3 additional)"
+    ]
+  },
+  "E2": {
+    "figures": {
+      "missing_keywords": 11,
+      "texts_leaked_instructions": 0,
+      "texts_repeated_clauses": 1,
+      "meaning_warnings": 22,
+      "names_numbers_lost": 3,
+      "outside_word_limit": 11,
+      "invalid_or_unfinished": 1
+    },
+    "dropped_by": [
+      "1: missing keywords 11 > 9",
+      "3: meaning warnings 22 vs 17 (more than 3 additional)",
+      "4 (strict): names/numbers lost 3 > 2, the worse E0 run"
+    ]
+  },
+  "E4": {
+    "figures": {
+      "missing_keywords": 9,
+      "texts_leaked_instructions": 0,
+      "texts_repeated_clauses": 0,
+      "meaning_warnings": 14,
+      "names_numbers_lost": 2,
+      "outside_word_limit": 10,
+      "invalid_or_unfinished": 1
+    },
+    "dropped_by": []
+  },
+  "ALL": {
+    "figures": {
+      "missing_keywords": 5,
+      "texts_leaked_instructions": 0,
+      "texts_repeated_clauses": 0,
+      "meaning_warnings": 14,
+      "names_numbers_lost": 4,
+      "outside_word_limit": 10,
+      "invalid_or_unfinished": 1
+    },
+    "dropped_by": [
+      "4 (strict): names/numbers lost 4 > 2, the worse E0 run"
+    ]
+  }
+}

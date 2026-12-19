@@ -1,0 +1,48 @@
+{
+  "commit_recorded_by_runner": "2ec1b76",
+  "head_when_info_written": "2ec1b76e62e7cbf7cab4bd37de37852a85dcb7a6",
+  "note": "Rehaul Stage 1 Part D: version E4, experimental_without_i_plus_1, target A2, 12 passages (rehaul_baseline_12.json), auto-explain off, num_ctx 4096, Stage 0 time limits. Development check, not thesis evidence.",
+  "settings": {
+    "condition": "experimental_without_i_plus_1",
+    "target_level": "A2",
+    "model": "qwen3.5:9b",
+    "corpus": "rehaul_baseline_12.json",
+    "commit": "2ec1b76",
+    "auto_explain": false,
+    "switches": {
+      "draft": false,
+      "paragraphs": false,
+      "third_pass": false,
+      "copy_rule": true
+    },
+    "version": "E4"
+  },
+  "passages_done": 12,
+  "failures": [],
+  "ollama_version": "0.40.22",
+  "model": "qwen3.5:9b",
+  "model_digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+  "model_quantization": "Q4_K_M",
+  "model_options": {
+    "temperature": 0.15,
+    "seed": 42,
+    "num_ctx": 4096,
+    "num_predict": "max(256, 2.5 x source words)",
+    "keep_alive": "15m",
+    "think": false
+  },
+  "max_attempts": 2,
+  "switches": {
+    "draft": false,
+    "paragraphs": false,
+    "third_pass": false,
+    "copy_rule": true
+  },
+  "version": "E4",
+  "gpu_cpu_split": "100% GPU",
+  "ollama_ps": "qwen3.5:9b    56671c2ab938    5.6 GB    100% GPU     4096       llamacpp    14 minutes from now",
+  "date_utc": "2026-12-19T13:44:45+00:00",
+  "operating_system": "Windows 11",
+  "server": "local",
+  "hardware": "RTX 3070, 16 GB RAM"
+}

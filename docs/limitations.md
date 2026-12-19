@@ -240,6 +240,16 @@ Since Rehaul Stage 0 (19 December 2026) every model call, every model load and e
 - **An unfinished text is not a normal text.** When a limit cuts the attempts short, Step 3 shows the best attempt so far with an "Unfinished" warning, and `attempt_records` stores `"unfinished": true`. Such a text had fewer attempts than the others, so it should be regenerated, not used in the study.
 - **A first load can be slow.** Loading the 9B model from disk took 50 to 79 seconds in the Stage 0 checks; the load limit is 120 seconds. A slower disk, or another program holding the GPU, can push a cold start past that limit, and Step 1 or Step 2 then reports that the model could not be loaded.
 
+### 6.6 The Rehaul Stage 1 changes are under test, and their evidence is thin
+
+Rehaul Stage 1 (19 December 2026) tested four changes to how STAT asks for and corrects a rewrite, and their combination. Each sits behind a switch that is off by default, and the STAT screen cannot turn any of them on, so the tool researchers use is unchanged (`methodology_rationale.md`, Section 12). Five limits apply to the results:
+
+- **Development passages, one run each.** Every version ran once per condition on the 12 baseline passages, which STAT was built against. No difference was tested for significance, and none should be reported as an improvement.
+- **Run-order variation.** Two identical E0 runs gave word-for-word the same texts. But identical first requests gave different first replies in 10 to 11 of 24 texts when the earlier requests of the run had changed (E1, E1b). The cause was not established. So a difference of a few texts between versions may have nothing to do with the change (R1-6).
+- **A time limit can be reached at random.** One first call in the E1 run reached its 31.6-second limit, although the same request had taken 6.8 seconds in E0. The attempt was used up, so that text had one correction fewer than the others. The screen's rule 6 does not count such a call (R1-7).
+- **The screen's margins are heuristics.** The allowed margins (3 meaning warnings, 3 names or numbers, 2 texts outside the word-count limit) were fixed before the runs but not derived from data. The screen ignores difficulty, so a version that passes can still leave texts harder (E4 left 575 hard words against E0's 467).
+- **The blind reading has one rater and is not fully blind.** The researcher, who built the tool, rates 15 texts from 5 passages. In 2 passages two texts are identical, which shows that those two came from versions that agreed (R1-8). The ratings guide what Stage 2 adopts; they are not evidence about learners.
+
 ## References
 
 - Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2nd ed.). Lawrence Erlbaum.

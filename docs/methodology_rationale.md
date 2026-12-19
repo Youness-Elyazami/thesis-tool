@@ -898,7 +898,7 @@ The entries below record each design choice of Rehaul Stage 0, made on the branc
 | F1 | 10/10 | 10/10 | 0 | 10/10 | 118 / 0 / 22 | 100% (by paragraph) | yes: goes to Stage 1 |
 | F2 | 6/10 | 6/10 | 2 | 6/10 | 44 / 18 / 22 | 71.0% (by sentence; 100% by paragraph) | no: dropped |
 
-All 30 calls ran with the model wholly on the GPU (5.61 GB). F2's four failures: two replies (seeds 44 and 45, both turns) reached `done_reason` "length" at 792 tokens with unfinished JSON, and two (seed 43, both turns) put whole paragraphs under the first sentence key and left 4 sentence keys empty; seed 46 placed 6 of its markers under the wrong sentence key. F1's 22 missing markers are content the model dropped or changed, not format errors: for example "one of the 96 steps" became "parts of the steps" (8 of the 22) and "By 2019" became "In nineteen nineteen". No reply "ran on" past complete JSON. Estimated by character share (Ollama reports no per-value token counts), JSON overhead was about 5 tokens per F0 reply and 11 per F1 reply.
+All 30 calls ran with the model wholly on the GPU (5.61 GB). F2's four failures: two replies (seeds 44 and 45, both turns) reached `done_reason` "length" at 792 tokens with unfinished JSON, and two (seed 43, both turns) put whole paragraphs under the first sentence key and left 4 sentence keys empty; seed 46 placed 6 of its markers under the wrong sentence key. F1's 22 missing markers are content the model dropped or changed, not format errors: for example "one of the 96 steps" became "parts of the steps" (8 of the 22) and "By 2019" became "In nineteen nineteen". No reply "ran on" past complete JSON. Estimated by character share (Ollama reports no per-value token counts), JSON overhead was about 5 tokens per F0 reply and 11 per F1 reply. *(Added 19 December 2026, Rehaul Stage 1.)* The current format kept more names and numbers than paragraph keys: F0 lost 2 of 140 markers and F1 lost 22 of 140. F2's 22 missing markers are out of 84, not 140, because only 6 of its 10 replies could be read (6 × 14 markers). Read again from the saved replies with no model call (`scripts/f1_marker_losses.py`, `benchmarks/results/rehaul_c_e0_check/f1_marker_losses.txt`), F1's 22 losses fall on 5 of the 14 markers and never remove a whole sentence: "one of the 96 steps" lost its number in 8 replies (seeds 42 to 45, both turns: "a step", "parts of the steps"); "By 2019" became the wrong year 1919 in 4 ("In nineteen nineteen", seeds 43 and 45, both turns); "the railway line to Dunmore" lost its destination in 4 (seeds 43 and 45, both turns); "the economist Priya Raman" became "some experts" in 4 (seeds 42, 44, 45 and 46, second turn only, the sentence the correction turn asked to simplify); and "as far away as Brisbane" became "many people" in 2 (seed 46, both turns). So 4 losses changed a fact and 18 made a detail vague. The 9 first-turn losses all came back unchanged in the second turn; the 4 new ones in the second turn are all *Raman*. It is the same few sentences each time.
 
 **Rationale:** A keyed format would let a later stage check each paragraph or sentence against its source, which suits a teacher who must review every text. That only helps if the model keeps the keys and puts the right content under them; a format that silently moves content between keys would mislead the reviewer. The rules were written before the run so that the choice cannot be tuned to the result.
 
@@ -1024,9 +1024,247 @@ The model time excludes the one cold load at the start of the first run (45.3 s,
 
 **Rationale:** A teacher-in-the-loop instrument is changed one step at a time, and each step is judged against a fixed reference on the same passages (S0-8). Recording the baseline in full, including its weak points, keeps Stage 1 honest: a later "improvement" must beat these numbers, not an impression.
 
-**Alternatives rejected & why:** (a) *Reusing the Session 4b "after" runs as the baseline.* Rejected by reasoning alone: they used other passages, a 2048-token context, the 4B model for Step 1 and no time limits. (b) *Tuning before recording E0.* Rejected: the brief forbids tuning in this stage, and a baseline taken after tuning measures nothing. (c) *Several runs per condition.* Not done: at temperature 0.15 and a fixed seed the runs are close to repeatable, and one run per condition was what this stage asked for; run-to-run variation remains unmeasured.
+**Alternatives rejected & why:** (a) *Reusing the Session 4b "after" runs as the baseline.* Rejected by reasoning alone: they used other passages, a 2048-token context, the 4B model for Step 1 and no time limits. (b) *Tuning before recording E0.* Rejected: the brief forbids tuning in this stage, and a baseline taken after tuning measures nothing. (c) *Several runs per condition.* Not done: at temperature 0.15 and a fixed seed the runs are close to repeatable, and one run per condition was what this stage asked for; run-to-run variation remains unmeasured. *(Added 19 December 2026: measured in Rehaul Stage 1, R1-6. Two identical runs gave identical texts, but identical first requests gave different replies in up to 11 of 24 texts after earlier requests in the run had changed.)*
 
 **Trade-offs, assumptions & pooling impact:** All figures are empirical for one run on this computer; with 12 pairs, a difference of one or two texts is within chance (the Wilson interval for the pass rate spans 14% to 61%). The negative results stand as found: without i+1 only 1 of 12 texts reached `A2`, every text kept words above its target, and a third of texts fell outside the word-count limit. These are development passages that STAT was built against, not thesis evidence. E0 texts must not be pooled with study texts or with texts from any later stage; E0 scores can be compared with later scores because `MEASUREMENT_VERSION` is unchanged (section note).
+
+## 12. Methodology Record, Rehaul Stage 1 (19 December 2026): Four Changes Under Test, Their Combination, a Repeat of E0, a Fixed Screen and a Blind Reading
+
+The entries below (R1-1 to R1-8; R for Rehaul, so as not to clash with Session 1's S1 entries) record the design of Rehaul Stage 1 on the branch `rehaul`. Every change is **under test, not adopted**. Each one sits behind a switch in `src/thesis_tool/experiments.py` that is off by default. Only `scripts/run_stress.py` can turn a switch on (`--version`, `--switch`), and the STAT screen never does. With every switch off, STAT sends the same prompts, ranks the attempts the same way and delivers the same texts as at `c78311c`. `tests/test_experiments.py` checks this: it compares 12 invented scenarios with a copy of their prompts and results saved at `c78311c` before any change (`tests/golden/e0_prompts.json`). The switches are written into every result row's settings and into `RUN_INFO.json`.
+
+All runs share these settings:
+- the 12 baseline passages of S0-8, target `A2` (`A2+` with i+1)
+- `qwen3.5:9b`, temperature 0.15, seed 42, `num_ctx` 4096
+- the Stage 0 time limits, auto-explain off
+- commit `2ec1b76`, with the model 100% on the GPU in every run (Ollama 0.40.22, digest `56671c2a…`)
+
+Each version ran once per experimental condition into `benchmarks/results/rehaul_<version>_no_i1` and `…_i1`. Each folder has its `RUN_INFO.json` and, in the i+1 folder, `check_pairs.txt`. No code changed between the runs. The comparison and the screen were produced read-only, by `scripts/compare_versions.py` and `scripts/screen_versions.py`, into `benchmarks/results/rehaul_stage1_comparison/` (`comparison.txt`/`.json`, `screen.txt`/`.json`). These are development checks on passages STAT was built against, not thesis evidence. With 12 passages, no difference is tested for significance.
+
+**Pooling across this stage.** `MEASUREMENT_VERSION` stays 2, and no change here alters how a text is scored, so the scores of all versions can be compared. Texts of different versions are never pooled: each version asks the model different things.
+
+**Results, all 24 texts of a version (12 without i+1 plus 12 with i+1).**
+
+| Measure | E0 | E0 repeat | E1 | E1b | E2 | E4 | ALL |
+|---|---|---|---|---|---|---|---|
+| On target (without i+1 / i+1) | 1 / 7 | 1 / 7 | 0 / 5 | 1 / 4 | 1 / 7 | 0 / 5 | 0 / 0 |
+| Composite, mean | 2.74 | 2.74 | 2.74 | 2.69 | 2.71 | 2.89 | 3.02 |
+| Lexical / syntactic score, mean | 2.23 / 2.39 | 2.23 / 2.39 | 2.24 / 2.38 | 2.16 / 2.39 | 2.08 / 2.48 | 2.40 / 2.47 | 2.36 / 2.79 |
+| Words per sentence; subordinate clauses per sentence | 10.9; 0.59 | 10.9; 0.59 | 10.7; 0.62 | 10.8; 0.65 | 11.4; 0.72 | 11.3; 0.65 | 13.4; 0.82 |
+| Hard words left (total) | 467 | 467 | 471 | 402 | 330 | 575 | 567 |
+| Missing keywords | 9 | 9 | 8 | 7 | 11 | 9 | 5 |
+| Meaning warnings (lost negation / changed number / lost caution) | 17 (6/3/8) | 17 | 20 (8/4/8) | 21 (9/4/8) | 22 (7/4/11) | 14 (5/2/7) | 14 (3/4/7) |
+| Names or numbers lost | 2 | 2 | 4 | 4 | 3 | 2 | 4 |
+| New vague words ("place", "thing", "way"…) | 56 | 56 | 60 | 59 | 67 | 46 | 56 |
+| Texts outside the word-count limit | 9 | 9 | 7 | 7 | 11 | 10 | 10 |
+| Texts with leaked instructions / repeated clauses | 0 / 1 | 0 / 1 | 0 / 1 | 0 / 1 | 0 / 1 | 0 / 0 | 0 / 0 |
+| Texts with an invalid reply or unfinished | 1 | 1 | 0 | 0 | 1 | 1 | 1 |
+| Near-source texts (≥30 hard words or a failed copy check) | 5 | 5 | 4 | 2 | 0 | 7 | 7 |
+| Pair check passed (S4b-9 rule) | 4 of 12 | 4 of 12 | 1 of 12 | 3 of 12 | 2 of 12 | 2 of 12 | 3 of 12 |
+| Composite gap, i+1 minus without, mean | 0.11 | 0.11 | −0.16 | 0.07 | 0.06 | 0.21 | 0.28 |
+| Model time per text, mean | 12.7 s | 14.0 s | 14.5 s | 15.9 s | 12.8 s | 13.3 s | 17.8 s |
+| Screen (R1-7) | reference | passes | passes | dropped (rule 3) | dropped (rules 1, 3, 4) | passes | dropped (rule 4) |
+
+### R1-1. E1: the correction shows the model its own draft
+
+**Decision:** Under test (switch `draft`). When a rewrite attempt was valid and failed a check, the next attempt is a conversation, not a fresh request: `[system, the original rewriting prompt, the model's own reply as the assistant turn, the correction]`. The model's reply is sent back as the canonical JSON of the parsed reply (`json.dumps(reply.model_dump(), ensure_ascii=False)`), not as the raw bytes. The correction is the usual "Correct your previous rewrite: …" text. If the draft did not fail a copy check (`copy`, `near_copy` or E4's `kept_hard`), the correction ends with "Return the whole text. Change only what is listed and keep every other sentence as it is." (`KEEP_REST`). After a copy, that sentence is left out, because the whole text must change. An invalid reply, a timed-out call or a sentence repair leaves no draft, so the next request is a fresh one as before. The attempt cap, the time limits and the ranking are unchanged. The log marks such an attempt `draft_shown`.
+
+**Problem / Evidence:** In E0 the second attempt is a fresh rewrite: it does not know what the first attempt did. Read again from the E0 records (`scripts/compare_versions.py`, `benchmarks/results/rehaul_c_e0_check/`):
+- Mean hard words fell from 41.6 at attempt 1 to 15.6 at attempt 2, but missing keywords rose from 12 to 34.
+- 15 of 23 valid first attempts failed a copy check.
+- After a copied first attempt, the second attempt lost more keywords in 11 of 15 texts (3 of 8 otherwise).
+- No text finished on the first attempt, and 16 of 24 needed the sentence repair.
+
+Results with E1 (24 texts):
+- The draft was shown in 23 of 24 second attempts. The 24th followed a timed-out call (BENCH-06 without i+1).
+- At attempt 2, missing keywords fell from 34 to 22, and mean hard words were 20.2 against 15.6.
+- Fewer texts needed the sentence repair: 12 against 16.
+- The delivered texts were not better. Hard words 471 against 467, on target 5 against 8, meaning warnings 20 against 17, names or numbers lost 4 against 2, pair check 1 of 12 against 4, mean i+1 gap −0.16 against 0.11.
+- Against E0 text by text: hard words improved in 14 texts and were worse in 9; the composite improved in 7 and was worse in 10.
+- No instruction leaked. One text has a repeated clause, as in E0.
+- E1 passed the screen.
+
+Caution: E1's first attempt sends exactly E0's prompt, yet its first reply differed from E0's in 11 of 24 texts (R1-6). Part of E1's difference from E0 is therefore not caused by the draft.
+
+**Rationale:** A teacher who corrects a draft marks what is wrong and expects the rest to stay. Asking the model for a fresh rewrite after every failed check throws away the parts that were already right, such as kept keywords and preserved facts. Showing the draft lets the correction be local, which should keep content and still lower difficulty. This fits a teacher-in-the-loop instrument, where every retry should move the text towards what the reviewer would accept, not to a new text.
+
+**Alternatives rejected & why:**
+- (a) *Pasting the draft into the user message.* Rejected by reasoning alone: the chat format's assistant turn is how the model was trained to see its own earlier output, and the Stage 0 format check (S0-1) used it.
+- (b) *Always adding `KEEP_REST`.* Rejected by reasoning alone: after a copy it would ask the model to keep a copied text.
+- (c) *Sending the raw reply bytes.* Rejected by reasoning alone: a reply with trailing junk (S0-4) would teach the model that junk.
+
+**Trade-offs, assumptions & pooling impact:** The `KEEP_REST` wording is an a priori choice and was not compared with other wordings. The conversation is longer, so the prompt grows by one reply (well inside the 4096-token context: the largest prompt in E1 and E1b was 1,657 tokens, in ALL 1,964). Mean time per text rose from 12.7 to 14.5 seconds. The evidence is one run per condition on 12 development passages, confounded by the run-order variation of R1-6. E1 texts are not pooled with texts of any other version (section note).
+
+### R1-2. E1b: a third pass that corrects the latest draft
+
+**Decision:** Under test (switch `third_pass`; it requires `draft`, and `Experiments` refuses it otherwise). After a valid second attempt that still fails a check other than negation, STAT makes one more attempt, which corrects the second draft as in E1. This happens only when the keyword sentence repair is not triggered: when attempt 2 lost keywords that attempt 1 kept, the repair runs as before. The third attempt is the same extra attempt that the sentence repair already uses (`MAX_ATTEMPTS + 1`), so at most 3 attempts remain, within the frozen cap. An invalid or timed-out second attempt leaves no draft, so no third pass follows it.
+
+**Problem / Evidence:** In E1, 12 of 24 texts ended after two attempts with checks still failing, because only a keyword loss earned a third attempt. Results with E1b (24 texts):
+- Every text used 3 attempts. 11 of the third attempts were draft corrections and 13 were sentence repairs.
+- Delivered hard words fell from 467 (E0) to 402, and the third attempt won in 17 of 24 texts.
+- Meaning warnings rose to 21 against 17 (lost negation 9 against 6). Names or numbers lost were 4 against 2. On target 5 against 8. Pair check 3 of 12 against 4.
+- No instruction leaked. One text has a repeated clause.
+- Dropped by screen rule 3: more than 3 additional meaning warnings.
+
+**Rationale:** If a correction that sees the draft works, a second such correction should finish the job instead of stopping with a failing text. Using the existing third slot keeps the attempt cap and the time limit unchanged.
+
+**Alternatives rejected & why:**
+- (a) *Raising the attempt cap.* Not allowed: the cap is frozen.
+- (b) *A third pass also after an invalid reply.* Rejected by reasoning alone: there is no draft to correct.
+- (c) *Letting the third pass replace the keyword repair.* Rejected by reasoning alone: the repair is the tested way to recover a lost keyword.
+
+**Trade-offs, assumptions & pooling impact:** Each extra correction is another chance to drop a negation or a caution, which is what the screen saw. Mean time per text rose to 15.9 seconds. The finding rests on one run on 12 development passages, with the run-order variation of R1-6. Not pooled (section note).
+
+### R1-3. E2: one required reply key per paragraph
+
+**Decision:** Under test (switch `paragraphs`).
+- The source is shown with paragraph labels (`p0: …`, `p1: …`).
+- The reply must be a JSON object with exactly the keys `p0` to `pN-1`, none of them blank. It is built per paragraph count with `extra="forbid"`.
+- The system prompt is unchanged except for its format example, which becomes `Input: <source>p0: The bus was late.</source>` / `JSON Output: {"p0": "The bus did not arrive on time."}`, the F1 format of S0-1.
+- Code joins the paragraphs with the source's own breaks, so the break-restoring step is not used.
+- Each key adds 8 tokens to the reply budget, and the time limit grows with it (S0-7).
+- An invalid reply gets "Your previous reply was not valid JSON. Return every key, p0 to pN." (with N the last key).
+
+**Problem / Evidence:** Two problems motivated E2. In S0-9 one E0 i+1 reply (BENCH-18) copied the source and went on until its token budget cut it off. With F0, the paragraph breaks must be guessed back (`_restore_breaks`). F1 passed its format rule in S0-1 (10 of 10 valid replies, 100% of the surviving markers under the right key), but it lost 22 of 140 markers against F0's 2.
+
+Results with E2 (24 texts):
+- Delivered hard words fell most of all versions: 330 against 467. The lexical score fell to 2.08 against 2.23, and no text was near-source (5 in E0).
+- Syntax got harder: syntactic score 2.48 against 2.39, subordinate clauses per sentence 0.72 against 0.59.
+- Missing keywords 11 against 9. Meaning warnings 22 against 17 (lost caution 11 against 8). New vague words 67 against 56. Texts outside the word-count limit 11 against 9. Names or numbers lost 3 against 2.
+- Pair check 2 of 12.
+- At attempt 1, missing keywords were 27 against 12.
+- The keys did not keep content in place every time. In two first replies without i+1, the model put several paragraphs under `p0`. In BENCH-16 it filled `p1` and `p2` with one-sentence summaries. In BENCH-15 it copied the source's first paragraph (63 words) and continued it. The break check failed on one of them. Neither attempt won, but paragraph keys prevented neither a copy-and-continue reply nor a reply with more paragraphs than the source.
+- Dropped by screen rules 1, 3 and 4 (strict).
+
+**Rationale:** A reply that keeps the source's paragraphs lets the reviewer compare paragraph by paragraph, and code, not a guess, puts the breaks back. That only helps if the model keeps each paragraph's content under its own key and does not drop details to fill the keys.
+
+**Alternatives rejected & why:**
+- (a) *Sentence keys (F2).* Dropped in S0-1: only 6 of 10 replies could be read. Not tested here.
+- (b) *A sentence about the keys in the prompt.* Rejected by reasoning alone: the prompt is kept lean, and the format example already shows the keys.
+- (c) *Keys without the source labels.* Rejected by reasoning alone: the labels were part of the format that passed S0-1.
+
+**Trade-offs, assumptions & pooling impact:** The 8-token allowance is an a priori value carried over from S0-1. Paragraph keys change both the prompt and the system prompt's example, so E2 tests the F1 format as a whole, not the keys alone. Not pooled (section note).
+
+### R1-4. E4: a copy rule about kept hard sentences instead of whole-text overlap
+
+**Decision:** Under test (switch `copy_rule`). When the rewrite lowers the level (target below the source), the whole-text copy and near-copy checks are replaced by a sentence check.
+- A source sentence counts as "kept hard" if some sentence of the rewrite contains at least 70% of its word 4-grams (`KEPT_SENTENCE_OVERLAP`) and that rewritten sentence still has a word rated above the target or more than 20 words (`KEPT_LONG_WORDS`).
+- The check fails when more than a quarter of the source sentences are kept hard (`KEPT_HARD_SHARE`).
+- The correction quotes the kept sentences: "it kept these source sentences almost unchanged and still hard: “…”, so rewrite each of them in simpler words".
+- In the ranking, `no_kept_hard` takes the place of the three copy entries.
+- A delivered text that fails the check carries the warning "Source sentences were kept nearly unchanged and still hard…".
+- When the target is not lower than the source, nothing changes.
+
+**Problem / Evidence:** In E0, 15 of 23 valid first attempts failed a whole-text copy check. The fresh second attempt then made the text vaguer (2.33 new vague words on average) and lost keywords (more of them in 11 of 15 texts). A rewrite that keeps easy source sentences unchanged is not a problem for a learner, but the whole-text overlap check punished it.
+
+Results with E4 (24 texts):
+- The first replies were word-for-word E0's in all 24 texts, and 6 of the 12 texts without i+1 were delivered word for word as in E0.
+- The rule fired on 12 attempts in 11 texts (E0's copy checks fired 16 times), and 1 delivered text failed it.
+- Meaning warnings fell to 14 against 17, new vague words to 46 against 56, and texts with repeated clauses to 0 against 1. Names or numbers lost and missing keywords were unchanged (2 and 9).
+- The texts got harder. Hard words 575 against 467, composite 2.89 against 2.74, near-source texts 7 against 5, the first attempt winning 5 times against 3, on target 5 against 8. Hard words were worse in 10 texts and better in 3.
+- Texts outside the word-count limit 10 against 9. Pair check 2 of 12.
+- E4 passed the screen.
+
+**Rationale:** For a learner, what matters is not how many word sequences a rewrite shares with the source, but whether the hard sentences were simplified. A rule about kept hard sentences tells the model exactly which sentences to work on and leaves easy sentences alone, which should keep content and meaning.
+
+**Alternatives rejected & why:**
+- (a) *Lowering or raising the overlap ceilings.* Rejected by reasoning alone: it moves the same blind spot.
+- (b) *Counting every kept sentence.* Rejected by reasoning alone: it would punish kept easy sentences again.
+- (c) *Only a warning, with no retry.* Rejected by reasoning alone: the model would then never be asked to fix the kept sentences.
+
+**Trade-offs, assumptions & pooling impact:** The values 0.70, 20 words and one quarter are a priori heuristics and were not tuned. As measured, E4 trades simplification for faithfulness: fewer meaning warnings and vague words, but more hard words left. Not pooled (section note).
+
+### R1-5. ALL: the four changes together
+
+**Decision:** Under test: `draft`, `third_pass`, `paragraphs` and `copy_rule` all on.
+
+**Problem / Evidence:** No direct evidence of a fault. The combination tests whether the changes help each other. Results (24 texts):
+- Missing keywords 5 against 9 (the fewest of all versions), meaning warnings 14 against 17, and texts with repeated clauses 0.
+- No text reached its target: 0 of 24 against 8.
+- The texts got harder. Composite 3.02 against 2.74, hard words 567 against 467, 13.4 words and 0.82 subordinate clauses per sentence against 10.9 and 0.59, 7 near-source texts.
+- Names or numbers lost 4 against 2. Texts outside the word-count limit 10 against 9.
+- In BENCH-16 without i+1, the first reply again put the whole text under `p0` (R1-3).
+- The pair check passed 3 of 12, and the mean i+1 gap was the largest of all versions, 0.28. The gap comes from texts that are hard at both levels, not from a controlled half-step.
+- Mean time per text 17.8 seconds.
+- Dropped by screen rule 4 (strict): 4 names or numbers lost, more than the worse E0 run (2).
+
+**Rationale:** Changes that each help a little can conflict. Testing them together before adopting any shows whether a combination is safe.
+
+**Alternatives rejected & why:** *Testing every pair of changes.* Rejected by reasoning alone: 6 more versions, each in two conditions, for a check on 12 passages.
+
+**Trade-offs, assumptions & pooling impact:** One run per condition. The result (fewer lost keywords, much harder texts) follows the pattern of E4 and E1b combined. Not pooled (section note).
+
+### R1-6. The E0 repeat, and how much a run varies
+
+**Decision:** E0 was run again at commit `2ec1b76` with all switches off, into `rehaul_e0_repeat_no_i1` and `rehaul_e0_repeat_i1`. This was the first pair of runs, before any version.
+
+**Problem / Evidence:** S0-9 left run-to-run variation unmeasured.
+- The repeat delivered word-for-word the same 24 texts as E0, and every attempt text was identical too. Every score and every screen figure is equal, so the noise between two identical runs is zero.
+- The comparison shows two small differences that come from the recording, not from the texts. The repeat counts 3 copy-and-continue replies against E0's 2, and 2 replies with extra paragraphs against "not recorded" in E0. The E0 runs did not keep the raw replies, so these two counts could only be read from the repeat.
+
+The repeat does not show that a version's difference from E0 is all caused by its change:
+- In E1 and E1b, the first request is exactly E0's (same prompt, same length in tokens), yet the first reply differed from E0's in 11 of 24 texts (E1) and 10 of 24 (E1b).
+- In E4, whose earlier calls are all single-turn like E0's, all 24 first replies were identical.
+- In E1 without i+1, the first call for BENCH-06 reached its 31.6-second limit, although the same request had taken 6.8 seconds in E0. The attempt was used up, and that text's second attempt was a fresh request.
+- The cause was not established. A likely candidate is that Ollama reuses work stored from the previous request, so that a different earlier request (here, a conversation with a draft) changes the numbers slightly [not verified].
+
+**Rationale:** A change can only be judged against the noise it must beat. An identical repeat shows that STAT is repeatable when nothing changes. The first-reply differences show how much a change elsewhere in the run can move a text.
+
+**Alternatives rejected & why:** *Several repeats of each version.* Not done: the brief asked for one repeat of E0, and each repeat costs two runs.
+
+**Trade-offs, assumptions & pooling impact:** The noise estimate of zero holds only for an identical sequence of requests. For versions that change the conversation, up to about half the texts can differ from the first reply on, for reasons outside the change, so differences of a few texts between versions are not evidence. The model time per text differed between the identical runs (12.7 against 14.0 seconds), so time is noisier than text. Repeat texts are E0 texts. They are not pooled with other versions.
+
+### R1-7. The automatic screen, with rules fixed before the runs
+
+**Decision:** `scripts/screen_versions.py` totals the 24 texts of each version and drops it before the blind reading if any rule is true against the first E0 run:
+1. more missing keywords in total
+2. any text delivered with leaked instructions, or more texts with repeated clauses
+3. more than 3 additional meaning warnings
+4. more than 3 additional names or numbers lost; for E2 and ALL (paragraph keys), any more than the worse of the two E0 runs
+5. more than 2 additional texts outside the word-count limit
+6. more texts with an invalid reply, an unfinished attempt or no delivered text (each text counted once)
+
+The rules were written and tested (`tests/test_screen_and_packet.py`) and committed at `2ec1b76` before the first run.
+
+**Problem / Evidence:** No direct evidence; preventive choice. Results (`screen.txt`):
+- The E0 repeat passes.
+- E1 passes.
+- E4 passes.
+- E1b is dropped by rule 3 (21 meaning warnings against 17).
+- E2 is dropped by rule 1 (11 missing keywords against 9), rule 3 (22 against 17) and rule 4 strict (3 names or numbers lost against 2).
+- ALL is dropped by rule 4 strict (4 against 2).
+
+Rule 6 does not count a timed-out call that another attempt made up for, so E1's timed-out BENCH-06 call (R1-6) is not counted.
+
+**Rationale:** A version that loses content, changes meaning or breaks the format should not reach a human reading, however good its level figures look. Rules fixed before the runs keep the choice from being tuned to the results. The stricter rule for paragraph keys follows S0-1, where keys cost names and numbers: keeping paragraph breaks never makes up for lost content.
+
+**Alternatives rejected & why:**
+- (a) *A significance test per measure.* Rejected by reasoning alone: 12 passages are too few, and the tool was built on them.
+- (b) *A weighted total score.* Rejected by reasoning alone: weights would be arbitrary, and a total could hide a meaning loss behind a level gain.
+- (c) *Screening on level figures as well.* Rejected by reasoning alone: the screen guards against harm, and the blind reading judges quality.
+
+**Trade-offs, assumptions & pooling impact:** The margins (3 warnings, 3 names or numbers, 2 texts) are a priori heuristics. A difference of one or two texts lies within the run-order variation of R1-6, so the screen can drop or pass a version by chance. The screen ignores level and difficulty, so a version can pass while making texts harder (E4). No pooling impact.
+
+### R1-8. A blind reading of the versions that passed
+
+**Decision:** `scripts/reading_packet.py` built a packet in `benchmarks/results/rehaul_reading_packet/`:
+- Passages: 5 of the 12, drawn with `random.Random(42).sample(sorted(ids), 5)`: BENCH-38, BENCH-06, BENCH-02, BENCH-09, BENCH-08.
+- Texts: those without i+1 from E0 and from each version that passed (E1, E4), 15 in all.
+- Letters: a new order for each passage, drawn from the operating system's random source and redrawn until no letter stands for one version more than twice.
+- `reading_packet.html` shows the source on top, the texts under letters only, and a rating guide.
+- `rating_sheet.xlsx` has one row per text, with columns for vague swaps (count), lost details (count), wrong meaning or facts (count), sounds natural (1 to 4) and a comment.
+- The answer key was written to `benchmarks/results/rehaul_reading_key/answer_key.json`. That folder is ignored by git and was neither opened nor printed. The packet keeps its SHA-256 checksum (`answer_key_sha256.txt`, beginning `d55272493a38`), so it can be shown later that the key was not changed.
+
+**Problem / Evidence:** The automatic measures cannot see a vague swap that keeps the level, a lost detail without a name or number, or an unnatural sentence. Those need a reader. In 2 of the 5 passages, two of the three texts are word-for-word identical, because two versions delivered the same text there.
+
+**Rationale:** The researcher is the reviewer STAT is built for. A blind reading with fixed questions judges the versions as the reviewer will meet them, without knowing which change made which text.
+
+**Alternatives rejected & why:**
+- (a) *All 12 passages.* Rejected by reasoning alone: 36 texts is a long reading for a development check.
+- (b) *Texts with i+1 too.* Rejected: the brief asked for texts without i+1, the condition with the most simplification.
+- (c) *One fixed letter per version.* Rejected by reasoning alone: the reader would learn the letters.
+- (d) *Removing identical texts.* Rejected by reasoning alone: every version must be rated in every passage.
+
+**Trade-offs, assumptions & pooling impact:** One rater, who also built the tool. Five passages. The identical texts in two passages reveal that those two letters come from versions that agreed, and the figures in this record let a reader guess which versions those are, so the packet should be rated before this section is read. Ratings are opinions on a 1-to-4 scale and counts. No pooling impact.
 
 ## Key References
 - Browne, C., & Culligan, B. (2013). *The New General Service List*. https://www.newgeneralservicelist.com

@@ -1,0 +1,186 @@
+
+=== E0: benchmarks\results\rehaul_e0_no_i1 + benchmarks\results\rehaul_e0_i1
+  [no_i1] texts 12, on target 1, composite 2.683 (lexical 2.145, without targets 2.014, syntactic 2.403), clauses/sentence 0.586, words/sentence 11.018
+      hard words 218, outside word limit 4, missing keywords 6, meaning warnings 7 (neg 2 / num 1 / caution 4), leaked 0, repeated clauses 1, names/numbers lost 1, new vague words 31
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 1, more paragraphs than source None, near-source 2, attempts {2: 4, 3: 8}, seconds/text 12.522
+  [i1] texts 12, on target 7, composite 2.79 (lexical 2.312, without targets 2.172, syntactic 2.374), clauses/sentence 0.583, words/sentence 10.846
+      hard words 249, outside word limit 5, missing keywords 3, meaning warnings 10 (neg 4 / num 2 / caution 4), leaked 0, repeated clauses 0, names/numbers lost 1, new vague words 25
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 1, more paragraphs than source None, near-source 3, attempts {2: 4, 3: 8}, seconds/text 12.848
+  [both] texts 24, on target 8, composite 2.736 (lexical 2.228, without targets 2.093, syntactic 2.389), clauses/sentence 0.585, words/sentence 10.932
+      hard words 467, outside word limit 9, missing keywords 9, meaning warnings 17 (neg 6 / num 3 / caution 8), leaked 0, repeated clauses 1, names/numbers lost 2, new vague words 56
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 2, more paragraphs than source None, near-source 5, attempts {2: 8, 3: 16}, seconds/text 12.685
+  attempt 1 (both): {'made': 24, 'valid': 23, 'invalid': 1, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 3, 'hard_words_mean': 41.61, 'missing_keywords': 12, 'copy_failed': 15, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 0, 'vague_new_mean': 1}
+  attempt 2 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 8, 'hard_words_mean': 15.58, 'missing_keywords': 34, 'copy_failed': 1, 'leak': 1, 'repeated_clauses': 1, 'names_numbers_lost': 2, 'vague_new_mean': 2.46}
+  attempt 3 (both): {'made': 16, 'valid': 16, 'invalid': 0, 'kinds': {'rewrite': 0, 'draft': 0, 'repair': 16}, 'won': 13, 'hard_words_mean': 12.44, 'missing_keywords': 5, 'copy_failed': 0, 'leak': 1, 'repeated_clauses': 1, 'names_numbers_lost': 0, 'vague_new_mean': 2.62}
+  after a copied first attempt: {'texts': 15, 'second_vague_new_mean': 2.33, 'second_lost_more_keywords': 11}; after none: {'texts': 8, 'second_vague_new_mean': 3, 'second_lost_more_keywords': 3}; finished on the first attempt 0, needed a third 16
+  gap i+1 minus without, all_pairs: {'pairs': 12, 'composite': 0.107, 'lexical': 0.167, 'syntactic': -0.029}
+  gap i+1 minus without, without_near_source_pairs: {'pairs': 7, 'composite': 0.04, 'lexical': 0.099, 'syntactic': -0.077}
+  gap i+1 minus without, without_pairs_with_30_hard_words: {'pairs': 7, 'composite': 0.04, 'lexical': 0.099, 'syntactic': -0.077}
+  near-source BENCH-06 no_i1: {'hard_words': 44, 'failed_copy_checks': ['copy'], 'composite': 3.35, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: no_leak', 'attempt 3: no_leak']}
+  near-source BENCH-28 no_i1: {'hard_words': 33, 'failed_copy_checks': [], 'composite': 3.3, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: fewer_missing_keywords', 'attempt 3: fewer_lost_numbers']}
+  near-source BENCH-15 i1: {'hard_words': 36, 'failed_copy_checks': ['near_copy'], 'composite': 3.29, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-18 i1: {'hard_words': 35, 'failed_copy_checks': [], 'composite': 3.14, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-41 i1: {'hard_words': 55, 'failed_copy_checks': [], 'composite': 3.51, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: fewer_missing_keywords', 'attempt 3: fewer_missing_keywords']}
+
+=== E0 repeat: benchmarks\results\rehaul_e0_repeat_no_i1 + benchmarks\results\rehaul_e0_repeat_i1
+  [no_i1] texts 12, on target 1, composite 2.683 (lexical 2.145, without targets 2.014, syntactic 2.403), clauses/sentence 0.586, words/sentence 11.018
+      hard words 218, outside word limit 4, missing keywords 6, meaning warnings 7 (neg 2 / num 1 / caution 4), leaked 0, repeated clauses 1, names/numbers lost 1, new vague words 31
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 1, more paragraphs than source 0, near-source 2, attempts {2: 4, 3: 8}, seconds/text 14.259
+  [i1] texts 12, on target 7, composite 2.79 (lexical 2.312, without targets 2.172, syntactic 2.374), clauses/sentence 0.583, words/sentence 10.846
+      hard words 249, outside word limit 5, missing keywords 3, meaning warnings 10 (neg 4 / num 2 / caution 4), leaked 0, repeated clauses 0, names/numbers lost 1, new vague words 25
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 2, more paragraphs than source 2, near-source 3, attempts {2: 4, 3: 8}, seconds/text 13.829
+  [both] texts 24, on target 8, composite 2.736 (lexical 2.228, without targets 2.093, syntactic 2.389), clauses/sentence 0.585, words/sentence 10.932
+      hard words 467, outside word limit 9, missing keywords 9, meaning warnings 17 (neg 6 / num 3 / caution 8), leaked 0, repeated clauses 1, names/numbers lost 2, new vague words 56
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 3, more paragraphs than source 2, near-source 5, attempts {2: 8, 3: 16}, seconds/text 14.044
+  attempt 1 (both): {'made': 24, 'valid': 23, 'invalid': 1, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 3, 'hard_words_mean': 41.61, 'missing_keywords': 12, 'copy_failed': 15, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 0, 'vague_new_mean': 1}
+  attempt 2 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 8, 'hard_words_mean': 15.58, 'missing_keywords': 34, 'copy_failed': 1, 'leak': 1, 'repeated_clauses': 1, 'names_numbers_lost': 2, 'vague_new_mean': 2.46}
+  attempt 3 (both): {'made': 16, 'valid': 16, 'invalid': 0, 'kinds': {'rewrite': 0, 'draft': 0, 'repair': 16}, 'won': 13, 'hard_words_mean': 12.44, 'missing_keywords': 5, 'copy_failed': 0, 'leak': 1, 'repeated_clauses': 1, 'names_numbers_lost': 0, 'vague_new_mean': 2.62}
+  after a copied first attempt: {'texts': 15, 'second_vague_new_mean': 2.33, 'second_lost_more_keywords': 11}; after none: {'texts': 8, 'second_vague_new_mean': 3, 'second_lost_more_keywords': 3}; finished on the first attempt 0, needed a third 16
+  gap i+1 minus without, all_pairs: {'pairs': 12, 'composite': 0.107, 'lexical': 0.167, 'syntactic': -0.029}
+  gap i+1 minus without, without_near_source_pairs: {'pairs': 7, 'composite': 0.04, 'lexical': 0.099, 'syntactic': -0.077}
+  gap i+1 minus without, without_pairs_with_30_hard_words: {'pairs': 7, 'composite': 0.04, 'lexical': 0.099, 'syntactic': -0.077}
+  near-source BENCH-06 no_i1: {'hard_words': 44, 'failed_copy_checks': ['copy'], 'composite': 3.35, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: no_leak', 'attempt 3: no_leak']}
+  near-source BENCH-28 no_i1: {'hard_words': 33, 'failed_copy_checks': [], 'composite': 3.3, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: fewer_missing_keywords', 'attempt 3: fewer_lost_numbers']}
+  near-source BENCH-15 i1: {'hard_words': 36, 'failed_copy_checks': ['near_copy'], 'composite': 3.29, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-18 i1: {'hard_words': 35, 'failed_copy_checks': [], 'composite': 3.14, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-41 i1: {'hard_words': 55, 'failed_copy_checks': [], 'composite': 3.51, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: fewer_missing_keywords', 'attempt 3: fewer_missing_keywords']}
+  vs reference, hard_words: {'improved': 0, 'equal': 24, 'worse': 0}
+  vs reference, composite: {'improved': 0, 'equal': 24, 'worse': 0}
+  vs reference, missing_keywords: {'improved': 0, 'equal': 24, 'worse': 0}
+  vs reference, names_numbers_lost: {'improved': 0, 'equal': 24, 'worse': 0}
+  vs reference, vague_new: {'improved': 0, 'equal': 24, 'worse': 0}
+
+=== E1: benchmarks\results\rehaul_e1_no_i1 + benchmarks\results\rehaul_e1_i1
+  [no_i1] texts 12, on target 0, composite 2.822 (lexical 2.291, without targets 2.179, syntactic 2.424), clauses/sentence 0.62, words/sentence 10.924
+      hard words 257, outside word limit 3, missing keywords 6, meaning warnings 10 (neg 4 / num 2 / caution 4), leaked 0, repeated clauses 0, names/numbers lost 2, new vague words 32
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 1, more paragraphs than source 0, near-source 3, attempts {2: 7, 3: 5}, seconds/text 15.453
+  [i1] texts 12, on target 5, composite 2.663 (lexical 2.185, without targets 2.034, syntactic 2.325), clauses/sentence 0.612, words/sentence 10.497
+      hard words 214, outside word limit 4, missing keywords 2, meaning warnings 10 (neg 4 / num 2 / caution 4), leaked 0, repeated clauses 1, names/numbers lost 2, new vague words 28
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 2, more paragraphs than source 4, near-source 1, attempts {2: 5, 3: 7}, seconds/text 13.469
+  [both] texts 24, on target 5, composite 2.742 (lexical 2.238, without targets 2.107, syntactic 2.375), clauses/sentence 0.616, words/sentence 10.71
+      hard words 471, outside word limit 7, missing keywords 8, meaning warnings 20 (neg 8 / num 4 / caution 8), leaked 0, repeated clauses 1, names/numbers lost 4, new vague words 60
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 3, more paragraphs than source 4, near-source 4, attempts {2: 12, 3: 12}, seconds/text 14.461
+  attempt 1 (both): {'made': 24, 'valid': 23, 'invalid': 0, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 1, 'hard_words_mean': 42.22, 'missing_keywords': 13, 'copy_failed': 16, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 0, 'vague_new_mean': 1}
+  attempt 2 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 1, 'draft': 23, 'repair': 0}, 'won': 12, 'hard_words_mean': 20.21, 'missing_keywords': 22, 'copy_failed': 2, 'leak': 0, 'repeated_clauses': 1, 'names_numbers_lost': 4, 'vague_new_mean': 2.38}
+  attempt 3 (both): {'made': 12, 'valid': 12, 'invalid': 0, 'kinds': {'rewrite': 0, 'draft': 0, 'repair': 12}, 'won': 11, 'hard_words_mean': 12, 'missing_keywords': 3, 'copy_failed': 0, 'leak': 0, 'repeated_clauses': 1, 'names_numbers_lost': 2, 'vague_new_mean': 3}
+  after a copied first attempt: {'texts': 16, 'second_vague_new_mean': 2.81, 'second_lost_more_keywords': 11}; after none: {'texts': 7, 'second_vague_new_mean': 1.43, 'second_lost_more_keywords': 0}; finished on the first attempt 0, needed a third 12
+  gap i+1 minus without, all_pairs: {'pairs': 12, 'composite': -0.159, 'lexical': -0.106, 'syntactic': -0.099}
+  gap i+1 minus without, without_near_source_pairs: {'pairs': 9, 'composite': -0.108, 'lexical': -0.053, 'syntactic': -0.068}
+  gap i+1 minus without, without_pairs_with_30_hard_words: {'pairs': 9, 'composite': -0.108, 'lexical': -0.053, 'syntactic': -0.068}
+  near-source BENCH-06 no_i1: {'hard_words': 42, 'failed_copy_checks': ['copy'], 'composite': 3.37, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-08 no_i1: {'hard_words': 33, 'failed_copy_checks': [], 'composite': 3.04, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-41 no_i1: {'hard_words': 45, 'failed_copy_checks': [], 'composite': 3.17, 'won_attempt': 1, 'beat_simpler_attempts_by': []}
+  near-source BENCH-41 i1: {'hard_words': 55, 'failed_copy_checks': [], 'composite': 3.53, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  vs reference, hard_words: {'improved': 14, 'equal': 1, 'worse': 9}
+  vs reference, composite: {'improved': 7, 'equal': 7, 'worse': 10}
+  vs reference, missing_keywords: {'improved': 4, 'equal': 17, 'worse': 3}
+  vs reference, names_numbers_lost: {'improved': 0, 'equal': 22, 'worse': 2}
+  vs reference, vague_new: {'improved': 6, 'equal': 10, 'worse': 8}
+
+=== E1b: benchmarks\results\rehaul_e1b_no_i1 + benchmarks\results\rehaul_e1b_i1
+  [no_i1] texts 12, on target 1, composite 2.659 (lexical 2.137, without targets 2.019, syntactic 2.308), clauses/sentence 0.584, words/sentence 10.251
+      hard words 189, outside word limit 3, missing keywords 6, meaning warnings 12 (neg 6 / num 2 / caution 4), leaked 0, repeated clauses 0, names/numbers lost 2, new vague words 31
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 1, more paragraphs than source 0, near-source 1, attempts {3: 12}, seconds/text 15.766
+  [i1] texts 12, on target 4, composite 2.724 (lexical 2.184, without targets 2.031, syntactic 2.469), clauses/sentence 0.722, words/sentence 11.377
+      hard words 213, outside word limit 4, missing keywords 1, meaning warnings 9 (neg 3 / num 2 / caution 4), leaked 0, repeated clauses 1, names/numbers lost 2, new vague words 28
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 2, more paragraphs than source 5, near-source 1, attempts {3: 12}, seconds/text 16.001
+  [both] texts 24, on target 5, composite 2.692 (lexical 2.16, without targets 2.025, syntactic 2.389), clauses/sentence 0.653, words/sentence 10.814
+      hard words 402, outside word limit 7, missing keywords 7, meaning warnings 21 (neg 9 / num 4 / caution 8), leaked 0, repeated clauses 1, names/numbers lost 4, new vague words 59
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 3, more paragraphs than source 5, near-source 2, attempts {3: 24}, seconds/text 15.883
+  attempt 1 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 0, 'hard_words_mean': 42.33, 'missing_keywords': 13, 'copy_failed': 17, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 0, 'vague_new_mean': 1.08}
+  attempt 2 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 0, 'draft': 24, 'repair': 0}, 'won': 7, 'hard_words_mean': 18.92, 'missing_keywords': 25, 'copy_failed': 1, 'leak': 0, 'repeated_clauses': 1, 'names_numbers_lost': 4, 'vague_new_mean': 2.33}
+  attempt 3 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 0, 'draft': 11, 'repair': 13}, 'won': 17, 'hard_words_mean': 16.75, 'missing_keywords': 7, 'copy_failed': 0, 'leak': 0, 'repeated_clauses': 1, 'names_numbers_lost': 4, 'vague_new_mean': 2.46}
+  after a copied first attempt: {'texts': 17, 'second_vague_new_mean': 2.65, 'second_lost_more_keywords': 12}; after none: {'texts': 7, 'second_vague_new_mean': 1.57, 'second_lost_more_keywords': 0}; finished on the first attempt 0, needed a third 24
+  gap i+1 minus without, all_pairs: {'pairs': 12, 'composite': 0.065, 'lexical': 0.047, 'syntactic': 0.161}
+  gap i+1 minus without, without_near_source_pairs: {'pairs': 10, 'composite': -0.058, 'lexical': -0.049, 'syntactic': 0.058}
+  gap i+1 minus without, without_pairs_with_30_hard_words: {'pairs': 10, 'composite': -0.058, 'lexical': -0.049, 'syntactic': 0.058}
+  near-source BENCH-08 no_i1: {'hard_words': 33, 'failed_copy_checks': [], 'composite': 3.04, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-41 i1: {'hard_words': 55, 'failed_copy_checks': [], 'composite': 3.53, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  vs reference, hard_words: {'improved': 13, 'equal': 1, 'worse': 10}
+  vs reference, composite: {'improved': 8, 'equal': 7, 'worse': 9}
+  vs reference, missing_keywords: {'improved': 4, 'equal': 17, 'worse': 3}
+  vs reference, names_numbers_lost: {'improved': 0, 'equal': 22, 'worse': 2}
+  vs reference, vague_new: {'improved': 7, 'equal': 9, 'worse': 8}
+
+=== E2: benchmarks\results\rehaul_e2_no_i1 + benchmarks\results\rehaul_e2_i1
+  [no_i1] texts 12, on target 1, composite 2.675 (lexical 2.028, without targets 1.894, syntactic 2.511), clauses/sentence 0.757, words/sentence 11.584
+      hard words 155, outside word limit 7, missing keywords 6, meaning warnings 11 (neg 3 / num 2 / caution 6), leaked 0, repeated clauses 1, names/numbers lost 2, new vague words 35
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 1, more paragraphs than source 1, near-source 0, attempts {2: 8, 3: 4}, seconds/text 13.508
+  [i1] texts 12, on target 7, composite 2.736 (lexical 2.131, without targets 2.001, syntactic 2.452), clauses/sentence 0.685, words/sentence 11.191
+      hard words 175, outside word limit 4, missing keywords 5, meaning warnings 11 (neg 4 / num 2 / caution 5), leaked 0, repeated clauses 0, names/numbers lost 1, new vague words 32
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 0, more paragraphs than source 0, near-source 0, attempts {2: 6, 3: 6}, seconds/text 12.014
+  [both] texts 24, on target 8, composite 2.705 (lexical 2.08, without targets 1.948, syntactic 2.481), clauses/sentence 0.721, words/sentence 11.387
+      hard words 330, outside word limit 11, missing keywords 11, meaning warnings 22 (neg 7 / num 4 / caution 11), leaked 0, repeated clauses 1, names/numbers lost 3, new vague words 67
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 1, more paragraphs than source 1, near-source 0, attempts {2: 14, 3: 10}, seconds/text 12.761
+  attempt 1 (both): {'made': 24, 'valid': 23, 'invalid': 1, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 1, 'hard_words_mean': 34.26, 'missing_keywords': 27, 'copy_failed': 11, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 0, 'vague_new_mean': 1.74}
+  attempt 2 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 14, 'hard_words_mean': 14.75, 'missing_keywords': 23, 'copy_failed': 1, 'leak': 0, 'repeated_clauses': 1, 'names_numbers_lost': 3, 'vague_new_mean': 2.67}
+  attempt 3 (both): {'made': 10, 'valid': 10, 'invalid': 0, 'kinds': {'rewrite': 0, 'draft': 0, 'repair': 10}, 'won': 9, 'hard_words_mean': 13.3, 'missing_keywords': 2, 'copy_failed': 0, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 0, 'vague_new_mean': 2.7}
+  after a copied first attempt: {'texts': 11, 'second_vague_new_mean': 3.45, 'second_lost_more_keywords': 6}; after none: {'texts': 12, 'second_vague_new_mean': 1.75, 'second_lost_more_keywords': 0}; finished on the first attempt 0, needed a third 10
+  gap i+1 minus without, all_pairs: {'pairs': 12, 'composite': 0.061, 'lexical': 0.103, 'syntactic': -0.059}
+  gap i+1 minus without, without_near_source_pairs: {'pairs': 12, 'composite': 0.061, 'lexical': 0.103, 'syntactic': -0.059}
+  gap i+1 minus without, without_pairs_with_30_hard_words: {'pairs': 12, 'composite': 0.061, 'lexical': 0.103, 'syntactic': -0.059}
+  vs reference, hard_words: {'improved': 12, 'equal': 3, 'worse': 9}
+  vs reference, composite: {'improved': 8, 'equal': 6, 'worse': 10}
+  vs reference, missing_keywords: {'improved': 4, 'equal': 15, 'worse': 5}
+  vs reference, names_numbers_lost: {'improved': 0, 'equal': 23, 'worse': 1}
+  vs reference, vague_new: {'improved': 8, 'equal': 4, 'worse': 12}
+
+=== E4: benchmarks\results\rehaul_e4_no_i1 + benchmarks\results\rehaul_e4_i1
+  [no_i1] texts 12, on target 0, composite 2.782 (lexical 2.299, without targets 2.174, syntactic 2.381), clauses/sentence 0.607, words/sentence 10.742
+      hard words 259, outside word limit 5, missing keywords 4, meaning warnings 6 (neg 2 / num 1 / caution 3), leaked 0, repeated clauses 0, names/numbers lost 2, new vague words 25
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 1, more paragraphs than source 0, near-source 3, attempts {2: 5, 3: 7}, seconds/text 12.425
+  [i1] texts 12, on target 5, composite 2.995 (lexical 2.498, without targets 2.382, syntactic 2.556), clauses/sentence 0.684, words/sentence 11.932
+      hard words 316, outside word limit 5, missing keywords 5, meaning warnings 8 (neg 3 / num 1 / caution 4), leaked 0, repeated clauses 0, names/numbers lost 0, new vague words 21
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 2, more paragraphs than source 2, near-source 4, attempts {2: 3, 3: 9}, seconds/text 14.219
+  [both] texts 24, on target 5, composite 2.889 (lexical 2.399, without targets 2.278, syntactic 2.468), clauses/sentence 0.645, words/sentence 11.338
+      hard words 575, outside word limit 10, missing keywords 9, meaning warnings 14 (neg 5 / num 2 / caution 7), leaked 0, repeated clauses 0, names/numbers lost 2, new vague words 46
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 3, more paragraphs than source 2, near-source 7, attempts {2: 8, 3: 16}, seconds/text 13.322
+  attempt 1 (both): {'made': 24, 'valid': 23, 'invalid': 1, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 5, 'hard_words_mean': 41.61, 'missing_keywords': 12, 'copy_failed': 11, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 0, 'vague_new_mean': 1}
+  attempt 2 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 9, 'hard_words_mean': 17.71, 'missing_keywords': 31, 'copy_failed': 1, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 2, 'vague_new_mean': 2.25}
+  attempt 3 (both): {'made': 16, 'valid': 16, 'invalid': 0, 'kinds': {'rewrite': 0, 'draft': 0, 'repair': 16}, 'won': 10, 'hard_words_mean': 14.44, 'missing_keywords': 5, 'copy_failed': 0, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 0, 'vague_new_mean': 2.69}
+  after a copied first attempt: {'texts': 11, 'second_vague_new_mean': 1.64, 'second_lost_more_keywords': 7}; after none: {'texts': 12, 'second_vague_new_mean': 3, 'second_lost_more_keywords': 6}; finished on the first attempt 0, needed a third 16
+  gap i+1 minus without, all_pairs: {'pairs': 12, 'composite': 0.213, 'lexical': 0.199, 'syntactic': 0.175}
+  gap i+1 minus without, without_near_source_pairs: {'pairs': 7, 'composite': 0.057, 'lexical': 0.079, 'syntactic': -0.013}
+  gap i+1 minus without, without_pairs_with_30_hard_words: {'pairs': 7, 'composite': 0.057, 'lexical': 0.079, 'syntactic': -0.013}
+  near-source BENCH-18 no_i1: {'hard_words': 35, 'failed_copy_checks': [], 'composite': 3.09, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-28 no_i1: {'hard_words': 33, 'failed_copy_checks': [], 'composite': 3.3, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: fewer_missing_keywords', 'attempt 3: fewer_lost_numbers']}
+  near-source BENCH-35 no_i1: {'hard_words': 55, 'failed_copy_checks': [], 'composite': 3.49, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: fewer_missing_keywords', 'attempt 3: fewer_lost_caution']}
+  near-source BENCH-15 i1: {'hard_words': 42, 'failed_copy_checks': ['kept_hard'], 'composite': 4.09, 'won_attempt': 1, 'beat_simpler_attempts_by': []}
+  near-source BENCH-18 i1: {'hard_words': 35, 'failed_copy_checks': [], 'composite': 3.14, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-35 i1: {'hard_words': 55, 'failed_copy_checks': [], 'composite': 3.49, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: fewer_missing_keywords', 'attempt 3: fewer_lost_caution']}
+  near-source BENCH-41 i1: {'hard_words': 55, 'failed_copy_checks': [], 'composite': 3.51, 'won_attempt': 1, 'beat_simpler_attempts_by': ['attempt 2: fewer_missing_keywords', 'attempt 3: fewer_missing_keywords']}
+  vs reference, hard_words: {'improved': 3, 'equal': 11, 'worse': 10}
+  vs reference, composite: {'improved': 3, 'equal': 11, 'worse': 10}
+  vs reference, missing_keywords: {'improved': 2, 'equal': 20, 'worse': 2}
+  vs reference, names_numbers_lost: {'improved': 1, 'equal': 22, 'worse': 1}
+  vs reference, vague_new: {'improved': 10, 'equal': 10, 'worse': 4}
+
+=== ALL: benchmarks\results\rehaul_all_no_i1 + benchmarks\results\rehaul_all_i1
+  [no_i1] texts 12, on target 0, composite 2.881 (lexical 2.255, without targets 2.135, syntactic 2.609), clauses/sentence 0.742, words/sentence 12.222
+      hard words 255, outside word limit 6, missing keywords 3, meaning warnings 9 (neg 3 / num 2 / caution 4), leaked 0, repeated clauses 0, names/numbers lost 2, new vague words 32
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 1, more paragraphs than source 3, near-source 2, attempts {3: 12}, seconds/text 18.48
+  [i1] texts 12, on target 0, composite 3.159 (lexical 2.459, without targets 2.339, syntactic 2.96), clauses/sentence 0.907, words/sentence 14.636
+      hard words 312, outside word limit 4, missing keywords 2, meaning warnings 5 (neg 0 / num 2 / caution 3), leaked 0, repeated clauses 0, names/numbers lost 2, new vague words 24
+      invalid-reply texts 0, cut-off replies 0, unfinished 0, copied-and-continued 0, more paragraphs than source 0, near-source 5, attempts {3: 12}, seconds/text 17.118
+  [both] texts 24, on target 0, composite 3.02 (lexical 2.357, without targets 2.237, syntactic 2.785), clauses/sentence 0.824, words/sentence 13.429
+      hard words 567, outside word limit 10, missing keywords 5, meaning warnings 14 (neg 3 / num 4 / caution 7), leaked 0, repeated clauses 0, names/numbers lost 4, new vague words 56
+      invalid-reply texts 1, cut-off replies 1, unfinished 0, copied-and-continued 1, more paragraphs than source 3, near-source 7, attempts {3: 24}, seconds/text 17.799
+  attempt 1 (both): {'made': 24, 'valid': 23, 'invalid': 1, 'kinds': {'rewrite': 24, 'draft': 0, 'repair': 0}, 'won': 2, 'hard_words_mean': 34.26, 'missing_keywords': 27, 'copy_failed': 9, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 0, 'vague_new_mean': 1.74}
+  attempt 2 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 1, 'draft': 23, 'repair': 0}, 'won': 11, 'hard_words_mean': 23.92, 'missing_keywords': 19, 'copy_failed': 2, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 4, 'vague_new_mean': 2.38}
+  attempt 3 (both): {'made': 24, 'valid': 24, 'invalid': 0, 'kinds': {'rewrite': 0, 'draft': 19, 'repair': 5}, 'won': 11, 'hard_words_mean': 24.21, 'missing_keywords': 5, 'copy_failed': 3, 'leak': 0, 'repeated_clauses': 0, 'names_numbers_lost': 4, 'vague_new_mean': 2.25}
+  after a copied first attempt: {'texts': 9, 'second_vague_new_mean': 2, 'second_lost_more_keywords': 5}; after none: {'texts': 14, 'second_vague_new_mean': 2.43, 'second_lost_more_keywords': 0}; finished on the first attempt 0, needed a third 24
+  gap i+1 minus without, all_pairs: {'pairs': 12, 'composite': 0.278, 'lexical': 0.204, 'syntactic': 0.351}
+  gap i+1 minus without, without_near_source_pairs: {'pairs': 7, 'composite': 0.283, 'lexical': 0.09, 'syntactic': 0.513}
+  gap i+1 minus without, without_pairs_with_30_hard_words: {'pairs': 7, 'composite': 0.283, 'lexical': 0.09, 'syntactic': 0.513}
+  near-source BENCH-08 no_i1: {'hard_words': 41, 'failed_copy_checks': [], 'composite': 3.34, 'won_attempt': 1, 'beat_simpler_attempts_by': []}
+  near-source BENCH-41 no_i1: {'hard_words': 37, 'failed_copy_checks': [], 'composite': 3.08, 'won_attempt': 3, 'beat_simpler_attempts_by': []}
+  near-source BENCH-08 i1: {'hard_words': 31, 'failed_copy_checks': ['kept_hard'], 'composite': 3.43, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-09 i1: {'hard_words': 36, 'failed_copy_checks': ['kept_hard'], 'composite': 3.19, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-18 i1: {'hard_words': 38, 'failed_copy_checks': [], 'composite': 3.22, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  near-source BENCH-35 i1: {'hard_words': 52, 'failed_copy_checks': [], 'composite': 3.51, 'won_attempt': 1, 'beat_simpler_attempts_by': []}
+  near-source BENCH-41 i1: {'hard_words': 37, 'failed_copy_checks': [], 'composite': 3.21, 'won_attempt': 2, 'beat_simpler_attempts_by': []}
+  vs reference, hard_words: {'improved': 8, 'equal': 1, 'worse': 15}
+  vs reference, composite: {'improved': 5, 'equal': 2, 'worse': 17}
+  vs reference, missing_keywords: {'improved': 5, 'equal': 17, 'worse': 2}
+  vs reference, names_numbers_lost: {'improved': 0, 'equal': 22, 'worse': 2}
+  vs reference, vague_new: {'improved': 10, 'equal': 4, 'worse': 10}

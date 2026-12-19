@@ -1,0 +1,11 @@
+benchmarks\results\rehaul_all_no_i1: {'condition': 'experimental_without_i_plus_1', 'target_level': 'A2', 'model': 'qwen3.5:9b', 'corpus': 'rehaul_baseline_12.json', 'commit': '2ec1b76', 'auto_explain': False, 'switches': {'draft': True, 'paragraphs': True, 'third_pass': True, 'copy_rule': True}, 'version': 'ALL'}
+benchmarks\results\rehaul_all_i1: {'condition': 'experimental_i_plus_1', 'target_level': 'A2', 'model': 'qwen3.5:9b', 'corpus': 'rehaul_baseline_12.json', 'commit': '2ec1b76', 'auto_explain': False, 'switches': {'draft': True, 'paragraphs': True, 'third_pass': True, 'copy_rule': True}, 'version': 'ALL'}
+Rule: i+1 at least one level step AND at least 0.25 composite points higher.
+Pass (both parts): 3 of 12 (25%; 95% Wilson CI 8.9% to 53.2%)
+Level part alone: 5 of 12 (42%; 95% Wilson CI 19.3% to 68.0%)
+Gap part alone: 4 of 12 (33%; 95% Wilson CI 13.8% to 60.9%)
+Single-text band: 2 of 12 pairs have both texts within one half-step of their own target; 0 of those 2 measure the same level or reverse.
+Pairs where the two parts disagree:
+  BENCH-02: A2+ 2.64 -> B1 2.84 (steps +1, gap +0.20)
+  BENCH-06: B1 2.78 -> B1 3.03 (steps +0, gap +0.25)
+  BENCH-38: B1 3.12 -> B1+ 3.34 (steps +1, gap +0.22)

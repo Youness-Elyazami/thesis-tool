@@ -39,3 +39,19 @@ benchmarks/results/*
 !benchmarks/results/rehaul_e0_i1/
 # Rehaul Stage 1: the E0 check of Part C (no model run)
 !benchmarks/results/rehaul_c_e0_check/
+# Rehaul Stage 1 Part D: every version in both conditions, the comparison and the
+# screen, and the blind reading packet (its answer key stays out of the repository)
+!benchmarks/results/rehaul_e0_repeat_no_i1/
+!benchmarks/results/rehaul_e0_repeat_i1/
+!benchmarks/results/rehaul_e1_no_i1/
+!benchmarks/results/rehaul_e1_i1/
+!benchmarks/results/rehaul_e1b_no_i1/
+!benchmarks/results/rehaul_e1b_i1/
+!benchmarks/results/rehaul_e2_no_i1/
+!benchmarks/results/rehaul_e2_i1/
+!benchmarks/results/rehaul_e4_no_i1/
+!benchmarks/results/rehaul_e4_i1/
+!benchmarks/results/rehaul_all_no_i1/
+!benchmarks/results/rehaul_all_i1/
+!benchmarks/results/rehaul_stage1_comparison/
+!benchmarks/results/rehaul_reading_packet/
