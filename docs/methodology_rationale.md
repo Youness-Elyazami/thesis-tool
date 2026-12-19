@@ -1066,6 +1066,8 @@ Each version ran once per experimental condition into `benchmarks/results/rehaul
 
 ### R1-1. E1: the correction shows the model its own draft
 
+*Closed 19 December 2026 (R1-9): not adopted, switch `draft` stays off. E1 passed the screen but failed the rule fixed in advance: it left more hard words than E0 (471 against 467).*
+
 **Decision:** Under test (switch `draft`). When a rewrite attempt was valid and failed a check, the next attempt is a conversation, not a fresh request: `[system, the original rewriting prompt, the model's own reply as the assistant turn, the correction]`. The model's reply is sent back as the canonical JSON of the parsed reply (`json.dumps(reply.model_dump(), ensure_ascii=False)`), not as the raw bytes. The correction is the usual "Correct your previous rewrite: …" text. If the draft did not fail a copy check (`copy`, `near_copy` or E4's `kept_hard`), the correction ends with "Return the whole text. Change only what is listed and keep every other sentence as it is." (`KEEP_REST`). After a copy, that sentence is left out, because the whole text must change. An invalid reply, a timed-out call or a sentence repair leaves no draft, so the next request is a fresh one as before. The attempt cap, the time limits and the ranking are unchanged. The log marks such an attempt `draft_shown`.
 
 **Problem / Evidence:** In E0 the second attempt is a fresh rewrite: it does not know what the first attempt did. Read again from the E0 records (`scripts/compare_versions.py`, `benchmarks/results/rehaul_c_e0_check/`):
@@ -1096,6 +1098,8 @@ Caution: E1's first attempt sends exactly E0's prompt, yet its first reply diffe
 
 ### R1-2. E1b: a third pass that corrects the latest draft
 
+*Closed 19 December 2026 (R1-9): not adopted, switch `third_pass` stays off. Dropped by the screen (rule 3).*
+
 **Decision:** Under test (switch `third_pass`; it requires `draft`, and `Experiments` refuses it otherwise). After a valid second attempt that still fails a check other than negation, STAT makes one more attempt, which corrects the second draft as in E1. This happens only when the keyword sentence repair is not triggered: when attempt 2 lost keywords that attempt 1 kept, the repair runs as before. The third attempt is the same extra attempt that the sentence repair already uses (`MAX_ATTEMPTS + 1`), so at most 3 attempts remain, within the frozen cap. An invalid or timed-out second attempt leaves no draft, so no third pass follows it.
 
 **Problem / Evidence:** In E1, 12 of 24 texts ended after two attempts with checks still failing, because only a keyword loss earned a third attempt. Results with E1b (24 texts):
@@ -1115,6 +1119,8 @@ Caution: E1's first attempt sends exactly E0's prompt, yet its first reply diffe
 **Trade-offs, assumptions & pooling impact:** Each extra correction is another chance to drop a negation or a caution, which is what the screen saw. Mean time per text rose to 15.9 seconds. The finding rests on one run on 12 development passages, with the run-order variation of R1-6. Not pooled (section note).
 
 ### R1-3. E2: one required reply key per paragraph
+
+*Closed 19 December 2026 (R1-9): not adopted, switch `paragraphs` stays off. Dropped by the screen (rules 1, 3 and 4).*
 
 **Decision:** Under test (switch `paragraphs`).
 - The source is shown with paragraph labels (`p0: …`, `p1: …`).
@@ -1146,6 +1152,8 @@ Results with E2 (24 texts):
 
 ### R1-4. E4: a copy rule about kept hard sentences instead of whole-text overlap
 
+*Closed 19 December 2026 (R1-9): not adopted, switch `copy_rule` stays off. E4 passed the screen, but the blind reading that was to decide it was not completed (R1-8), so it could not be decided.*
+
 **Decision:** Under test (switch `copy_rule`). When the rewrite lowers the level (target below the source), the whole-text copy and near-copy checks are replaced by a sentence check.
 - A source sentence counts as "kept hard" if some sentence of the rewrite contains at least 70% of its word 4-grams (`KEPT_SENTENCE_OVERLAP`) and that rewritten sentence still has a word rated above the target or more than 20 words (`KEPT_LONG_WORDS`).
 - The check fails when more than a quarter of the source sentences are kept hard (`KEPT_HARD_SHARE`).
@@ -1175,6 +1183,8 @@ Results with E4 (24 texts):
 
 ### R1-5. ALL: the four changes together
 
+*Closed 19 December 2026 (R1-9): not adopted. Dropped by the screen (rule 4).*
+
 **Decision:** Under test: `draft`, `third_pass`, `paragraphs` and `copy_rule` all on.
 
 **Problem / Evidence:** No direct evidence of a fault. The combination tests whether the changes help each other. Results (24 texts):
@@ -1194,6 +1204,8 @@ Results with E4 (24 texts):
 **Trade-offs, assumptions & pooling impact:** One run per condition. The result (fewer lost keywords, much harder texts) follows the pattern of E4 and E1b combined. Not pooled (section note).
 
 ### R1-6. The E0 repeat, and how much a run varies
+
+*Added 19 December 2026 (R1-9): the noise between different versions is estimated from first replies to identical prompts that differed, not as zero: the composite moved by 0.11 on average and by 0.20 at most.*
 
 **Decision:** E0 was run again at commit `2ec1b76` with all switches off, into `rehaul_e0_repeat_no_i1` and `rehaul_e0_repeat_i1`. This was the first pair of runs, before any version.
 
@@ -1246,6 +1258,8 @@ Rule 6 does not count a timed-out call that another attempt made up for, so E1's
 
 ### R1-8. A blind reading of the versions that passed
 
+*Closed 19 December 2026 (R1-9): NOT COMPLETED. The researcher rated 1 of the 15 texts. One text cannot compare versions, so no conclusion is drawn from it about any version.*
+
 **Decision:** `scripts/reading_packet.py` built a packet in `benchmarks/results/rehaul_reading_packet/`:
 - Passages: 5 of the 12, drawn with `random.Random(42).sample(sorted(ids), 5)`: BENCH-38, BENCH-06, BENCH-02, BENCH-09, BENCH-08.
 - Texts: those without i+1 from E0 and from each version that passed (E1, E4), 15 in all.
@@ -1265,6 +1279,37 @@ Rule 6 does not count a timed-out call that another attempt made up for, so E1's
 - (d) *Removing identical texts.* Rejected by reasoning alone: every version must be rated in every passage.
 
 **Trade-offs, assumptions & pooling impact:** One rater, who also built the tool. Five passages. The identical texts in two passages reveal that those two letters come from versions that agreed, and the figures in this record let a reader guess which versions those are, so the packet should be rated before this section is read. Ratings are opinions on a 1-to-4 scale and counts. No pooling impact.
+
+### R1-9. Closing Stage 1: no change adopted, and what the logs show about level
+
+**Decision:** No Stage 1 change is adopted. All four switches (`draft`, `third_pass`, `paragraphs`, `copy_rule`) stay off by default, so STAT behaves as at `c78311c`. Each version's reason:
+- E1 failed the rule fixed in advance: hard words left 471 against E0's 467.
+- E4 could not be decided without the blind reading.
+- E1b, E2 and ALL were dropped by the screen (R1-7).
+
+The blind reading is recorded as not completed (R1-8).
+
+**Problem / Evidence:** Blind reading (`benchmarks/results/rehaul_reading_packet/rating_sheet.xlsx`; the rated copy is kept by the researcher, not committed): 1 of 15 texts rated, passage 1 (BENCH-38), text A, with 5 vague swaps, 6 lost details, 1 wrong meaning, sounds natural 1.5. The researcher's comment:
+- "online places", "machines and people", "in one place", "stop too much speech" and "bad news" are vague
+- "people who check posts work fast under pressure" has the wrong meaning
+- many details and arguments are lost, and words that should be part of the important vocabulary became vague
+
+This rating is not extended to any other text, and the letter was not matched to a version.
+
+Four findings, checked on the saved logs of Stage 1 (`benchmarks/results/rehaul_*`, runs at `2ec1b76`; attempt texts scored again read-only with the profiler, `MEASUREMENT_VERSION` 2):
+1. **Choosing between attempts cannot fix the level.** Over E0 and the five versions, 3 of 72 texts made for `A2` reached it. No version had more than 1 of 12 texts with any attempt at `A2`: E0, E1b, E2 and E4 had 1 each, E1 and ALL none.
+2. **Words and sentences are rarely both easy.** In the 12 E0 texts for `A2`, 5 had a lexical score of 1.9 or less and 2 a syntactic score of 2.0 or less, but only 1 had both.
+3. **"Change only what is listed" probably made E1 too cautious.** In the 13 texts where E1 and E0 had the same first reply, E1's second attempt left 19.2 hard words on average against E0's 14.8, with 13 missing keywords against 17. This is an interpretation, not a tested cause.
+4. **Noise between versions.** In the 9 comparable blocks where the first prompt was the same but the reply differed (E1 against E0; BENCH-06 without i+1 timed out and BENCH-18 with i+1 was invalid in E0, so they are left out), the composite of the first reply moved by 0.11 on average and by 0.20 at most. This, not zero (R1-6), is the noise between different versions.
+
+**Rationale:** A teacher-in-the-loop instrument changes only what the evidence supports. Adopting a version that the fixed rules did not clearly favour would make Session 5's texts depend on an untested choice. The four findings explain why Stage 1b changes the way texts are made instead of the way attempts are chosen.
+
+**Alternatives rejected & why:**
+- (a) *Adopting E4 on the screen alone.* Rejected by reasoning alone: the screen was designed to remove harmful versions, not to choose one, and E4 left texts harder.
+- (b) *Drawing a conclusion from the one rated text.* Rejected: one text cannot compare versions.
+- (c) *Extending the rating to similar texts.* Rejected: the rating covers what the researcher read.
+
+**Trade-offs, assumptions & pooling impact:** The code of the four changes stays in `src/` behind its switches, under test, for possible later use. The noise figure comes from 9 blocks of one comparison. No texts or scores change. Stage 1 texts are not pooled with any others.
 
 ## Key References
 - Browne, C., & Culligan, B. (2013). *The New General Service List*. https://www.newgeneralservicelist.com
