@@ -10,8 +10,11 @@ anyone uses it. There are three conditions: `control` (the source text, unchange
 
 ## Frozen guardrails (never change)
 - The tag `thesis-frozen-v1` (a71cdf2).
-- The Session 4b freeze commit `a7e5ec0` (replaces `53b044a`) is the code Session 5 uses.
-  Any later `src/` change needs new check runs into new folders.
+- Rehaul work (Stages 0 to 2) happens on the branch `rehaul`: commit and push
+  `origin rehaul` there, never merge it into `master` unasked, and create no tag.
+- Session 5 must not run on the Session 4b freeze commit `a7e5ec0`. It waits for a new
+  freeze commit after Rehaul Stage 2, to be recorded here. Any later `src/` change needs
+  new check runs into new folders.
 - The CEFR composite weights, cut-offs and calibration shift.
 - Model options: temperature 0.15, seed 42.
 - The three conditions. The control condition stays word for word.
@@ -25,7 +28,7 @@ anyone uses it. There are three conditions: `control` (the source text, unchange
 - Explain results in plain English to a linguist, not in programmer terms.
 - Run `uv run pytest` before every commit (the full suite takes about 10 minutes).
   Never delete, skip or weaken a test to get green.
-- Commit to `master`, push `origin master`, never force-push.
+- Commit to `master`, push `origin master` (rehaul work: `rehaul`, see above), never force-push.
 
 ## Terms (all documents and labels)
 - "epistemic grounding": only for modals, hedges and negation.

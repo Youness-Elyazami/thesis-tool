@@ -150,10 +150,11 @@ Since Session 4, STAT reports descriptive measures beside the composite (`method
 
 ### 4.7 Word ratings and part-of-speech tags can be wrong for single words
 
-The level of a word comes from `cefrpy` for the lemma and part of speech that spaCy assigns, so an error in either reaches the hard-word list, the keyword table and the lexical score. Two examples from the researcher's test text *testphase4* (study log record 8), checked read-only on 18 December 2026 (`scripts/session4b_evidence.py`; an outside check had reported both):
+The level of a word comes from `cefrpy` for the lemma and part of speech that spaCy assigns, so an error in either reaches the hard-word list, the keyword table and the lexical score. Two examples from the researcher's test text *testphase4* (study log record 8), checked read-only on 18 December 2026 (`scripts/session4b_evidence.py`; an outside check had reported both), and a third from invented sentences (19 December 2026):
 
 - **A rare adverb listed too low.** `cefrpy` rates the adverb *unrealistically* `A1`, although the adjective *unrealistic* is `B2`. wordfreq gives the adverb a Zipf frequency of 2.33, well below the adjective's 3.54, so the `A1` label cannot reflect how common the word is. The text therefore showed a rare word as easy.
 - **A verb tagged as a noun.** In "poverty needs help", spaCy tags *needs* as a plural noun (`NOUN`, `NNS`) in both sentences of the text where it appears. `cefrpy` rates the noun *need* `B2` and the verb `A2`, so the word was listed as above an `A2` target although the verb is within it.
+- **A plant's leaves read as the verb *leave*.** spaCy can tag *leaves* (of a plant) as a form of the verb *leave*. An outside check found 10 such uses in 30 texts and reported them rated `B1` (not reproduced: those texts are not in the repository). Checked on 19 December 2026 with 11 invented sentences, spaCy read *leaves* as the verb in 2 ("Green leaves capture sunlight for the tree", "The tree leaves fell"); in those two the verb was rated at or below `A1`, so the `B1` rating was not reproduced here and may depend on the context or on the word being tagged as the noun *leave*. The other 9 were read correctly as *leaf*. Either way the word is counted under the wrong lemma, so it can be missing from the target-word counts or listed with the wrong level.
 
 No rating was changed: correcting single entries by hand would put the researcher's judgement into the measure without a source (`methodology_rationale.md`, S2-3). The reviewer should expect such errors in the hard-word list, above all for rare derived forms and for words that can be a noun or a verb, and should judge a listed word in its sentence before replacing it.
 
@@ -228,7 +229,15 @@ Since Session 4b (18 December 2026), every part of Step 3 that describes "the te
 - **The added-ending cue covers only the last sentence** (Section 2.3).
 - **The layout was checked in Chromium only.** The Session 4b screen check used the desktop app's built-in browser; Zen Browser and Firefox were not checked and should be, once, before Session 5.
 
-The Session 4b freeze commit, which replaces `53b044a` as the version Session 5 uses, is recorded in `CLAUDE.md` and in `methodology_rationale.md` (S4b-7).
+The Session 4b freeze commit, which replaces `53b044a` as the version Session 5 uses, is recorded in `CLAUDE.md` and in `methodology_rationale.md` (S4b-7). *Superseded on 19 December 2026:* Session 5 no longer runs on that commit (`a7e5ec0`); it waits for a new freeze commit after Rehaul Stage 2, which will be recorded in the same places (`methodology_rationale.md`, Section 11).
+
+### 6.5 Time limits are measured for one computer
+
+Since Rehaul Stage 0 (19 December 2026) every model call, every model load and every text has a time limit (`methodology_rationale.md`, S0-7). The call limit is twice the time the slowest measured call would need for the reply's full token budget, with a floor of 30 seconds; the two speeds behind it (0.68 seconds for the longest prompt, 38.8 tokens per second) were measured on this computer only, with `qwen3.5:9b` wholly on an RTX 3070. Three limits follow:
+
+- **Another computer needs new measurements.** On a machine without a suitable GPU, with a larger model, or with the model partly in system memory, generation can be several times slower, and every call may then reach its limit. The values in `adapter.py` must be measured again (the Part E method in S0-7) before STAT is used anywhere else.
+- **An unfinished text is not a normal text.** When a limit cuts the attempts short, Step 3 shows the best attempt so far with an "Unfinished" warning, and `attempt_records` stores `"unfinished": true`. Such a text had fewer attempts than the others, so it should be regenerated, not used in the study.
+- **A first load can be slow.** Loading the 9B model from disk took 50 to 79 seconds in the Stage 0 checks; the load limit is 120 seconds. A slower disk, or another program holding the GPU, can push a cold start past that limit, and Step 1 or Step 2 then reports that the model could not be loaded.
 
 ## References
 

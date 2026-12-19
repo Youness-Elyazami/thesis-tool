@@ -834,7 +834,7 @@ The entries below record each design, linguistic and statistical choice of Sessi
 
 ### S4b-7. The Session 4b freeze commit replaces 53b044a
 
-**Decision:** The last `src/` commit of Session 4b, `a7e5ec0` (`a7e5ec09b6e4538655d81b38f47a2b35fc3d3166`), is the version Session 5 uses. It replaces `53b044a`. It was committed with the full test suite green (1385 passed, 3 skipped; 1354 passed at `53b044a`) before the "after" runs, and those runs record it in `RUN_INFO.json`. The hash is recorded in `CLAUDE.md`. No tag was created; the tag `thesis-frozen-v1` (`a71cdf2`) is unchanged.
+**Decision:** The last `src/` commit of Session 4b, `a7e5ec0` (`a7e5ec09b6e4538655d81b38f47a2b35fc3d3166`), is the version Session 5 uses. It replaces `53b044a`. *Superseded on 19 December 2026:* Session 5 no longer runs on `a7e5ec0`; it waits for a new freeze commit after Rehaul Stage 2 (Section 11). It was committed with the full test suite green (1385 passed, 3 skipped; 1354 passed at `53b044a`) before the "after" runs, and those runs record it in `RUN_INFO.json`. The hash is recorded in `CLAUDE.md`. No tag was created; the tag `thesis-frozen-v1` (`a71cdf2`) is unchanged.
 
 **Problem / Evidence:** Session 4b's changes to the prompt, retries and ranking (S4b-1 to S4b-3) change the texts STAT generates, so the version that produced the "before" runs can no longer be the reference. A search of `docs/`, `README.md` and `CLAUDE.md` found no passage that names `53b044a` as the version to freeze, so none had to be marked superseded; the earlier freeze paragraph in `limitations.md` (2.1) was marked superseded in part.
 
@@ -879,6 +879,154 @@ The entries below record each design, linguistic and statistical choice of Sessi
 **Alternatives rejected & why:** *Adding both words to the list of forms rated as written.* Rejected by reasoning alone: that list repairs lemmatisation, not wrong list entries or tags, and it would change the measurement version.
 
 **Trade-offs, assumptions & pooling impact:** The reviewer must expect such errors in the hard-word list. No score changes, so there is no pooling impact.
+
+## 11. Methodology Record, Rehaul Stage 0 (19 December 2026): Format Check, Bug Fixes, Logging, One Model, Time Limits and the E0 Baseline
+
+The entries below record each design choice of Rehaul Stage 0, made on the branch `rehaul`. Figures come from the files named and were produced in this session unless marked "not reproduced"; those come from an outside check that preceded this stage. Every model run here is a development check: the invented passage of S0-1 and the benchmark passages of S0-8 are not thesis evidence, and the 12-passage intervals are wide.
+
+**Pooling across this stage.** `MEASUREMENT_VERSION` stays 2 and nothing in this stage changes how a text is scored, so scores from before and after it remain comparable. Texts do not: the context size, the model loaded for Step 1, the retry wording without requested explanations and the time limits change what the model is asked and when it is stopped, so texts generated before and after this stage must never be pooled. Session 5 must not run on `a7e5ec0`; it waits for a new freeze commit after Stage 2.
+
+### S0-1. A reply-format check at real size, with its rules fixed in advance
+
+**Decision:** `scripts/check_format.py` tests three reply formats with STAT's real rewriting system prompt and A2 prompt on one invented passage (256 words; 5 paragraphs of 2, 2, 3, 3 and 4 sentences; source measured `B2`). Every sentence holds one name or number found nowhere else (14 markers), so code can see under which key each sentence's content ended up. F0 is the current `{"adapted_text": "..."}`; F1 has one required key per paragraph (`p0` to `p4`); F2 has one required key per sentence inside each paragraph key. For F1 and F2 the source is shown with the same labels and only the system prompt's format example is swapped for one in that format. Each format runs with seeds 42 to 46, two turns each: the rewrite, then a correction turn that sends the model's own draft back as the assistant message and asks it to simplify the sentences naming *Ashdown* and *Raman* and return the whole object (30 calls; `/api/chat`, `think` false, `num_ctx` 4096, temperature 0.15). `num_predict` is STAT's `max(256, 2.5 × source words)` = 640, plus a fixed allowance of 8 tokens per JSON key for F1 (5 keys, 680) and F2 (19 keys, 792), so key overhead cannot cause a false `done_reason: "length"`. The rules, fixed before the run: F1 goes to Stage 1 if all 10 replies have valid JSON, exact keys, no empty value, `done_reason` "stop", and at least 95% of the surviving markers sit under the right paragraph key; F2 needs the same shape rule and at least 95% under the right sentence key. A marker counts as present when written as digits or spelled out ("eighteen seventy three"), and F0 is split into paragraphs after STAT's own break restoration (`_restore_breaks`), as STAT does before any check.
+
+**Problem / Evidence:** An outside 27-word test passed 3 of 3 for paragraph keys and 1 of 3 for sentence keys; both failures put paragraph 2 content under paragraph 1 keys, but that prompt never mentioned keys (not reproduced: the outside prompt is not in the repository). Ollama issue 19350 (<https://github.com/ollama/ollama/issues/19350>; its title was checked in this session) reports that with thinking off the JSON-schema constraint on qwen3.5 9B seems to fail and the reply runs on. Results, `benchmarks/results/rehaul_a_format_check/` (`summary_rescored.json`; `summary.json` holds the first scoring, which counted spelled-out numbers as missing and did not restore F0's breaks):
+
+| Format | Valid JSON | Exact keys | Replies with an empty value | `done_reason` stop | Markers right / misplaced / missing (of 140) | Right share of surviving markers | Rule met |
+|---|---|---|---|---|---|---|---|
+| F0 | 10/10 | 10/10 | 0 | 10/10 | 132 / 6 / 2 | 95.7% (by paragraph) | (no rule) |
+| F1 | 10/10 | 10/10 | 0 | 10/10 | 118 / 0 / 22 | 100% (by paragraph) | yes: goes to Stage 1 |
+| F2 | 6/10 | 6/10 | 2 | 6/10 | 44 / 18 / 22 | 71.0% (by sentence; 100% by paragraph) | no: dropped |
+
+All 30 calls ran with the model wholly on the GPU (5.61 GB). F2's four failures: two replies (seeds 44 and 45, both turns) reached `done_reason` "length" at 792 tokens with unfinished JSON, and two (seed 43, both turns) put whole paragraphs under the first sentence key and left 4 sentence keys empty; seed 46 placed 6 of its markers under the wrong sentence key. F1's 22 missing markers are content the model dropped or changed, not format errors: for example "one of the 96 steps" became "parts of the steps" (8 of the 22) and "By 2019" became "In nineteen nineteen". No reply "ran on" past complete JSON. Estimated by character share (Ollama reports no per-value token counts), JSON overhead was about 5 tokens per F0 reply and 11 per F1 reply.
+
+**Rationale:** A keyed format would let a later stage check each paragraph or sentence against its source, which suits a teacher who must review every text. That only helps if the model keeps the keys and puts the right content under them; a format that silently moves content between keys would mislead the reviewer. The rules were written before the run so that the choice cannot be tuned to the result.
+
+**Alternatives rejected & why:** (a) *One pass/fail number per format.* Rejected by reasoning alone: shape and placement fail for different reasons and need different fixes. (b) *Adding a sentence about the keys to the prompt.* Not tested: Stage 0 must not change the rewriting prompt. (c) *Compact JSON instead of the key allowance.* Rejected by reasoning alone: the allowance keeps the model's own output unchanged and is visible in `num_predict`.
+
+**Trade-offs, assumptions & pooling impact:** One invented passage at one level; five seeds; the correction turn asked for two small edits, so it tests whether the object comes back whole, not whether larger corrections keep their place. The 95% threshold and the 8-token key allowance are a priori heuristics. The marker method sees only sentences that keep their name or number, so placement is measured on surviving markers. Nothing in STAT changed: F1 is only carried into Stage 1, where it will be tested against F0. No pooling impact.
+
+### S0-2. Sentences are found inside each paragraph
+
+**Decision:** `Adapter._sentences` (used by the sentence alignment on Step 3, the meaning checks and the added-ending cue) now splits a text into paragraphs first and lets spaCy find sentences inside each one (`LexicalProfiler.paragraphs`). The keyword repair (`_repair_sentences`) does the same through the new `_placed_sentences`, which keeps each paragraph's offset so a repaired sentence is still spliced in by character position, and it finds the source sentence holding a keyword by that offset.
+
+**Problem / Evidence:** Parsed as one text, spaCy joins a heading without a full stop to the next paragraph's first sentence: "Careful Work\n\nMost shoppers never think…" came back as one sentence (`tests/test_paragraph_sentences.py`). The joined span then reached the alignment, the negation and caution checks, and the repair prompt, which sent the heading with the sentence to repair.
+
+**Rationale:** A paragraph break is a boundary the writer chose. A meaning check or a repair that treats two paragraphs' sentences as one compares the wrong units and can show the reviewer a pairing that no reader would make.
+
+**Alternatives rejected & why:** (a) *A custom sentence boundary rule in the spaCy pipeline.* Rejected by reasoning alone: it would also change the profiler's sentence counts, and so the scores, which this stage must not change. (b) *Splitting only the repair.* Rejected: the alignment and the meaning checks had the same fault.
+
+**Trade-offs, assumptions & pooling impact:** The retry wording that numbers sentences for a dictionary copy (`_verify`) still counts sentences over the whole block; it only locates the copy for the model and was left alone, because the retry design is out of scope here. The profiler's own measures already parsed paragraph by paragraph, so no score changes. Warnings and repairs can differ from before for texts with headings, so texts are not pooled (section note).
+
+### S0-3. No retry asks for an explanation that was not requested
+
+**Decision:** When the instruction-leak check fails, the retry now says "write the actual definition between commas instead" only if an explanation was requested for this block (a keyword marked "Explain in commas", or a recovery gloss); otherwise it says "remove the instruction text and add no explanation". The sentence-repair advice for a reply that grew too long names "its short explanation" only for a glossed keyword ("add only the keyword, nothing else" otherwise). A test runs every branch reachable with explanations off (invalid reply, leak, lost keywords, the sentence-repair attempt, a copy) and checks that no prompt or retry makes an affirmative request for a definition or explanation; forbidding one ("add no explanation") is allowed.
+
+**Problem / Evidence:** The leak retry text in `_verify` at `a7e5ec0` always asked for a definition, so a passage with explanations switched off could receive an explanation through the retry. The "too long" advice in `_repair_advice` had the same fault (found in this session while writing the test).
+
+**Rationale:** "Explain restored keywords automatically" is off by default so that only the researcher's own choices add explanations, the same in both experimental groups (S3 entries). A retry that adds one behind that choice would add an elaborative modification (Parker & Chaudron, 1987) the researcher did not ask for, in one text and not its partner.
+
+**Alternatives rejected & why:** *Removing the leak retry wording entirely.* Rejected by reasoning alone: where an explanation was requested, the model still needs to be told to write the real one.
+
+**Trade-offs, assumptions & pooling impact:** The test recognises affirmative requests by a fixed list of phrasings; a new phrasing added later would need adding to it. Texts are not pooled (section note).
+
+### S0-4. Every model call and every attempt is kept
+
+**Decision:** For every model call STAT keeps Ollama's `load_duration`, `prompt_eval_duration`, `eval_duration`, `total_duration` (nanoseconds, as Ollama reports them), `prompt_eval_count`, `eval_count`, `done_reason`, the `num_ctx` and `num_predict` sent, the call's time limit, the model's share on the GPU (`size_vram / size` from `/api/ps`) and its size in bytes, and how the reply's JSON ended ("clean", "trailing whitespace", "trailing junk" or "leading text"). A server that sends none of these leaves them blank. A reply whose JSON is complete but whose `done_reason` is "length" is used, and logged as `ran_on: true`. Every attempt keeps its text (or, for an invalid reply, what the model sent), its failed checks, the named entries the attempts are ranked by (`BlockRewrite.ranking`; the old score tuple is now built from it, in the same order), whether it won, and its calls. All of this goes into one new nullable column, `attempt_records` (a JSON object with `unfinished`, `time_limit_s`, `model_load` and `attempts`), which appears in the raw event CSV and in the stress results (`summary_row` and `keyword_verification.attempt_log`), never in the Excel sheet or the PSPP file. Control, approval and reading rows, and every row logged before this stage, leave it blank.
+
+**Problem / Evidence:** No direct evidence of a fault; the change was needed to answer this stage's own questions. Live Step 2 runs of 63 to 74 seconds could not be explained from the log, which stored only the total latency (the researcher's own observation of the live tool; it was not an outside check, and the study log, which holds no per-call timings, could not confirm it), and Ollama issue 19350 (S0-1) raised the possibility of replies that run on, which the old log could not show.
+
+**Rationale:** A teacher-in-the-loop instrument must let the researcher reconstruct why a text looks as it does: which attempt won, what the losing attempts said and which checks they failed. Timings per call separate model loading from generation, which matters on consumer hardware.
+
+**Alternatives rejected & why:** (a) *One column per timing.* Rejected by reasoning alone: a text has a variable number of attempts and calls, and the Excel and PSPP layouts must stay unchanged. (b) *A separate log file.* Rejected by reasoning alone: it could drift away from the row it explains.
+
+**Trade-offs, assumptions & pooling impact:** The column can be large (every attempt's full text); it is excluded from the analysis exports for that reason. `/api/ps` is asked once per call, which adds a few milliseconds. The ranking keys are names for the existing order; the order itself did not change. No score or text changes, so this entry alone has no pooling impact.
+
+### S0-5. One model for both steps
+
+**Decision:** Step 1's comment now comes from the model of the most recent adaptation that used a model (control rows record none), if it is still installed; otherwise from the default, `qwen3.5:4b`. Before a step calls a model different from the one the adapter called last, that model is unloaded (`keep_alive` 0).
+
+**Problem / Evidence:** Step 1 always asked `qwen3.5:4b`, so Step 2 on `qwen3.5:9b` had to load the larger model, and Ollama evicted the smaller one to make room. Measured on a temporary copy of the study log (whose latest adaptation used `qwen3.5:9b`), the invented passage of S0-1, three runs, each starting with no model loaded (`scripts/check_model_switch.py`):
+
+| | Step 1 (s) | Step 2 (s) | Model time inside Step 2 (s) | Model on the GPU after each step |
+|---|---|---|---|---|
+| Before (`benchmarks/results/rehaul_d_before`, commit `e405dad`) | 34.7, 26.5, 39.5 (4B) | 76.0, 68.9, 80.5 | 68.6, 67.5, 75.9 | 4B 100%, then 9B 100% (4B evicted) |
+| After (`benchmarks/results/rehaul_d_after`) | 59.3, 49.8, 49.0 (9B) | 27.3, 21.3, 17.9 | 19.9, 19.9, 16.5 | 9B 100% after both |
+
+Every Step 2 made two attempts, as before. After the change each Step 2 call took 6.7 to 10.0 seconds with no load in it. The researcher's own observation of live Step 2 runs of 63 to 74 seconds (not checked against a log) fits the "before" figures: most of Step 2 was loading the 9B model. The cold start still pays one 9B load, now in Step 1, and the total per text fell from 103 to 120 seconds to 67 to 87 seconds.
+
+**Rationale:** The researcher waits at Step 2, where the text is generated and reviewed. Loading the model once, when the source is analysed, moves the wait to the step where nothing is being judged yet, and two models never compete for the 8 GB of video memory.
+
+**Alternatives rejected & why:** (a) *Always using the 9B model for Step 1.* Rejected by reasoning alone: a researcher working with the 4B or a custom model would then load the 9B for nothing. (b) *Dropping the Step 1 comment.* Rejected by reasoning alone: it gives the researcher the discipline label and a level explanation. (c) *Keeping both models loaded.* Not possible: 3.1 + 5.6 GB exceeds the 8 GB card, which is why Ollama evicted the 4B.
+
+**Trade-offs, assumptions & pooling impact:** The comment on Step 1 may now come from a different model than before, so its wording can differ; it does not enter any score or the rewrite. The first text after a cold start still waits for one model load. Three runs on one computer are a small sample. Texts are not pooled (section note).
+
+### S0-6. The context window is 4096 tokens
+
+**Decision:** `num_ctx` is 4096 for both steps (it was 2048).
+
+**Problem / Evidence:** A 2048-token window barely holds a 250-word block's prompt (861 to 1,398 prompt tokens in this stage's calls) plus its reply budget (640 tokens and more), and a longer block or a retry with the draft would overflow it. Measured on three benchmark passages that are not among the 12 baseline passages (BENCH-01, BENCH-03, BENCH-04; `scripts/check_context.py`, `benchmarks/results/rehaul_d_context`), STAT's first request at both sizes: the replies were identical at 2048 and 4096 for all three; the model stayed 100% on the GPU at both (5.54 GB at 2048, 5.61 GB at 4096); generation ran at 47.7 to 49.4 tokens per second at 2048 and 45.3 to 47.9 at 4096.
+
+**Rationale:** A truncated prompt would silently drop the end of the source or of the instructions, which the reviewer could not see. The larger window removes that risk at no cost in video memory on this card.
+
+**Alternatives rejected & why:** (a) *Keeping 2048.* Rejected on the evidence above. (b) *3072.* Not tested: it was to be tried only if 4096 fell below 100% on the GPU, which it did not.
+
+**Trade-offs, assumptions & pooling impact:** Three passages and first replies only; identical first replies at temperature 0.15 and seed 42 show that these prompts were not truncated at 2048, not that no prompt ever would be. A card with less memory might not hold 4096 wholly on the GPU. Texts are not pooled (section note).
+
+### S0-7. Time limits that grow with the reply
+
+**Decision:** One model call may take `max(30, 2 × (SLOWEST_PROMPT_S + num_predict / SLOWEST_TOKENS_PER_S))` seconds, with `SLOWEST_PROMPT_S` = 0.68 and `SLOWEST_TOKENS_PER_S` = 38.8 (`src/thesis_tool/adapter.py`, `call_limit`). One text may take the sum of the call limits of every allowed attempt of every block: `(MAX_ATTEMPTS + 1) × call_limit` per block, the extra one being the sentence-repair attempt (`text_limit`). The model is loaded before the first call with its own limit of 120 seconds (`LOAD_LIMIT_S`), so loading never counts against a call. A call that reaches its limit uses up that attempt and is not repeated. When a limit cuts the attempts short, the best attempt so far is delivered and Step 3 opens with the warning "Unfinished: STAT reached a time limit … so this is the best attempt so far"; if no attempt exists yet, Step 2 shows "STAT reached its time limit for this text before any rewrite was ready, so nothing was logged" (HTTP 504) and nothing is written to the study log. STAT now talks to Ollama through its own small client (`OllamaChat`, the same `/api/chat` request as before), because the ollama library cannot set a limit per call; closing the connection at the limit stops the generation in Ollama.
+
+**Problem / Evidence:** No limit existed below the client's 600-second fallback, so a reply that ran on (Ollama issue 19350, S0-1) could hold Step 2 for ten minutes. The two values were measured, not assumed: from the 42 calls of S0-1, S0-5 and S0-6, the 39 with the model wholly on the GPU (`size_vram / size` = 1.0) and no model load inside them (`load_duration` under 0.5 s; the three excluded calls loaded the model for 50 to 79 seconds), the slowest generation was 38.9 tokens per second (a Step 2 call in `rehaul_d_after`; the fastest was 60.9) and the slowest prompt took 0.68 seconds (1,349 prompt tokens, an F2 call). The speed was rounded down to 38.8. Resulting limits: 30 s up to 256 reply tokens; 34.3 s for the 256-word passage (640 tokens); 36.2 s for a 270-word block; 52.9 s for the 400-word maximum block; 78.7 s for the Step 1 comment on a 600-word excerpt. A 250-word text gets 100.7 s in all. The stop was checked against Ollama (`scripts/check_stop.py`, `benchmarks/results/rehaul_e_stop_check`): in three rounds a 1,500-token request cut off after 3.0 s was followed by a short request that took 0.32 to 0.35 s, against a baseline of 0.29 to 0.55 s; a generation left running would have delayed it by about 30 s. The logic is tested with a fake client and a fake clock, without real waiting (`tests/test_time_limits.py`).
+
+**Rationale:** A researcher at Step 2 needs a text, or a clear refusal, within a predictable time; an open-ended wait on an offline machine looks like a crash. A limit tied to the reply's own token budget treats a longer reply format the same as a shorter one, which matters for the format comparison in Stage 1. Delivering the best attempt so far, clearly marked, keeps the teacher in charge: the text is never used without review, and the warning says why it may be rougher.
+
+**Alternatives rejected & why:** (a) *One fixed limit per call (for example 60 s).* Rejected by reasoning alone: it would cut off longer formats unfairly and is not tied to anything measured. (b) *Retrying a call that timed out.* Rejected by reasoning alone: it would break the attempt cap. (c) *Using the fastest or the typical speed.* Rejected by reasoning alone: normal calls would then be cut off; the factor 2 on the slowest values leaves room for slower moments. (d) *Keeping the ollama library and abandoning a slow call in a thread.* Rejected by reasoning alone: the request would keep running in Ollama and the next call would wait behind it, which the stop check rules out for `OllamaChat`.
+
+**Trade-offs, assumptions & pooling impact:** The two values are empirical for this computer (RTX 3070, qwen3.5:9b, 100% on the GPU), and the factor 2 and the 30-second floor are a priori heuristics. On a slower setup (the CPU-only use that the 600-second fallback was sized for, a larger custom model, or a model partly in system memory) every call could reach its limit, so the values must be measured again on any other computer before use. A text stopped at its limit is a different text from one that had all its attempts; the warning and the `unfinished` flag in `attempt_records` mark it, and such texts should be regenerated rather than used in the study. In the E0 baseline (S0-9) no text was stopped. Texts are not pooled (section note).
+
+### S0-8. The 12 baseline passages
+
+**Decision:** E0 and every Stage 1 run use the same 12 passages of `benchmarks/b2_benchmark_50.json`: BENCH-41, -08, -02, -18, -16, -15, -09, -07, -35, -06, -38, -28 (`benchmarks/data/rehaul_baseline_ids.json`, with their word counts; the corpus file `benchmarks/data/rehaul_baseline_12.json`). They were drawn with `scripts/select_baseline.py`: the passages with 230 to 255 words by STAT's word count, sorted by id, `random.Random(42).sample(k=12)`. All 50 passages fall in that range, so the filter excluded none; the 12 have 233 to 245 words. The ids were fixed and committed before any E0 text existed.
+
+**Problem / Evidence:** No direct evidence; preventive choice. Stage 1 compares one change at a time against E0, which needs the same passages each time.
+
+**Rationale:** A fixed, documented draw from passages of similar length removes passage choice as a reason for a difference between E0 and a Stage 1 run, and the word filter keeps every passage to one block, so block splitting cannot differ between runs.
+
+**Alternatives rejected & why:** (a) *All 50 passages.* Rejected by reasoning alone: each Stage 1 test then takes four times as long. (b) *Choosing passages by hand.* Rejected by reasoning alone: it invites choosing easy cases. (c) *The 15-passage stress check of earlier sessions.* Rejected by reasoning alone: STAT was tuned on that corpus, and its passages vary more in length.
+
+**Trade-offs, assumptions & pooling impact:** STAT was also developed against the benchmark corpus, so these are development passages, not thesis evidence. Twelve pairs give wide intervals: a difference of one or two passages is within chance. No pooling impact by itself.
+
+### S0-9. The E0 baseline: both experimental conditions on the 12 passages, before any Stage 1 change
+
+**Decision:** E0 is the reference that every Stage 1 change is compared with. It is STAT at commit `46f9f3d` (all of Stage 0, no tuning), run with `scripts/run_stress.py --corpus benchmarks/data/rehaul_baseline_12.json --target-level A2 --model qwen3.5:9b`, auto-explain off, once per experimental condition: `Experimental without i+1` (target `A2`) into `benchmarks/results/rehaul_e0_no_i1` and `Experimental i+1` (target `A2+`, half a level higher) into `benchmarks/results/rehaul_e0_i1`. Each folder has its `RUN_INFO.json` (server local, Windows 11, Ollama 0.40.22, model digest `56671c2a…`, temperature 0.15, seed 42, 100% GPU). The figures were produced read-only by `scripts/report_e0.py` (`rehaul_e0_i1/e0_report.json`) and `scripts/check_pairs.py` (`rehaul_e0_i1/check_pairs.txt`).
+
+**Problem / Evidence:** No direct evidence; preventive choice. Stage 1 needs a baseline measured with the logging, context size, single model and time limits of this stage, so that a difference can be put down to the one change being tested.
+
+| Measure (12 texts each) | Without i+1 (target A2) | i+1 (target A2+) |
+|---|---|---|
+| Levels reached | A2 1, A2+ 7, B1 2, B1+ 2 | A2+ 7, B1 3, B1+ 2 |
+| On target | 1 of 12 | 7 of 12 |
+| Composite, mean (median; range) | 2.68 (2.57; 2.23–3.35) | 2.79 (2.71; 2.25–3.51) |
+| Lexical score, mean (median) | 2.15 (2.06) | 2.31 (2.12) |
+| Syntactic score, mean (median) | 2.40 (2.40) | 2.37 (2.30) |
+| Words per sentence, mean (range) | 11.0 (7.6–15.1) | 10.9 (7.4–16.6) |
+| Subordinate clauses per sentence, mean (range) | 0.59 (0.33–1.07) | 0.58 (0.28–1.50) |
+| Hard words left (total; texts with any) | 218; 12 | 249; 12 |
+| Missing keywords (total; texts with any) | 6; 4 | 3; 2 |
+| Texts with a lost-negation / changed-number / lost-caution warning | 2 / 1 / 4 | 4 / 2 / 4 |
+| Texts outside the word-count limit | 4 | 5 |
+| Attempts used (2 / 3) | 4 / 8 | 4 / 8 |
+| Model time per text, mean (range) | 12.5 s (10.5–14.5) | 12.9 s (11.2–15.4) |
+| Model calls; replies that ran on; calls cut by a time limit; unfinished texts | 39; 0; 0; 0 | 41; 0; 0; 0 |
+
+The model time excludes the one cold load at the start of the first run (45.3 s, logged separately as `model_load`). One call in the i+1 run (BENCH-18) stopped at its token budget (582 tokens) with its JSON unfinished; it did not run on, and another attempt supplied the text. Pair check (rule fixed in S4b-9: i+1 at least one level step and at least 0.25 composite points higher): 4 of 12 pairs pass (33%; 95% Wilson interval 13.8% to 60.9%); the level part alone 5 of 12, the gap part alone 5 of 12; 6 of 12 pairs have both texts within one half-step of their own target, and 3 of those 6 measure the same level or reverse.
+
+**Rationale:** A teacher-in-the-loop instrument is changed one step at a time, and each step is judged against a fixed reference on the same passages (S0-8). Recording the baseline in full, including its weak points, keeps Stage 1 honest: a later "improvement" must beat these numbers, not an impression.
+
+**Alternatives rejected & why:** (a) *Reusing the Session 4b "after" runs as the baseline.* Rejected by reasoning alone: they used other passages, a 2048-token context, the 4B model for Step 1 and no time limits. (b) *Tuning before recording E0.* Rejected: the brief forbids tuning in this stage, and a baseline taken after tuning measures nothing. (c) *Several runs per condition.* Not done: at temperature 0.15 and a fixed seed the runs are close to repeatable, and one run per condition was what this stage asked for; run-to-run variation remains unmeasured.
+
+**Trade-offs, assumptions & pooling impact:** All figures are empirical for one run on this computer; with 12 pairs, a difference of one or two texts is within chance (the Wilson interval for the pass rate spans 14% to 61%). The negative results stand as found: without i+1 only 1 of 12 texts reached `A2`, every text kept words above its target, and a third of texts fell outside the word-count limit. These are development passages that STAT was built against, not thesis evidence. E0 texts must not be pooled with study texts or with texts from any later stage; E0 scores can be compared with later scores because `MEASUREMENT_VERSION` is unchanged (section note).
 
 ## Key References
 - Browne, C., & Culligan, B. (2013). *The New General Service List*. https://www.newgeneralservicelist.com
