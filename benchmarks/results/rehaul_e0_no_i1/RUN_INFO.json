@@ -1,0 +1,34 @@
+{
+  "commit_recorded_by_runner": "46f9f3d",
+  "head_when_info_written": "46f9f3d45afc01fec351bba7efe595b650ec9d96",
+  "note": "Rehaul Stage 0 Part F: E0 baseline, 12 passages (rehaul_baseline_12.json), Experimental without i+1, target A2, auto-explain off, commit 46f9f3d. Development check, not thesis evidence.",
+  "settings": {
+    "condition": "experimental_without_i_plus_1",
+    "target_level": "A2",
+    "model": "qwen3.5:9b",
+    "corpus": "rehaul_baseline_12.json",
+    "commit": "46f9f3d",
+    "auto_explain": false
+  },
+  "passages_done": 12,
+  "failures": [],
+  "ollama_version": "0.40.22",
+  "model": "qwen3.5:9b",
+  "model_digest": "56671c2ab9385f9cfcb404638e32cd62d88e3501d44822208363c010179a3c90",
+  "model_quantization": "Q4_K_M",
+  "model_options": {
+    "temperature": 0.15,
+    "seed": 42,
+    "num_ctx": 4096,
+    "num_predict": "max(256, 2.5 x source words)",
+    "keep_alive": "15m",
+    "think": false
+  },
+  "max_attempts": 2,
+  "gpu_cpu_split": "100% GPU",
+  "ollama_ps": "qwen3.5:9b    56671c2ab938    5.6 GB    100% GPU     4096       llamacpp    14 minutes from now",
+  "date_utc": "2026-12-19T02:14:37+00:00",
+  "operating_system": "Windows 11",
+  "server": "local",
+  "hardware": "RTX 3070, 16 GB RAM"
+}

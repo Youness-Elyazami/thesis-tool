@@ -35,3 +35,5 @@ benchmarks/results/*
 !benchmarks/results/rehaul_d_after/
 !benchmarks/results/rehaul_d_context/
 !benchmarks/results/rehaul_e_stop_check/
+!benchmarks/results/rehaul_e0_no_i1/
+!benchmarks/results/rehaul_e0_i1/

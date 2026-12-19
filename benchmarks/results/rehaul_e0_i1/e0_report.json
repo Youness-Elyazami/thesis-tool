@@ -1,0 +1,156 @@
+{
+  "benchmarks\\results\\rehaul_e0_no_i1": {
+    "texts": 12,
+    "target": {
+      "A2": 12
+    },
+    "levels_reached": {
+      "A2": 1,
+      "A2+": 7,
+      "B1": 2,
+      "B1+": 2
+    },
+    "on_target": 1,
+    "composite": {
+      "mean": 2.68,
+      "median": 2.57,
+      "min": 2.23,
+      "max": 3.35
+    },
+    "lexical": {
+      "mean": 2.15,
+      "median": 2.06,
+      "min": 1.65,
+      "max": 2.97
+    },
+    "syntactic": {
+      "mean": 2.4,
+      "median": 2.4,
+      "min": 1.74,
+      "max": 3.11
+    },
+    "words_per_sentence": {
+      "mean": 11.02,
+      "median": 11.04,
+      "min": 7.64,
+      "max": 15.13
+    },
+    "clauses_per_sentence": {
+      "mean": 0.59,
+      "median": 0.6,
+      "min": 0.33,
+      "max": 1.07
+    },
+    "hard_words_left": {
+      "total": 218,
+      "texts_with_any": 12
+    },
+    "missing_keywords": {
+      "total": 6,
+      "texts_with_any": 4
+    },
+    "meaning_warnings": {
+      "Lost negation": 2,
+      "Numbers changed": 1,
+      "Lost caution": 4
+    },
+    "outside_word_limit": 4,
+    "attempts": {
+      "2": 4,
+      "3": 8
+    },
+    "model_seconds_per_text": {
+      "mean": 12.52,
+      "median": 13.15,
+      "min": 10.49,
+      "max": 14.52
+    },
+    "model_calls": 39,
+    "ran_on_calls": 0,
+    "timed_out_calls": 0,
+    "unfinished_texts": 0,
+    "done_reasons": {
+      "stop": 39
+    },
+    "gpu_shares": [
+      1.0
+    ]
+  },
+  "benchmarks\\results\\rehaul_e0_i1": {
+    "texts": 12,
+    "target": {
+      "A2+": 12
+    },
+    "levels_reached": {
+      "A2+": 7,
+      "B1": 3,
+      "B1+": 2
+    },
+    "on_target": 7,
+    "composite": {
+      "mean": 2.79,
+      "median": 2.71,
+      "min": 2.25,
+      "max": 3.51
+    },
+    "lexical": {
+      "mean": 2.31,
+      "median": 2.12,
+      "min": 1.88,
+      "max": 3.38
+    },
+    "syntactic": {
+      "mean": 2.37,
+      "median": 2.3,
+      "min": 1.78,
+      "max": 3.39
+    },
+    "words_per_sentence": {
+      "mean": 10.85,
+      "median": 10.54,
+      "min": 7.38,
+      "max": 16.57
+    },
+    "clauses_per_sentence": {
+      "mean": 0.58,
+      "median": 0.52,
+      "min": 0.28,
+      "max": 1.5
+    },
+    "hard_words_left": {
+      "total": 249,
+      "texts_with_any": 12
+    },
+    "missing_keywords": {
+      "total": 3,
+      "texts_with_any": 2
+    },
+    "meaning_warnings": {
+      "Lost negation": 4,
+      "Numbers changed": 2,
+      "Lost caution": 4
+    },
+    "outside_word_limit": 5,
+    "attempts": {
+      "2": 4,
+      "3": 8
+    },
+    "model_seconds_per_text": {
+      "mean": 12.85,
+      "median": 12.56,
+      "min": 11.2,
+      "max": 15.44
+    },
+    "model_calls": 41,
+    "ran_on_calls": 0,
+    "timed_out_calls": 0,
+    "unfinished_texts": 0,
+    "done_reasons": {
+      "stop": 40,
+      "length": 1
+    },
+    "gpu_shares": [
+      1.0
+    ]
+  }
+}
