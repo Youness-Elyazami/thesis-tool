@@ -1,5 +1,6 @@
 """SLM layer: pre-adaptation opinion, controlled rewriting and verification."""
 
+import functools
 import inspect
 import json
 import re
@@ -15,9 +16,11 @@ import ollama
 from pydantic import (
     BaseModel,
     BeforeValidator,
+    ConfigDict,
     StringConstraints,
     TypeAdapter,
     ValidationError,
+    create_model,
 )
 from spacy.lang.en.stop_words import STOP_WORDS
 from spacy.tokens import Span, Token
@@ -199,6 +202,17 @@ REWRITE_SYSTEM_PROMPT = (
     "Input: <source>The bus was late.</source>\n"
     'JSON Output: {"adapted_text": "The bus did not arrive on time."}'
 )
+
+# Rehaul Stage 1 (E2): one reply key per paragraph, with the format example and the
+# labels tested in Stage 0 (scripts/check_format.py, F1), and 8 more reply tokens
+# per key so that key overhead cannot cut a reply off.
+KEYED_SYSTEM_PROMPT = REWRITE_SYSTEM_PROMPT.replace(
+    'Input: <source>The bus was late.</source>\n'
+    'JSON Output: {"adapted_text": "The bus did not arrive on time."}',
+    'Input: <source>p0: The bus was late.</source>\n'
+    'JSON Output: {"p0": "The bus did not arrive on time."}',
+)
+KEY_ALLOWANCE = 8
 
 WORD = re.compile(r"\w+(?:'\w+)*")
 # Ollama's timings (nanoseconds) and counts, kept for every model call; a server
@@ -458,6 +472,16 @@ class ModelOpinion(BaseModel):
 
 class Rewrite(BaseModel):
     adapted_text: NonBlank
+
+
+@functools.cache
+def paragraph_reply(count: int) -> type[BaseModel]:
+    """E2's reply: required keys p0 to p{count - 1}, one per paragraph, no others."""
+    return create_model(
+        "ParagraphRewrite",
+        __config__=ConfigDict(extra="forbid"),
+        **{f"p{i}": (NonBlank, ...) for i in range(count)},
+    )
 
 
 class DepthKeyword(BaseModel):
@@ -1408,10 +1432,21 @@ def call_limit(predict: int) -> float:
     return max(MIN_CALL_LIMIT_S, 2 * (SLOWEST_PROMPT_S + predict / SLOWEST_TOKENS_PER_S))
 
 
-def text_limit(blocks: list[str]) -> float:
+def _keys(block: str, keyed: bool) -> int:
+    """Reply keys of a block in E2: one per paragraph; 0 for the one-key format."""
+    paragraphs = len(_split_paragraphs(block)[0])
+    return paragraphs if keyed and paragraphs > 1 else 0
+
+
+def text_limit(blocks: list[str], keyed: bool = False) -> float:
     """Seconds one text may take: the call limits of every allowed attempt of every
-    block (MAX_ATTEMPTS rewrites and the sentence-repair attempt)."""
-    return sum((MAX_ATTEMPTS + 1) * call_limit(num_predict(word_count(b))) for b in blocks)
+    block (MAX_ATTEMPTS rewrites and the sentence-repair attempt), with E2's key
+    allowance when `keyed`."""
+    return sum(
+        (MAX_ATTEMPTS + 1)
+        * call_limit(num_predict(word_count(b)) + KEY_ALLOWANCE * _keys(b, keyed))
+        for b in blocks
+    )
 
 
 def _json_end(content: str) -> str:
@@ -2178,7 +2213,10 @@ class Adapter:
             started = time.perf_counter()
             rewrites = []
             slots = MAX_COMMA_GLOSSES - sum(r.glossed for r in reports)
-            limit_s = text_limit(blocks)
+            limit_s = (
+                text_limit(blocks, keyed=True) if self.experiments.paragraphs
+                else text_limit(blocks)
+            )  # fmt: skip
             self._run.deadline = self._clock() + limit_s
             try:
                 for block, block_reports, new in zip(blocks, routed, first_here):
@@ -2815,6 +2853,11 @@ class Adapter:
         attempt, limit = 0, MAX_ATTEMPTS
         cut = False  # a time limit ended the latest attempt
         draft: str | None = None  # E1: the latest valid reply, as the model's own turn
+        keys = _keys(text, self.experiments.paragraphs)  # E2: one reply key per paragraph
+        system, schema = (
+            (KEYED_SYSTEM_PROMPT, paragraph_reply(keys)) if keys
+            else (REWRITE_SYSTEM_PROMPT, Rewrite)
+        )  # fmt: skip
         while attempt < limit:
             attempt += 1
             first_call = len(self._calls)
@@ -2837,6 +2880,7 @@ class Adapter:
             else:
                 prompt = self._rewrite_prompt(
                     text, target, current, lowering, before.proper_nouns, idioms, titles,
+                    keyed=bool(keys),
                 )
                 history, message = [], prompt + feedback
                 if draft is not None and feedback:
@@ -2850,7 +2894,8 @@ class Adapter:
                 draft = None
                 try:
                     reply = self._ask(
-                        REWRITE_SYSTEM_PROMPT, message, Rewrite, original, model, history
+                        system, message, schema, original, model, history,
+                        KEY_ALLOWANCE * keys,
                     )
                 except (CallTimedOut, TimeLimitReached) as error:
                     # A call at its limit uses up its attempt; it is not repeated.
@@ -2876,11 +2921,18 @@ class Adapter:
                         "reply": calls[-1].pop("reply", None) if calls else None,
                         "calls": calls,
                     })  # fmt: skip
-                    feedback = (
-                        "\nYour previous reply was not valid JSON. Return adapted_text."
+                    feedback = "\nYour previous reply was not valid JSON. " + (
+                        f"Return every key, p0 to p{keys - 1}." if keys
+                        else "Return adapted_text."
                     )
                     continue
-                adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
+                if keys:  # code joins the paragraphs with the source's own breaks
+                    adapted = unwrap_lines(_join(
+                        [getattr(reply, f"p{i}") for i in range(keys)],
+                        _split_paragraphs(text)[1],
+                    ))  # fmt: skip
+                else:
+                    adapted = unwrap_lines(_restore_breaks(text, reply.adapted_text))
                 if self.experiments.draft:
                     draft = json.dumps(reply.model_dump(), ensure_ascii=False)
             cut = False
@@ -3245,7 +3297,10 @@ class Adapter:
         names: list[str],
         idioms: list[Mwe],
         titles: list[str] = (),
+        keyed: bool = False,
     ) -> str:
+        """The rewriting prompt; `keyed` (E2) labels each paragraph of the source with
+        its reply key, "p0: ...", as in the Stage 0 format check."""
         original = word_count(text)
         low, high = _word_range(original)
         base = target.removesuffix("+")
@@ -3363,4 +3418,8 @@ class Adapter:
                 "Use NO GLOSS keywords as they are, with no added synonym, "
                 "definition or explanation.",
             ]
+        if keyed:
+            text = "\n\n".join(
+                f"p{i}: {p}" for i, p in enumerate(_split_paragraphs(text)[0])
+            )
         return "\n".join([*lines, _wrap_source(text)])

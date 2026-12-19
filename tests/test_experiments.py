@@ -248,3 +248,95 @@ def test_e1_conversation_calls_keep_their_time_limit_and_token_budget(profiler):
     for call in client.calls:
         assert call["options"]["num_predict"] == predict  # no key allowance outside E2
         assert call["timeout"] == pytest.approx(call_limit(predict))
+
+
+# --- E2: one required key per paragraph ---
+
+from golden_scenarios import ARTICLE, ARTICLE_MERGED  # noqa: E402
+
+ARTICLE_PARAGRAPHS = ARTICLE_MERGED.split(" Some people first")[0], (
+    "Some people first" + ARTICLE_MERGED.split(" Some people first")[1].split(" If the")[0]
+), "If the" + ARTICLE_MERGED.split(" If the")[1]
+KEYED = {f"p{i}": paragraph for i, paragraph in enumerate(ARTICLE_PARAGRAPHS)}
+F1_EXAMPLE = (
+    'Input: <source>p0: The bus was late.</source>\n'
+    'JSON Output: {"p0": "The bus did not arrive on time."}'
+)
+
+
+def test_e2_asks_for_one_required_key_per_paragraph(profiler):
+    _, client = adapt(profiler, "E2", [KEYED, KEYED], text=ARTICLE, level="A2")
+
+    call = client.calls[0]
+    shape = call["format"]
+    assert shape["required"] == ["p0", "p1", "p2"]
+    assert set(shape["properties"]) == {"p0", "p1", "p2"}
+    assert shape["additionalProperties"] is False
+    system, prompt = call["messages"][0]["content"], call["messages"][1]["content"]
+    assert system.endswith(F1_EXAMPLE) and "adapted_text" not in system
+    paragraphs = ARTICLE.split("\n\n")
+    assert prompt.endswith(
+        "<source>\n" + "\n\n".join(f"p{i}: {p}" for i, p in enumerate(paragraphs))
+        + "\n</source>"
+    )
+
+
+def test_e2_adds_8_tokens_per_key_to_the_budget_and_the_time_limit(profiler):
+    _, client = adapt(profiler, "E2", [KEYED, KEYED], text=ARTICLE, level="A2")
+
+    predict = num_predict(word_count(ARTICLE)) + 8 * 3
+    assert client.calls[0]["options"]["num_predict"] == predict
+    assert client.calls[0]["timeout"] == pytest.approx(call_limit(predict))
+
+
+def test_e2_joins_the_paragraphs_with_the_source_breaks_without_restoring_them(
+    profiler, monkeypatch
+):
+    def refuse(*_):
+        raise AssertionError("_restore_breaks must not touch a keyed reply")
+
+    monkeypatch.setattr(adapter_module, "_restore_breaks", refuse)
+    result, _ = adapt(profiler, "E2", [KEYED, KEYED], text=ARTICLE, level="A2")
+
+    assert result.adapted_text == "\n\n".join(ARTICLE_PARAGRAPHS)
+    assert not any(w.startswith("Paragraph breaks differ") for w in result.warnings)
+
+
+def test_e2_keeps_an_extra_break_inside_a_key_visible(profiler):
+    split = dict(KEYED, p1=KEYED["p1"].replace(". ", ".\n\n", 1))
+    result, _ = adapt(profiler, "E2", [split, split], text=ARTICLE, level="A2")
+
+    assert any(w.startswith("Paragraph breaks differ") for w in result.warnings)
+
+
+def test_e2_uses_the_current_format_for_a_one_paragraph_block(profiler):
+    _, e2 = adapt(profiler, "E2", [reply(REWRITE), reply(REWRITE)])
+    _, e0 = adapt(profiler, "E0", [reply(REWRITE), reply(REWRITE)])
+
+    assert e2.calls == e0.calls
+
+
+def test_e2_asks_again_for_the_keys_after_an_invalid_reply(profiler):
+    _, client = adapt(profiler, "E2", ["not json", KEYED], text=ARTICLE, level="A2")
+
+    retry = client.calls[1]["messages"][-1]["content"].splitlines()[-1]
+    assert retry == "Your previous reply was not valid JSON. Return every key, p0 to p2."
+
+
+def test_e2_with_the_draft_sends_the_keyed_draft_back(profiler):
+    _, client = adapt(profiler, "ALL", [KEYED] * 3, text=ARTICLE, level="A2")
+
+    assert messages(client, 1)[2] == ("assistant", json.dumps(KEYED))
+    assert client.calls[1]["format"]["required"] == ["p0", "p1", "p2"]
+
+
+def test_the_text_limit_counts_the_key_allowance_only_in_e2():
+    from thesis_tool.adapter import text_limit
+
+    blocks = [ARTICLE]
+    words = word_count(ARTICLE)
+    assert text_limit(blocks) == pytest.approx(3 * call_limit(num_predict(words)))
+    assert text_limit(blocks, keyed=True) == pytest.approx(
+        3 * call_limit(num_predict(words) + 24)
+    )
+
