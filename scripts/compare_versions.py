@@ -29,8 +29,8 @@ import sys
 from functools import cache
 from pathlib import Path
 
+from thesis_tool import two_step
 from thesis_tool.adapter import Adapter, _split_paragraphs, instruction_leak
-from thesis_tool.meaning_checks import numbers_in
 from thesis_tool.profiler import get_profiler
 
 CONDITIONS = ("no_i1", "i1")
@@ -88,10 +88,7 @@ def vague_new(source: str, text: str) -> int:
 def names_numbers_lost(source: str, text: str) -> list[str]:
     """Names (as the profiler finds them) and numbers of the source missing from text."""
     profiler, _ = tools()
-    plain = " ".join(text.split()).casefold()
-    names = [n for n in profiler.diagnose(source).proper_nouns
-             if " ".join(n.split()).casefold() not in plain]  # fmt: skip
-    return names + sorted(numbers_in(source) - numbers_in(text))
+    return two_step.names_numbers_lost(profiler, source, text)
 
 
 def repeated_clauses(source: str, text: str) -> int:
