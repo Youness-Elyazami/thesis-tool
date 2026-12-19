@@ -250,6 +250,17 @@ Rehaul Stage 1 (19 December 2026) tested four changes to how STAT asks for and c
 - **The screen's margins are heuristics.** The allowed margins (3 meaning warnings, 3 names or numbers, 2 texts outside the word-count limit) were fixed before the runs but not derived from data. The screen ignores difficulty, so a version that passes can still leave texts harder (E4 left 575 hard words against E0's 467).
 - **The blind reading has one rater and is not fully blind.** The researcher, who built the tool, rates 15 texts from 5 passages. In 2 passages two texts are identical, which shows that those two came from versions that agreed (R1-8). The ratings guide what Stage 2 adopts; they are not evidence about learners. *(Added 19 December 2026: the reading was not completed. 1 of 15 texts was rated, so no version could be compared, and none was adopted; `methodology_rationale.md`, R1-9.)*
 
+### 6.7 The two-step pipeline of Rehaul Stage 1b is under test and failed its gates
+
+Rehaul Stage 1b (19 December 2026) tested a common base with easier words followed by an A2 and an A2+ version (`methodology_rationale.md`, Section 13). STAT does not use it. Its limits as measured:
+
+- **It failed its gates in both groups.** The pairs were controlled: 5 of 6 and 6 of 6 passed, with almost no lexical gap. But few texts landed in their bands, and content was lost (R1b-8).
+- **The A2 step cuts content.** Asked for one idea per sentence, the model shortened the texts to 89 to 230 words (sources 198 to 243) and dropped facts and numbers. It also added links such as "So" or "Because of this" where the source has none. "Leave nothing out" in the prompt did not prevent this.
+- **The A2+ ceiling is ignored.** 20 of 133 A2+ sentences had more than 20 words. The A2+ versions measured `B1` to `B2`.
+- **Listed words can still be replaced.** The model replaced 4 target words and 3 KEEP words in the harder bases ("hazards" became "dangers"), and the second attempt did not bring them back.
+- **The source level decides the words.** From `B1` sources, the base reached a lexical score of 2.00; from `B2` sources it stayed at 2.73. A pipeline like this would need easier source passages.
+- **Small, development-only evidence.** One run, 6 passages per group, from the corpus STAT was built on. The reading of 6 texts by the researcher (Part F) is a judgement of usability, not evidence about learners.
+
 ## References
 
 - Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2nd ed.). Lawrence Erlbaum.

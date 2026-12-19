@@ -1,0 +1,26 @@
+{
+  "settings": {
+    "pipeline": "two_step (Rehaul Stage 1b, under test)",
+    "step": "A2",
+    "model": "qwen3.5:9b",
+    "from": "rehaul_1b_base",
+    "commit": "d500c58",
+    "attempt_limit": "per paragraph: 2 for the base, 1 for each version",
+    "auto_explain": false
+  },
+  "results": [
+    "STRESS-043",
+    "STRESS-048",
+    "STRESS-023",
+    "STRESS-067",
+    "STRESS-061",
+    "STRESS-100",
+    "BENCH-38",
+    "BENCH-06",
+    "BENCH-02",
+    "BENCH-09",
+    "BENCH-08",
+    "BENCH-41"
+  ],
+  "failures": {}
+}

@@ -1311,6 +1311,235 @@ Four findings, checked on the saved logs of Stage 1 (`benchmarks/results/rehaul_
 
 **Trade-offs, assumptions & pooling impact:** The code of the four changes stays in `src/` behind its switches, under test, for possible later use. The noise figure comes from 9 blocks of one comparison. No texts or scores change. Stage 1 texts are not pooled with any others.
 
+## 13. Methodology Record, Rehaul Stage 1b (19 December 2026): A Common Base with Easier Words, Then an A2 and an A2+ Version
+
+The entries below (R1b-1 to R1b-8) record a new way of making a text pair, tested on the branch `rehaul`. Everything here is **under test, not adopted**. The pipeline lives in `src/thesis_tool/two_step.py`. Only `scripts/run_two_step.py` calls it. No part of STAT imports it (`tests/test_two_step.py` checks this), so STAT's prompts and results stay as at `c78311c`, and the golden test still passes.
+
+Runs:
+- the pipeline and its scripts at commit `d500c58`: `rehaul_1b_base`, `rehaul_1b_a2`, `rehaul_1b_a2plus`
+- E0 on the easier passages for comparison: `rehaul_1b_e0_easy_no_i1`, `rehaul_1b_e0_easy_i1`
+- for the harder passages, the saved E0 runs of S0-9
+
+Every call was 100% on the GPU (qwen3.5:9b, temperature 0.15, seed 42, `num_ctx` 4096, Stage 0 time limit per call). There were no invalid replies, no timeouts and no failed paragraphs. All five folders have `RUN_INFO.json`.
+
+The measures and gates come from `scripts/report_1b.py` (`benchmarks/results/rehaul_1b_report/`), committed before any run. Every text was measured again from its wording with `MEASUREMENT_VERSION` 2. These are development checks on 12 passages, a direction and not proof.
+
+**Pooling.** Scores are comparable with all earlier stages, because scoring did not change. Texts from this stage are never pooled with any others.
+
+**Results: easier sources** (6 passages; sources: composite 3.41, lexical 2.45, syntactic 3.60, 18.4 words per sentence, 22 target-word uses)
+
+| Measure | Base | A2 | A2+ | E0 A2 | E0 A2+ |
+|---|---|---|---|---|---|
+| Levels | B1 5, B1+ 1 | A2 2, A2+ 4 | B1 5, B1+ 1 | A2 1, A2+ 2, B1 3 | A2 4, A2+ 1, B1 1 |
+| Composite, mean (without KEEP words) | 3.15 (3.11) | 2.33 (2.27) | 3.00 (2.90) | 2.59 (2.57) | 2.25 (2.23) |
+| Lexical / syntactic, mean | 2.00 / 3.64 | 2.03 / 1.89 | 2.02 / 3.23 | 1.79 / 2.79 | 1.64 / 2.39 |
+| Words per sentence; longest sentence; clauses per sentence | 18.6; 34; 1.47 | 8.1; 21; 0.52 | 14.7; 28; 1.50 | 13.1; 29; 0.96 | 11.0; 28; 0.77 |
+| Words per text (source 198–210); outside the word-count limit | 199–210; 0 | 89–144; 6 | 122–192; 5 | –; 3 | –; 4 |
+| Hard words left | 58 | 34 | 41 | 56 | 39 |
+| Missing target / KEEP words; names or numbers lost | 0 / 0; 0 | 0 / 1; 12 | 1 / 0; 5 | 0 / 4; 1 | 0 / 5; 1 |
+| Meaning warnings; new vague words | 1; 3 | 16; 1 | 11; 4 | 7; 10 | 10; 15 |
+| Target-word uses; content words also in the base | 22; – | 20; 0.91 | 24; 0.94 | 27; – | 21; – |
+
+Pairs (S4b-9 rule): two-step 5 of 6 (95% Wilson 43.6% to 97.0%), lexical gap inside a pair −0.01 on average, composite gap 0.67. E0: 0 of 6 (0% to 39.0%), lexical gap −0.15, composite gap −0.33, so E0's i+1 texts were easier than its texts without i+1.
+
+**Results: harder sources** (6 passages; sources: composite 3.99, lexical 3.37, syntactic 3.67, 19.0 words per sentence, 21 target-word uses)
+
+| Measure | Base | A2 | A2+ | E0 A2 | E0 A2+ |
+|---|---|---|---|---|---|
+| Levels | B1 1, B1+ 3, B2 2 | A2+ 1, B1 5 | B1 1, B1+ 4, B2 1 | A2 1, A2+ 2, B1 2, B1+ 1 | A2+ 3, B1 2, B1+ 1 |
+| Composite, mean (without KEEP words) | 3.65 (3.60) | 2.86 (2.74) | 3.54 (3.45) | 2.74 (2.70) | 2.74 (2.71) |
+| Lexical / syntactic, mean | 2.73 / 3.78 | 2.74 / 1.84 | 2.82 / 3.36 | 2.25 / 2.38 | 2.32 / 2.30 |
+| Words per sentence; longest sentence; clauses per sentence | 19.5; 28; 1.38 | 7.9; 18; 0.43 | 15.3; 45; 1.70 | 10.9; 22; 0.62 | 10.2; 24; 0.61 |
+| Words per text (source 235–243); outside the word-count limit | 240–251; 0 | 106–230; 5 | 150–206; 6 | –; 3 | –; 2 |
+| Hard words left | 174 | 98 | 140 | 117 | 125 |
+| Missing target / KEEP words; names or numbers lost | 4 / 3; 0 | 4 / 3; 0 | 4 / 3; 0 | 0 / 16; 0 | 1 / 18; 0 |
+| Meaning warnings; new vague words | 0; 7 | 5; 4 | 4; 6 | 3; 16 | 4; 12 |
+| Target-word uses; content words also in the base | 17; – | 16; 0.86 | 16; 0.95 | 19; – | 19; – |
+
+Pairs: two-step 6 of 6 (61.0% to 100%), lexical gap 0.09, composite gap 0.68. E0: 2 of 6 (9.7% to 70.0%), lexical gap 0.07, composite gap 0.00.
+
+How to read the tables:
+- Hard words are counted against each text's target (`A2` for the base and the A2 versions, `A2+` for the A2+ versions), with target words exempt and KEEP words counted.
+- E0 was never told the KEEP words, so its KEEP figures show what an ordinary rewrite does to them; they are not a fair contest.
+- The words-per-text range for E0 was not computed; only the count outside the limit is shown.
+
+### R1b-1. Two steps: a common base with easier words, then the level versions
+
+**Decision:** Under test. A text pair is made in two steps. First a base: the source with hard words replaced by easier ones, with sentences unchanged. Then two versions of that base, both told to use the base's words:
+- `A2`: short sentences, with the links kept visible
+- `A2+`: closely related ideas joined
+
+The base prompt says, in this order:
+- replace hard words with easier words for an A2 learner
+- keep every fact, example, reason and number, in the same order, and add nothing
+- keep these words exactly (the target and KEEP words found in the paragraph)
+- replace a hard word only with an easier word or short phrase that means the same, and if there is none, keep it
+- never replace a specific word with a general one such as place, thing, stuff, way or bad
+
+It never asks for shorter sentences. No step has a copy check (staying close is intended) or asks for an explanation. The prompts are in `two_step.py` (`base_prompt`, `version_prompt`) and were not changed after the runs.
+
+**Problem / Evidence:** Stage 1 showed that choosing between attempts cannot fix the level (R1-9): 3 of 72 texts made for `A2` reached it, and words and sentences were rarely easy in the same text. In E0 the two texts of a pair are written separately, so they differ in words as well as in sentences: E0's lexical gap inside a pair was −0.15 (easier sources) and 0.07 (harder), against −0.01 and 0.09 here.
+
+Results:
+- **The base.** It kept length and meaning: 199 to 251 words, 1 meaning warning in 12 texts, no name or number lost. It lowered the lexical score from 2.45 to 2.00 (easier) and from 3.37 to 2.73 (harder), but left the harder bases well above `A2` (174 hard words).
+- **The A2 step.** It shortened sentences as asked (8.1 and 7.9 words) but cut content. The texts were 89 to 230 words, all 6 easier texts and 5 harder ones fell outside the word-count limit, and there were 16 meaning warnings and 12 names or numbers lost in the easier group. For example, "seven thousand languages" and "forty percent" disappeared, and so did the sentence on Britain and the United States.
+- **The linking words.** "So", "Because of this" and "Then" were often added where the source has no such link ("So doing many things looks easy").
+- **The A2+ step.** It measured `B1` to `B2`, not `A2+`.
+- **Vague words.** All versions added fewer new vague words than E0 (1 to 6 per group against 10 to 16).
+
+**Rationale:** A teacher adapting a text for two levels usually settles the vocabulary first and then varies sentence structure. A shared base makes the contrast between the two versions mainly one of clause linkage, so the i+1 manipulation is cleaner and target words get the same input exposure in both. This fits a quasi-experimental design in which the two experimental texts should differ in one controlled way.
+
+**Alternatives rejected & why:**
+- (a) *Two independent rewrites, as in E0.* Tested here as the comparison; the pair contrast was not controlled (0 of 6 and 2 of 6 pairs passed).
+- (b) *One rewrite to A2, then a harder version from it.* Rejected by reasoning alone: content lost in the A2 step would be lost in both texts.
+- (c) *Asking for easier words and shorter sentences together.* That is E0's request. It is what Stage 1 tested.
+
+**Trade-offs, assumptions & pooling impact:** The design rests on the model following "use the same words" and "leave nothing out". It followed the first (86% to 95% of content words also in the base) but not the second in the A2 step. All values in the prompts are a priori. Not pooled (section note).
+
+### R1b-2. One shared base for both versions
+
+**Decision:** Under test. The base is saved once (`rehaul_1b_base`). The A2 and A2+ versions are made from that saved file (`run_two_step.py version --base-dir`), never from a new base. `tests/test_two_step.py` checks that both versions record the same base text.
+
+**Problem / Evidence:** No direct evidence; preventive choice. A new base for each version would bring back the word differences that the design removes, and the base itself varies between runs (R1-6).
+
+**Rationale:** The two experimental texts should differ only by the planned half-step. Sharing the base keeps the words the same, so the gap comes from sentence structure. The lexical gap inside a pair was −0.01 and 0.09.
+
+**Alternatives rejected & why:** *A base per version.* Rejected by reasoning alone (above).
+
+**Trade-offs, assumptions & pooling impact:** A fault in the base (here, 4 target words lost in the harder group) reaches both versions; it showed up in all three texts of those passages. Not pooled.
+
+### R1b-3. KEEP words
+
+**Decision:** Under test. Each passage has five KEEP words, chosen by the researcher (stored as `keep_words` in `benchmarks/data/rehaul_1b_passages.json`). KEEP words are matched by lemma in each paragraph and named, with the target words found there, in "Keep these words exactly: …".
+- KEEP words are not target words. They are never explained, never left out of any measure, and stored separately from the targets.
+- Hard-word lists exempt them, so the model is not asked to replace them.
+- The scores count them as they are. The report also shows the composite without them (`without_keywords`), to show what they cost.
+- All 60 KEEP words were found in their texts as listed, so no nearer form was needed.
+
+**Problem / Evidence:** Rating of the Stage 1 blind reading (R1-9): words "that should be part of the important vocabulary became vague" ("online places", "machines and people").
+
+Results:
+- Missing KEEP words over the final texts: 1 (easier) and 6 (harder). In E0, which was not told them, there were 9 and 34.
+- Removing the KEEP words lowers the composite by 0.04 to 0.12 points: 0.06 and 0.10 for the easier A2 and A2+ versions, 0.12 and 0.09 for the harder ones.
+- The model still replaced 3 KEEP words in the harder bases ("misinformation", "urban", "populations").
+
+**Rationale:** Some words carry the topic, and replacing them with general words loses information the reader needs. For a teacher, keeping them is part of fidelity to the source. Treating them separately from target words keeps the vocabulary-learning measures clean.
+
+**Alternatives rejected & why:**
+- (a) *Making them target words.* Rejected by reasoning alone: target words are counted and possibly explained for the learning outcome.
+- (b) *Choosing them automatically.* Rejected by reasoning alone: the researcher knows which words a topic needs; an automatic choice is untested [citation needed].
+
+**Trade-offs, assumptions & pooling impact:** KEEP words make texts slightly harder, by up to 0.12 composite points here. The choice of five per passage is a priori. Not pooled.
+
+### R1b-4. One call per paragraph
+
+**Decision:** Under test. Every step sends one paragraph per call and joins the replies with the source's own paragraph breaks. A blank line inside a reply is closed up, so no text can move to another paragraph. The previous paragraph is not shown as context.
+
+**Problem / Evidence:** Paragraph keys failed in Stage 1 (R1-3). In BENCH-16 the model put the whole text under `p0` and filled the other keys with one-sentence summaries.
+
+Results: 30 paragraphs in 12 passages. Every text kept its paragraph count, by construction.
+
+**Rationale:** The reviewer compares paragraph by paragraph. Code, not the model, decides where paragraphs begin, so content cannot be moved or merged.
+
+**Alternatives rejected & why:**
+- (a) *Paragraph keys (E2).* Dropped in R1-3.
+- (b) *Showing the previous source paragraph as context.* Allowed by the design but not used: it lengthens each prompt and risks the model rewriting the context, so the smaller option was taken. Untested.
+
+**Trade-offs, assumptions & pooling impact:** A paragraph is rewritten without its neighbours, so a pronoun or link across paragraphs can lose its antecedent. One paragraph per call means more, shorter calls: 60 calls for the base and 30 for each version, against 2 to 3 per E0 text. Not pooled.
+
+### R1b-5. At most 2 attempts for the base and 1 for each version
+
+**Decision:** Under test. For each paragraph, the base has at most 2 attempts, and each version 1, so no final paragraph depends on more than 3 model attempts.
+- The second base attempt is made only if hard words remain that are not target or KEEP words, or a target word, KEEP word, name or number is missing.
+- It is a conversation with the model's own draft. It lists the hard words and quotes each missing item with the source sentence that holds it ("original").
+- It does not say "change only what is listed" (R1-9).
+- Code keeps the attempt with fewer missing items, then fewer hard words; on a tie, the first.
+- An invalid or timed-out first attempt is followed by a fresh request. A paragraph with no usable base keeps its source, and a version with no usable reply keeps its base paragraph; both are flagged. Neither happened.
+
+**Problem / Evidence:** The attempt cap is frozen. In Stage 1, "Change only what is listed" left E1's second attempts with more hard words (19.2 against 14.8; R1-9).
+
+Results:
+- All 30 base paragraphs needed the second attempt; none was clean after one. Code kept the second attempt in 22 paragraphs and the first in 8.
+- The lists of hard words could be long (24 words in one BENCH-38 paragraph), and the second attempt then also replaced words not listed and became vaguer ("illegal things", "bad behavior").
+- Lost target words did not come back: "hazard" stayed "dangers" in both attempts, although the correction quoted the original sentence.
+
+**Rationale:** One correction, shown with its own draft, gives the model a chance to fix a slip without starting again. Choosing by missing items first puts fidelity before difficulty, as the teacher would.
+
+**Alternatives rejected & why:**
+- (a) *A retry for the versions.* Not allowed: the cap leaves one attempt.
+- (b) *Choosing by hard words first.* Rejected by reasoning alone: it would favour texts that lose content.
+
+**Trade-offs, assumptions & pooling impact:** The hard-word list uses STAT's ratings at `A2`, which flag words such as "public", "decision" and "user". Long lists push towards general words. The tie rule (keep the first) is a priori. Not pooled.
+
+### R1b-6. The sentence requests: 8 to 10 words for A2, no sentence over 20 words for A2+
+
+**Decision:** Under test.
+- A2 prompt: "One idea per sentence, about 8 to 10 words. When you split a sentence, keep the link visible with So, But, Because of this, Then or Also."
+- A2+ prompt: "Join closely related ideas with because, so, if, when, who or that. No sentence over 20 words."
+- Both say "Use the same words as the text" and "Leave nothing out and add nothing." The ceiling is asked for, not enforced by code.
+
+**Problem / Evidence:** S4b-1 and limitations 2.4: linked sentences at A2 did not change sentence length in earlier checks.
+
+Results:
+- A2 versions averaged 8.1 and 7.9 words per sentence, as asked, but lost content (R1b-1).
+- A2+ versions averaged 14.7 and 15.3 words per sentence, and 20 of their 133 sentences were over 20 words (longest 45, BENCH-06). They measured `B1` to `B2`.
+
+**Rationale:** At `A2` the CEFR describes short, simple sentences linked with basic connectors such as "and", "but" and "because" (Council of Europe, 2020) [citation needed: the descriptor wording was not checked in this session]. A ceiling keeps the A2+ version from drifting towards `B1` syntax.
+
+**Alternatives rejected & why:**
+- (a) *A mean length instead of a ceiling.* Rejected by reasoning alone: a ceiling is easier for the model to apply sentence by sentence.
+- (b) *Enforcing the ceiling in code with a retry.* Not possible within one attempt per version.
+
+**Trade-offs, assumptions & pooling impact:** 8 to 10 and 20 words are a priori values. As measured, the A2 request is followed at the cost of content, and the A2+ ceiling is often ignored. Not pooled.
+
+### R1b-7. Two groups of sources: easier (B1 to B1+) and harder (B2)
+
+**Decision:** Under test.
+- Easier: the first two paragraphs of STRESS-043, -048, -023, -067, -061 and -100 (`b2_stress_100.json`), 198 to 210 words, measured `B1` once and `B1+` five times. Their target words are the passage's own targets found in those paragraphs (2 or 3 per passage).
+- Harder: BENCH-38, -06, -02, -09, -08 and -41 (`rehaul_baseline_12.json`), 235 to 243 words, all `B2`, with their own 3 targets.
+- `scripts/prepare_1b.py` wrote `benchmarks/data/rehaul_1b_passages.json` (commit `8aff643`) before any run.
+
+**Problem / Evidence:** No direct evidence; preventive choice. The question was whether the source difficulty decides the result.
+
+Results: it does, for the words.
+- The easier bases had a lexical score of 2.00, and their A2 versions measured `A2` or `A2+` (composite 2.33).
+- The harder bases stayed at 2.73, and 5 of 6 harder A2 versions measured `B1`. The syntax steps worked the same way in both groups.
+
+**Rationale:** If a pipeline only works from `B1` sources, the study's source passages must be chosen at that level. The researcher needs to know this before Session 5.
+
+**Alternatives rejected & why:** *One mixed group.* Rejected by reasoning alone: it would hide whether the source level matters.
+
+**Trade-offs, assumptions & pooling impact:** The easier texts are shorter (two paragraphs) and come from the corpus STAT was built on. Six passages per group. Not pooled.
+
+### R1b-8. Gates fixed before the runs
+
+**Decision:** Under test. For each group of 6 passages, all three gates must hold:
+1. at least 4 A2 texts with a composite between 1.75 and 2.25, and at least 4 A2+ texts between 2.25 and 2.75
+2. at least 4 pairs pass the pair rule
+3. no target word missing from any final text, and over the group's 12 final texts no more than 2 KEEP words and 2 names or numbers missing
+
+The gates were written in `scripts/report_1b.py` and tested (`tests/test_report_1b.py`) at `d500c58`, before the runs.
+
+**Problem / Evidence:** No direct evidence; preventive choice. Results:
+
+| Gate | Easier, two-step | Easier, E0 | Harder, two-step | Harder, E0 |
+|---|---|---|---|---|
+| 1. Bands (A2 / A2+ in band) | fail (2 / 0) | fail (1 / 1) | fail (0 / 0) | fail (1 / 3) |
+| 2. Pairs passing | pass (5) | fail (0) | pass (6) | fail (2) |
+| 3. Content (targets / KEEP / names or numbers missing) | fail (1 / 1 / 17) | fail (0 / 9 / 2) | fail (8 / 6 / 0) | fail (1 / 34 / 0) |
+| All three | **fail** | fail | **fail** | fail |
+
+**Rationale:** Gates fixed in advance stop a pipeline from being judged by whichever figure looks best afterwards. The three gates match what Session 5 needs: texts at their levels, a measurable half-step, and no lost content.
+
+**Alternatives rejected & why:** *A significance test.* Rejected by reasoning alone: 6 passages per group.
+
+**Trade-offs, assumptions & pooling impact:** The band widths and the counts of 4 and 2 are a priori. With 6 passages a gate can pass or fail by one text. The two-step pipeline fails in both groups:
+- It controls the pair (5 of 6 and 6 of 6), which E0 does not.
+- The A2+ versions overshoot their band.
+- The A2 step loses content, and the base loses target words in the harder group.
+
+Not pooled.
+
 ## Key References
 - Browne, C., & Culligan, B. (2013). *The New General Service List*. https://www.newgeneralservicelist.com
 - Browne, C., Culligan, B., & Phillips, J. *The New Academic Word List*, version 1.2. https://www.newgeneralservicelist.com/new-academic-word-list

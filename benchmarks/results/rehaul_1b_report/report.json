@@ -1,0 +1,2307 @@
+{
+  "easier": {
+    "passages": [
+      "STRESS-043",
+      "STRESS-048",
+      "STRESS-023",
+      "STRESS-067",
+      "STRESS-061",
+      "STRESS-100"
+    ],
+    "source_target_occurrences": 22,
+    "summary": {
+      "base": {
+        "texts": 6,
+        "levels": {
+          "B1": 5,
+          "B1+": 1
+        },
+        "composite": 3.153,
+        "lexical": 2.002,
+        "syntactic": 3.635,
+        "composite_without_keep": 3.11,
+        "lexical_without_keep": 2.007,
+        "words_per_sentence": 18.595,
+        "clauses_per_sentence": 1.467,
+        "content_words_in_base": null,
+        "longest_sentence_max": 34,
+        "outside_word_limit": 0,
+        "hard_words": 58,
+        "missing_targets": 0,
+        "missing_keep": 0,
+        "names_numbers_lost": 0,
+        "meaning_warnings": 1,
+        "vague_new": 3,
+        "target_occurrences": 22
+      },
+      "A2": {
+        "texts": 6,
+        "levels": {
+          "A2": 2,
+          "A2+": 4
+        },
+        "composite": 2.328,
+        "lexical": 2.025,
+        "syntactic": 1.887,
+        "composite_without_keep": 2.268,
+        "lexical_without_keep": 2.0,
+        "words_per_sentence": 8.132,
+        "clauses_per_sentence": 0.517,
+        "content_words_in_base": 0.91,
+        "longest_sentence_max": 21,
+        "outside_word_limit": 6,
+        "hard_words": 34,
+        "missing_targets": 0,
+        "missing_keep": 1,
+        "names_numbers_lost": 12,
+        "meaning_warnings": 16,
+        "vague_new": 1,
+        "target_occurrences": 20
+      },
+      "A2+": {
+        "texts": 6,
+        "levels": {
+          "B1": 5,
+          "B1+": 1
+        },
+        "composite": 3.0,
+        "lexical": 2.018,
+        "syntactic": 3.225,
+        "composite_without_keep": 2.903,
+        "lexical_without_keep": 2.008,
+        "words_per_sentence": 14.73,
+        "clauses_per_sentence": 1.502,
+        "content_words_in_base": 0.937,
+        "longest_sentence_max": 28,
+        "outside_word_limit": 5,
+        "hard_words": 41,
+        "missing_targets": 1,
+        "missing_keep": 0,
+        "names_numbers_lost": 5,
+        "meaning_warnings": 11,
+        "vague_new": 4,
+        "target_occurrences": 24
+      },
+      "E0 A2": {
+        "texts": 6,
+        "levels": {
+          "A2": 1,
+          "A2+": 2,
+          "B1": 3
+        },
+        "composite": 2.585,
+        "lexical": 1.785,
+        "syntactic": 2.788,
+        "composite_without_keep": 2.565,
+        "lexical_without_keep": 1.812,
+        "words_per_sentence": 13.103,
+        "clauses_per_sentence": 0.963,
+        "content_words_in_base": null,
+        "longest_sentence_max": 29,
+        "outside_word_limit": 3,
+        "hard_words": 56,
+        "missing_targets": 0,
+        "missing_keep": 4,
+        "names_numbers_lost": 1,
+        "meaning_warnings": 7,
+        "vague_new": 10,
+        "target_occurrences": 27
+      },
+      "E0 A2+": {
+        "texts": 6,
+        "levels": {
+          "A2": 4,
+          "A2+": 1,
+          "B1": 1
+        },
+        "composite": 2.253,
+        "lexical": 1.637,
+        "syntactic": 2.393,
+        "composite_without_keep": 2.225,
+        "lexical_without_keep": 1.64,
+        "words_per_sentence": 10.978,
+        "clauses_per_sentence": 0.765,
+        "content_words_in_base": null,
+        "longest_sentence_max": 28,
+        "outside_word_limit": 4,
+        "hard_words": 39,
+        "missing_targets": 0,
+        "missing_keep": 5,
+        "names_numbers_lost": 1,
+        "meaning_warnings": 10,
+        "vague_new": 15,
+        "target_occurrences": 21
+      }
+    },
+    "pairs": {
+      "two_step": {
+        "passed": 5,
+        "of": 6,
+        "wilson_95": [
+          0.436,
+          0.97
+        ],
+        "by_passage": {
+          "STRESS-043": {
+            "status": "Pass",
+            "level_steps": 2,
+            "gap": 0.69,
+            "lexical_gap": 0.09
+          },
+          "STRESS-048": {
+            "status": "Fail",
+            "level_steps": 1,
+            "gap": 0.11,
+            "lexical_gap": 0.12
+          },
+          "STRESS-023": {
+            "status": "Pass",
+            "level_steps": 1,
+            "gap": 0.65,
+            "lexical_gap": -0.01
+          },
+          "STRESS-067": {
+            "status": "Pass",
+            "level_steps": 2,
+            "gap": 1.1,
+            "lexical_gap": 0.01
+          },
+          "STRESS-061": {
+            "status": "Pass",
+            "level_steps": 2,
+            "gap": 0.98,
+            "lexical_gap": -0.29
+          },
+          "STRESS-100": {
+            "status": "Pass",
+            "level_steps": 1,
+            "gap": 0.5,
+            "lexical_gap": 0.04
+          }
+        },
+        "lexical_gap_mean": -0.007,
+        "composite_gap_mean": 0.672
+      },
+      "E0": {
+        "passed": 0,
+        "of": 6,
+        "wilson_95": [
+          0.0,
+          0.39
+        ],
+        "by_passage": {
+          "STRESS-043": {
+            "status": "Fail",
+            "level_steps": -1,
+            "gap": -0.18,
+            "lexical_gap": -0.05
+          },
+          "STRESS-048": {
+            "status": "Fail",
+            "level_steps": -2,
+            "gap": -0.91,
+            "lexical_gap": -0.13
+          },
+          "STRESS-023": {
+            "status": "Fail",
+            "level_steps": 0,
+            "gap": -0.09,
+            "lexical_gap": -0.04
+          },
+          "STRESS-067": {
+            "status": "Fail",
+            "level_steps": -1,
+            "gap": -0.33,
+            "lexical_gap": -0.02
+          },
+          "STRESS-061": {
+            "status": "Fail",
+            "level_steps": 0,
+            "gap": 0.0,
+            "lexical_gap": -0.07
+          },
+          "STRESS-100": {
+            "status": "Fail",
+            "level_steps": -1,
+            "gap": -0.48,
+            "lexical_gap": -0.58
+          }
+        },
+        "lexical_gap_mean": -0.148,
+        "composite_gap_mean": -0.332
+      }
+    },
+    "texts": {
+      "source": {
+        "STRESS-043": {
+          "target_occurrences": 3
+        },
+        "STRESS-048": {
+          "target_occurrences": 5
+        },
+        "STRESS-023": {
+          "target_occurrences": 5
+        },
+        "STRESS-067": {
+          "target_occurrences": 3
+        },
+        "STRESS-061": {
+          "target_occurrences": 2
+        },
+        "STRESS-100": {
+          "target_occurrences": 4
+        }
+      },
+      "base": {
+        "STRESS-043": {
+          "level": "B1",
+          "composite": 2.91,
+          "lexical": 1.76,
+          "syntactic": 3.39,
+          "composite_without_keep": 2.95,
+          "lexical_without_keep": 1.73,
+          "words_per_sentence": 17.0,
+          "longest_sentence": 30,
+          "clauses_per_sentence": 1.67,
+          "words": 204,
+          "within_word_limit": true,
+          "hard_words": 2,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "STRESS-048": {
+          "level": "B1",
+          "composite": 3.16,
+          "lexical": 2.03,
+          "syntactic": 3.6,
+          "composite_without_keep": 3.13,
+          "lexical_without_keep": 2.04,
+          "words_per_sentence": 17.42,
+          "longest_sentence": 34,
+          "clauses_per_sentence": 1.75,
+          "words": 209,
+          "within_word_limit": true,
+          "hard_words": 11,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": null,
+          "target_occurrences": 5
+        },
+        "STRESS-023": {
+          "level": "B1+",
+          "composite": 3.55,
+          "lexical": 2.42,
+          "syntactic": 4.0,
+          "composite_without_keep": 3.41,
+          "lexical_without_keep": 2.32,
+          "words_per_sentence": 19.18,
+          "longest_sentence": 31,
+          "clauses_per_sentence": 2.0,
+          "words": 210,
+          "within_word_limit": true,
+          "hard_words": 19,
+          "hard_keep_words": 3,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": null,
+          "target_occurrences": 5
+        },
+        "STRESS-067": {
+          "level": "B1",
+          "composite": 3.15,
+          "lexical": 2.02,
+          "syntactic": 3.6,
+          "composite_without_keep": 3.12,
+          "lexical_without_keep": 2.08,
+          "words_per_sentence": 19.0,
+          "longest_sentence": 29,
+          "clauses_per_sentence": 1.18,
+          "words": 209,
+          "within_word_limit": true,
+          "hard_words": 7,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "STRESS-061": {
+          "level": "B1",
+          "composite": 3.13,
+          "lexical": 1.78,
+          "syntactic": 3.91,
+          "composite_without_keep": 3.09,
+          "lexical_without_keep": 1.9,
+          "words_per_sentence": 20.7,
+          "longest_sentence": 30,
+          "clauses_per_sentence": 1.2,
+          "words": 207,
+          "within_word_limit": true,
+          "hard_words": 6,
+          "hard_keep_words": 1,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": null,
+          "target_occurrences": 2
+        },
+        "STRESS-100": {
+          "level": "B1",
+          "composite": 3.02,
+          "lexical": 2.0,
+          "syntactic": 3.31,
+          "composite_without_keep": 2.96,
+          "lexical_without_keep": 1.97,
+          "words_per_sentence": 18.27,
+          "longest_sentence": 28,
+          "clauses_per_sentence": 1.0,
+          "words": 199,
+          "within_word_limit": true,
+          "hard_words": 13,
+          "hard_keep_words": 2,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 1,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 4
+        }
+      },
+      "A2": {
+        "STRESS-043": {
+          "level": "A2",
+          "composite": 2.08,
+          "lexical": 1.76,
+          "syntactic": 1.87,
+          "composite_without_keep": 2.12,
+          "lexical_without_keep": 1.74,
+          "words_per_sentence": 8.33,
+          "longest_sentence": 13,
+          "clauses_per_sentence": 0.8,
+          "words": 125,
+          "within_word_limit": false,
+          "hard_words": 1,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "psychologist"
+          ],
+          "names_numbers_lost": [
+            "American"
+          ],
+          "meaning_warnings": {
+            "negation": 2,
+            "numbers": 0,
+            "caution": 3
+          },
+          "vague_new": 1,
+          "content_words_in_base": 0.886,
+          "target_occurrences": 3
+        },
+        "STRESS-048": {
+          "level": "A2+",
+          "composite": 2.65,
+          "lexical": 1.95,
+          "syntactic": 2.54,
+          "composite_without_keep": 2.63,
+          "lexical_without_keep": 1.98,
+          "words_per_sentence": 11.08,
+          "longest_sentence": 21,
+          "clauses_per_sentence": 1.15,
+          "words": 144,
+          "within_word_limit": false,
+          "hard_words": 5,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [
+            "1970",
+            "2"
+          ],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 1,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.965,
+          "target_occurrences": 5
+        },
+        "STRESS-023": {
+          "level": "A2+",
+          "composite": 2.56,
+          "lexical": 2.44,
+          "syntactic": 1.65,
+          "composite_without_keep": 2.32,
+          "lexical_without_keep": 2.24,
+          "words_per_sentence": 7.29,
+          "longest_sentence": 13,
+          "clauses_per_sentence": 0.47,
+          "words": 124,
+          "within_word_limit": false,
+          "hard_words": 15,
+          "hard_keep_words": 3,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 2,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.904,
+          "target_occurrences": 5
+        },
+        "STRESS-067": {
+          "level": "A2",
+          "composite": 1.93,
+          "lexical": 1.83,
+          "syntactic": 1.52,
+          "composite_without_keep": 1.91,
+          "lexical_without_keep": 1.92,
+          "words_per_sentence": 6.67,
+          "longest_sentence": 9,
+          "clauses_per_sentence": 0.2,
+          "words": 100,
+          "within_word_limit": false,
+          "hard_words": 2,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.92,
+          "target_occurrences": 2
+        },
+        "STRESS-061": {
+          "level": "A2+",
+          "composite": 2.37,
+          "lexical": 2.08,
+          "syntactic": 1.87,
+          "composite_without_keep": 2.39,
+          "lexical_without_keep": 2.11,
+          "words_per_sentence": 7.92,
+          "longest_sentence": 11,
+          "clauses_per_sentence": 0.31,
+          "words": 103,
+          "within_word_limit": false,
+          "hard_words": 5,
+          "hard_keep_words": 1,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [
+            "English",
+            "Spanish",
+            "40",
+            "7000"
+          ],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 1,
+            "caution": 1
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.868,
+          "target_occurrences": 2
+        },
+        "STRESS-100": {
+          "level": "A2+",
+          "composite": 2.38,
+          "lexical": 2.09,
+          "syntactic": 1.87,
+          "composite_without_keep": 2.24,
+          "lexical_without_keep": 2.01,
+          "words_per_sentence": 7.5,
+          "longest_sentence": 9,
+          "clauses_per_sentence": 0.17,
+          "words": 89,
+          "within_word_limit": false,
+          "hard_words": 6,
+          "hard_keep_words": 2,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [
+            "Britain",
+            "United States",
+            "United Kingdom",
+            "2",
+            "2008"
+          ],
+          "meaning_warnings": {
+            "negation": 2,
+            "numbers": 1,
+            "caution": 1
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.919,
+          "target_occurrences": 3
+        }
+      },
+      "A2+": {
+        "STRESS-043": {
+          "level": "B1",
+          "composite": 2.77,
+          "lexical": 1.85,
+          "syntactic": 2.9,
+          "composite_without_keep": 2.62,
+          "lexical_without_keep": 1.81,
+          "words_per_sentence": 11.82,
+          "longest_sentence": 17,
+          "clauses_per_sentence": 1.55,
+          "words": 130,
+          "within_word_limit": false,
+          "hard_words": 2,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [
+            "American"
+          ],
+          "meaning_warnings": {
+            "negation": 2,
+            "numbers": 0,
+            "caution": 3
+          },
+          "vague_new": 1,
+          "content_words_in_base": 0.872,
+          "target_occurrences": 3
+        },
+        "STRESS-048": {
+          "level": "B1",
+          "composite": 2.76,
+          "lexical": 2.07,
+          "syntactic": 2.55,
+          "composite_without_keep": 2.77,
+          "lexical_without_keep": 2.18,
+          "words_per_sentence": 11.0,
+          "longest_sentence": 19,
+          "clauses_per_sentence": 1.17,
+          "words": 132,
+          "within_word_limit": false,
+          "hard_words": 6,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [
+            "1970",
+            "2"
+          ],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 1,
+            "caution": 1
+          },
+          "vague_new": 1,
+          "content_words_in_base": 0.961,
+          "target_occurrences": 6
+        },
+        "STRESS-023": {
+          "level": "B1",
+          "composite": 3.21,
+          "lexical": 2.43,
+          "syntactic": 3.13,
+          "composite_without_keep": 3.02,
+          "lexical_without_keep": 2.22,
+          "words_per_sentence": 13.56,
+          "longest_sentence": 16,
+          "clauses_per_sentence": 1.56,
+          "words": 122,
+          "within_word_limit": false,
+          "hard_words": 12,
+          "hard_keep_words": 3,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.975,
+          "target_occurrences": 6
+        },
+        "STRESS-067": {
+          "level": "B1",
+          "composite": 3.03,
+          "lexical": 1.84,
+          "syntactic": 3.57,
+          "composite_without_keep": 2.98,
+          "lexical_without_keep": 1.89,
+          "words_per_sentence": 16.0,
+          "longest_sentence": 27,
+          "clauses_per_sentence": 1.75,
+          "words": 192,
+          "within_word_limit": true,
+          "hard_words": 5,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 2,
+          "content_words_in_base": 0.87,
+          "target_occurrences": 2
+        },
+        "STRESS-061": {
+          "level": "B1+",
+          "composite": 3.35,
+          "lexical": 1.79,
+          "syntactic": 4.44,
+          "composite_without_keep": 3.26,
+          "lexical_without_keep": 1.86,
+          "words_per_sentence": 22.5,
+          "longest_sentence": 28,
+          "clauses_per_sentence": 1.88,
+          "words": 180,
+          "within_word_limit": false,
+          "hard_words": 5,
+          "hard_keep_words": 1,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 1
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.98,
+          "target_occurrences": 3
+        },
+        "STRESS-100": {
+          "level": "B1",
+          "composite": 2.88,
+          "lexical": 2.13,
+          "syntactic": 2.76,
+          "composite_without_keep": 2.77,
+          "lexical_without_keep": 2.09,
+          "words_per_sentence": 13.5,
+          "longest_sentence": 17,
+          "clauses_per_sentence": 1.1,
+          "words": 132,
+          "within_word_limit": false,
+          "hard_words": 11,
+          "hard_keep_words": 2,
+          "missing_targets": [
+            "digital age"
+          ],
+          "missing_keep": [],
+          "names_numbers_lost": [
+            "United States",
+            "United Kingdom"
+          ],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 1,
+            "caution": 1
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.962,
+          "target_occurrences": 4
+        }
+      },
+      "E0 A2": {
+        "STRESS-043": {
+          "level": "A2+",
+          "composite": 2.29,
+          "lexical": 1.65,
+          "syntactic": 2.38,
+          "composite_without_keep": 2.31,
+          "lexical_without_keep": 1.67,
+          "words_per_sentence": 9.82,
+          "longest_sentence": 13,
+          "clauses_per_sentence": 1.0,
+          "words": 167,
+          "within_word_limit": false,
+          "hard_words": 4,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "psychologist",
+            "abilities"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 3
+          },
+          "vague_new": 2,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "STRESS-048": {
+          "level": "B1",
+          "composite": 2.75,
+          "lexical": 1.8,
+          "syntactic": 2.92,
+          "composite_without_keep": 2.8,
+          "lexical_without_keep": 1.85,
+          "words_per_sentence": 13.86,
+          "longest_sentence": 23,
+          "clauses_per_sentence": 1.21,
+          "words": 194,
+          "within_word_limit": true,
+          "hard_words": 7,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "psychologists"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 5
+        },
+        "STRESS-023": {
+          "level": "B1",
+          "composite": 3.19,
+          "lexical": 2.38,
+          "syntactic": 3.16,
+          "composite_without_keep": 3.07,
+          "lexical_without_keep": 2.29,
+          "words_per_sentence": 14.74,
+          "longest_sentence": 17,
+          "clauses_per_sentence": 1.16,
+          "words": 279,
+          "within_word_limit": false,
+          "hard_words": 22,
+          "hard_keep_words": 3,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 5
+        },
+        "STRESS-067": {
+          "level": "A2+",
+          "composite": 2.27,
+          "lexical": 1.6,
+          "syntactic": 2.43,
+          "composite_without_keep": 2.24,
+          "lexical_without_keep": 1.64,
+          "words_per_sentence": 11.44,
+          "longest_sentence": 23,
+          "clauses_per_sentence": 0.56,
+          "words": 183,
+          "within_word_limit": false,
+          "hard_words": 5,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 2,
+          "content_words_in_base": null,
+          "target_occurrences": 2
+        },
+        "STRESS-061": {
+          "level": "A2",
+          "composite": 1.88,
+          "lexical": 1.34,
+          "syntactic": 2.17,
+          "composite_without_keep": 1.97,
+          "lexical_without_keep": 1.51,
+          "words_per_sentence": 9.58,
+          "longest_sentence": 18,
+          "clauses_per_sentence": 0.58,
+          "words": 182,
+          "within_word_limit": true,
+          "hard_words": 3,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "communities"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 2
+        },
+        "STRESS-100": {
+          "level": "B1",
+          "composite": 3.13,
+          "lexical": 1.94,
+          "syntactic": 3.67,
+          "composite_without_keep": 3.0,
+          "lexical_without_keep": 1.91,
+          "words_per_sentence": 19.18,
+          "longest_sentence": 29,
+          "clauses_per_sentence": 1.27,
+          "words": 210,
+          "within_word_limit": true,
+          "hard_words": 15,
+          "hard_keep_words": 2,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [
+            "2"
+          ],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 2,
+            "caution": 0
+          },
+          "vague_new": 3,
+          "content_words_in_base": null,
+          "target_occurrences": 10
+        }
+      },
+      "E0 A2+": {
+        "STRESS-043": {
+          "level": "A2",
+          "composite": 2.11,
+          "lexical": 1.6,
+          "syntactic": 2.16,
+          "composite_without_keep": 2.17,
+          "lexical_without_keep": 1.62,
+          "words_per_sentence": 8.8,
+          "longest_sentence": 13,
+          "clauses_per_sentence": 0.85,
+          "words": 176,
+          "within_word_limit": false,
+          "hard_words": 3,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "psychologist",
+            "abilities"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 3
+          },
+          "vague_new": 2,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "STRESS-048": {
+          "level": "A2",
+          "composite": 1.84,
+          "lexical": 1.67,
+          "syntactic": 1.61,
+          "composite_without_keep": 1.85,
+          "lexical_without_keep": 1.68,
+          "words_per_sentence": 6.79,
+          "longest_sentence": 9,
+          "clauses_per_sentence": 0.33,
+          "words": 265,
+          "within_word_limit": false,
+          "hard_words": 8,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "psychologists"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 1
+          },
+          "vague_new": 4,
+          "content_words_in_base": null,
+          "target_occurrences": 2
+        },
+        "STRESS-023": {
+          "level": "B1",
+          "composite": 3.1,
+          "lexical": 2.34,
+          "syntactic": 3.0,
+          "composite_without_keep": 2.98,
+          "lexical_without_keep": 2.24,
+          "words_per_sentence": 13.75,
+          "longest_sentence": 17,
+          "clauses_per_sentence": 1.1,
+          "words": 274,
+          "within_word_limit": false,
+          "hard_words": 21,
+          "hard_keep_words": 3,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 5
+        },
+        "STRESS-067": {
+          "level": "A2",
+          "composite": 1.94,
+          "lexical": 1.58,
+          "syntactic": 1.9,
+          "composite_without_keep": 1.92,
+          "lexical_without_keep": 1.62,
+          "words_per_sentence": 8.85,
+          "longest_sentence": 21,
+          "clauses_per_sentence": 0.3,
+          "words": 177,
+          "within_word_limit": false,
+          "hard_words": 3,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 3,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "STRESS-061": {
+          "level": "A2",
+          "composite": 1.88,
+          "lexical": 1.27,
+          "syntactic": 2.27,
+          "composite_without_keep": 1.96,
+          "lexical_without_keep": 1.43,
+          "words_per_sentence": 9.95,
+          "longest_sentence": 18,
+          "clauses_per_sentence": 0.74,
+          "words": 189,
+          "within_word_limit": true,
+          "hard_words": 2,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "communities"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 2
+        },
+        "STRESS-100": {
+          "level": "A2+",
+          "composite": 2.65,
+          "lexical": 1.36,
+          "syntactic": 3.42,
+          "composite_without_keep": 2.47,
+          "lexical_without_keep": 1.25,
+          "words_per_sentence": 17.73,
+          "longest_sentence": 28,
+          "clauses_per_sentence": 1.27,
+          "words": 194,
+          "within_word_limit": true,
+          "hard_words": 2,
+          "hard_keep_words": 2,
+          "missing_targets": [],
+          "missing_keep": [
+            "information"
+          ],
+          "names_numbers_lost": [
+            "2"
+          ],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 2,
+            "caution": 0
+          },
+          "vague_new": 4,
+          "content_words_in_base": null,
+          "target_occurrences": 6
+        }
+      }
+    },
+    "gates": {
+      "two_step": {
+        "1_bands": {
+          "A2_in_1.75-2.25": 2,
+          "A2+_in_2.25-2.75": 0,
+          "pass": false
+        },
+        "2_pairs": {
+          "passed": 5,
+          "pass": true
+        },
+        "3_content": {
+          "missing_targets": 1,
+          "missing_keep": 1,
+          "names_numbers_lost": 17,
+          "pass": false
+        },
+        "all_pass": false
+      },
+      "E0": {
+        "1_bands": {
+          "A2_in_1.75-2.25": 1,
+          "A2+_in_2.25-2.75": 1,
+          "pass": false
+        },
+        "2_pairs": {
+          "passed": 0,
+          "pass": false
+        },
+        "3_content": {
+          "missing_targets": 0,
+          "missing_keep": 9,
+          "names_numbers_lost": 2,
+          "pass": false
+        },
+        "all_pass": false
+      }
+    }
+  },
+  "harder": {
+    "passages": [
+      "BENCH-38",
+      "BENCH-06",
+      "BENCH-02",
+      "BENCH-09",
+      "BENCH-08",
+      "BENCH-41"
+    ],
+    "source_target_occurrences": 21,
+    "summary": {
+      "base": {
+        "texts": 6,
+        "levels": {
+          "B1": 1,
+          "B1+": 3,
+          "B2": 2
+        },
+        "composite": 3.65,
+        "lexical": 2.728,
+        "syntactic": 3.783,
+        "composite_without_keep": 3.597,
+        "lexical_without_keep": 2.67,
+        "words_per_sentence": 19.468,
+        "clauses_per_sentence": 1.383,
+        "content_words_in_base": null,
+        "longest_sentence_max": 28,
+        "outside_word_limit": 0,
+        "hard_words": 174,
+        "missing_targets": 4,
+        "missing_keep": 3,
+        "names_numbers_lost": 0,
+        "meaning_warnings": 0,
+        "vague_new": 7,
+        "target_occurrences": 17
+      },
+      "A2": {
+        "texts": 6,
+        "levels": {
+          "A2+": 1,
+          "B1": 5
+        },
+        "composite": 2.862,
+        "lexical": 2.737,
+        "syntactic": 1.843,
+        "composite_without_keep": 2.743,
+        "lexical_without_keep": 2.628,
+        "words_per_sentence": 7.853,
+        "clauses_per_sentence": 0.43,
+        "content_words_in_base": 0.859,
+        "longest_sentence_max": 18,
+        "outside_word_limit": 5,
+        "hard_words": 98,
+        "missing_targets": 4,
+        "missing_keep": 3,
+        "names_numbers_lost": 0,
+        "meaning_warnings": 5,
+        "vague_new": 4,
+        "target_occurrences": 16
+      },
+      "A2+": {
+        "texts": 6,
+        "levels": {
+          "B1": 1,
+          "B1+": 4,
+          "B2": 1
+        },
+        "composite": 3.537,
+        "lexical": 2.823,
+        "syntactic": 3.362,
+        "composite_without_keep": 3.452,
+        "lexical_without_keep": 2.753,
+        "words_per_sentence": 15.285,
+        "clauses_per_sentence": 1.698,
+        "content_words_in_base": 0.945,
+        "longest_sentence_max": 45,
+        "outside_word_limit": 6,
+        "hard_words": 140,
+        "missing_targets": 4,
+        "missing_keep": 3,
+        "names_numbers_lost": 0,
+        "meaning_warnings": 4,
+        "vague_new": 6,
+        "target_occurrences": 16
+      },
+      "E0 A2": {
+        "texts": 6,
+        "levels": {
+          "A2": 1,
+          "A2+": 2,
+          "B1": 2,
+          "B1+": 1
+        },
+        "composite": 2.74,
+        "lexical": 2.248,
+        "syntactic": 2.38,
+        "composite_without_keep": 2.7,
+        "lexical_without_keep": 2.21,
+        "words_per_sentence": 10.873,
+        "clauses_per_sentence": 0.615,
+        "content_words_in_base": null,
+        "longest_sentence_max": 22,
+        "outside_word_limit": 3,
+        "hard_words": 117,
+        "missing_targets": 0,
+        "missing_keep": 16,
+        "names_numbers_lost": 0,
+        "meaning_warnings": 3,
+        "vague_new": 16,
+        "target_occurrences": 19
+      },
+      "E0 A2+": {
+        "texts": 6,
+        "levels": {
+          "A2+": 3,
+          "B1": 2,
+          "B1+": 1
+        },
+        "composite": 2.74,
+        "lexical": 2.322,
+        "syntactic": 2.295,
+        "composite_without_keep": 2.705,
+        "lexical_without_keep": 2.295,
+        "words_per_sentence": 10.237,
+        "clauses_per_sentence": 0.61,
+        "content_words_in_base": null,
+        "longest_sentence_max": 24,
+        "outside_word_limit": 2,
+        "hard_words": 125,
+        "missing_targets": 1,
+        "missing_keep": 18,
+        "names_numbers_lost": 0,
+        "meaning_warnings": 4,
+        "vague_new": 12,
+        "target_occurrences": 19
+      }
+    },
+    "pairs": {
+      "two_step": {
+        "passed": 6,
+        "of": 6,
+        "wilson_95": [
+          0.61,
+          1.0
+        ],
+        "by_passage": {
+          "BENCH-38": {
+            "status": "Pass",
+            "level_steps": 1,
+            "gap": 0.76,
+            "lexical_gap": 0.28
+          },
+          "BENCH-06": {
+            "status": "Pass",
+            "level_steps": 1,
+            "gap": 0.49,
+            "lexical_gap": -0.08
+          },
+          "BENCH-02": {
+            "status": "Pass",
+            "level_steps": 1,
+            "gap": 0.68,
+            "lexical_gap": -0.06
+          },
+          "BENCH-09": {
+            "status": "Pass",
+            "level_steps": 1,
+            "gap": 0.52,
+            "lexical_gap": 0.15
+          },
+          "BENCH-08": {
+            "status": "Pass",
+            "level_steps": 1,
+            "gap": 0.83,
+            "lexical_gap": 0.24
+          },
+          "BENCH-41": {
+            "status": "Pass",
+            "level_steps": 2,
+            "gap": 0.77,
+            "lexical_gap": -0.01
+          }
+        },
+        "lexical_gap_mean": 0.087,
+        "composite_gap_mean": 0.675
+      },
+      "E0": {
+        "passed": 2,
+        "of": 6,
+        "wilson_95": [
+          0.097,
+          0.7
+        ],
+        "by_passage": {
+          "BENCH-38": {
+            "status": "Fail",
+            "level_steps": 1,
+            "gap": 0.02,
+            "lexical_gap": 0.15
+          },
+          "BENCH-06": {
+            "status": "Fail",
+            "level_steps": -2,
+            "gap": -0.91,
+            "lexical_gap": -0.87
+          },
+          "BENCH-02": {
+            "status": "Pass",
+            "level_steps": 1,
+            "gap": 0.48,
+            "lexical_gap": 0.06
+          },
+          "BENCH-09": {
+            "status": "Fail",
+            "level_steps": -1,
+            "gap": -0.76,
+            "lexical_gap": -0.21
+          },
+          "BENCH-08": {
+            "status": "Fail",
+            "level_steps": 0,
+            "gap": 0.07,
+            "lexical_gap": 0.14
+          },
+          "BENCH-41": {
+            "status": "Pass",
+            "level_steps": 2,
+            "gap": 1.1,
+            "lexical_gap": 1.17
+          }
+        },
+        "lexical_gap_mean": 0.073,
+        "composite_gap_mean": 0.0
+      }
+    },
+    "texts": {
+      "source": {
+        "BENCH-38": {
+          "target_occurrences": 5
+        },
+        "BENCH-06": {
+          "target_occurrences": 3
+        },
+        "BENCH-02": {
+          "target_occurrences": 3
+        },
+        "BENCH-09": {
+          "target_occurrences": 3
+        },
+        "BENCH-08": {
+          "target_occurrences": 4
+        },
+        "BENCH-41": {
+          "target_occurrences": 3
+        }
+      },
+      "base": {
+        "BENCH-38": {
+          "level": "B1+",
+          "composite": 3.66,
+          "lexical": 2.56,
+          "syntactic": 4.07,
+          "composite_without_keep": 3.62,
+          "lexical_without_keep": 2.55,
+          "words_per_sentence": 20.5,
+          "longest_sentence": 25,
+          "clauses_per_sentence": 1.42,
+          "words": 245,
+          "within_word_limit": true,
+          "hard_words": 26,
+          "hard_keep_words": 1,
+          "missing_targets": [
+            "censor"
+          ],
+          "missing_keep": [
+            "misinformation"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 2,
+          "content_words_in_base": null,
+          "target_occurrences": 4
+        },
+        "BENCH-06": {
+          "level": "B1+",
+          "composite": 3.49,
+          "lexical": 2.34,
+          "syntactic": 3.96,
+          "composite_without_keep": 3.43,
+          "lexical_without_keep": 2.28,
+          "words_per_sentence": 21.0,
+          "longest_sentence": 28,
+          "clauses_per_sentence": 1.58,
+          "words": 251,
+          "within_word_limit": true,
+          "hard_words": 18,
+          "hard_keep_words": 2,
+          "missing_targets": [
+            "adjustment"
+          ],
+          "missing_keep": [
+            "urban"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 2
+        },
+        "BENCH-02": {
+          "level": "B1",
+          "composite": 3.12,
+          "lexical": 1.98,
+          "syntactic": 3.57,
+          "composite_without_keep": 3.12,
+          "lexical_without_keep": 1.96,
+          "words_per_sentence": 19.0,
+          "longest_sentence": 27,
+          "clauses_per_sentence": 1.38,
+          "words": 246,
+          "within_word_limit": true,
+          "hard_words": 10,
+          "hard_keep_words": 0,
+          "missing_targets": [
+            "hazard"
+          ],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 2,
+          "content_words_in_base": null,
+          "target_occurrences": 2
+        },
+        "BENCH-09": {
+          "level": "B1+",
+          "composite": 3.7,
+          "lexical": 2.86,
+          "syntactic": 3.72,
+          "composite_without_keep": 3.58,
+          "lexical_without_keep": 2.72,
+          "words_per_sentence": 18.62,
+          "longest_sentence": 26,
+          "clauses_per_sentence": 1.0,
+          "words": 240,
+          "within_word_limit": true,
+          "hard_words": 30,
+          "hard_keep_words": 4,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "BENCH-08": {
+          "level": "B2",
+          "composite": 3.79,
+          "lexical": 3.06,
+          "syntactic": 3.64,
+          "composite_without_keep": 3.76,
+          "lexical_without_keep": 3.0,
+          "words_per_sentence": 18.69,
+          "longest_sentence": 27,
+          "clauses_per_sentence": 1.46,
+          "words": 242,
+          "within_word_limit": true,
+          "hard_words": 37,
+          "hard_keep_words": 4,
+          "missing_targets": [
+            "vulnerable"
+          ],
+          "missing_keep": [
+            "populations"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "BENCH-41": {
+          "level": "B2",
+          "composite": 4.14,
+          "lexical": 3.57,
+          "syntactic": 3.74,
+          "composite_without_keep": 4.07,
+          "lexical_without_keep": 3.51,
+          "words_per_sentence": 19.0,
+          "longest_sentence": 25,
+          "clauses_per_sentence": 1.46,
+          "words": 246,
+          "within_word_limit": true,
+          "hard_words": 53,
+          "hard_keep_words": 5,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        }
+      },
+      "A2": {
+        "BENCH-38": {
+          "level": "B1",
+          "composite": 2.9,
+          "lexical": 2.41,
+          "syntactic": 2.38,
+          "composite_without_keep": 2.88,
+          "lexical_without_keep": 2.41,
+          "words_per_sentence": 10.04,
+          "longest_sentence": 18,
+          "clauses_per_sentence": 0.61,
+          "words": 230,
+          "within_word_limit": true,
+          "hard_words": 19,
+          "hard_keep_words": 1,
+          "missing_targets": [
+            "censor"
+          ],
+          "missing_keep": [
+            "misinformation"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 1
+          },
+          "vague_new": 2,
+          "content_words_in_base": 0.895,
+          "target_occurrences": 4
+        },
+        "BENCH-06": {
+          "level": "B1",
+          "composite": 3.0,
+          "lexical": 2.47,
+          "syntactic": 2.55,
+          "composite_without_keep": 2.9,
+          "lexical_without_keep": 2.38,
+          "words_per_sentence": 10.86,
+          "longest_sentence": 14,
+          "clauses_per_sentence": 0.86,
+          "words": 151,
+          "within_word_limit": false,
+          "hard_words": 9,
+          "hard_keep_words": 2,
+          "missing_targets": [
+            "adjustment"
+          ],
+          "missing_keep": [
+            "urban"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.94,
+          "target_occurrences": 2
+        },
+        "BENCH-02": {
+          "level": "A2+",
+          "composite": 2.41,
+          "lexical": 2.15,
+          "syntactic": 1.83,
+          "composite_without_keep": 2.32,
+          "lexical_without_keep": 2.14,
+          "words_per_sentence": 7.72,
+          "longest_sentence": 13,
+          "clauses_per_sentence": 0.5,
+          "words": 138,
+          "within_word_limit": false,
+          "hard_words": 9,
+          "hard_keep_words": 0,
+          "missing_targets": [
+            "hazard"
+          ],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": 0.816,
+          "target_occurrences": 2
+        },
+        "BENCH-09": {
+          "level": "B1",
+          "composite": 2.79,
+          "lexical": 2.83,
+          "syntactic": 1.47,
+          "composite_without_keep": 2.49,
+          "lexical_without_keep": 2.51,
+          "words_per_sentence": 6.22,
+          "longest_sentence": 9,
+          "clauses_per_sentence": 0.28,
+          "words": 112,
+          "within_word_limit": false,
+          "hard_words": 12,
+          "hard_keep_words": 4,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 2
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.841,
+          "target_occurrences": 3
+        },
+        "BENCH-08": {
+          "level": "B1",
+          "composite": 2.87,
+          "lexical": 3.04,
+          "syntactic": 1.37,
+          "composite_without_keep": 2.79,
+          "lexical_without_keep": 2.9,
+          "words_per_sentence": 5.89,
+          "longest_sentence": 11,
+          "clauses_per_sentence": 0.11,
+          "words": 106,
+          "within_word_limit": false,
+          "hard_words": 16,
+          "hard_keep_words": 4,
+          "missing_targets": [
+            "vulnerable"
+          ],
+          "missing_keep": [
+            "populations"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.805,
+          "target_occurrences": 2
+        },
+        "BENCH-41": {
+          "level": "B1",
+          "composite": 3.2,
+          "lexical": 3.52,
+          "syntactic": 1.46,
+          "composite_without_keep": 3.08,
+          "lexical_without_keep": 3.43,
+          "words_per_sentence": 6.39,
+          "longest_sentence": 15,
+          "clauses_per_sentence": 0.22,
+          "words": 146,
+          "within_word_limit": false,
+          "hard_words": 33,
+          "hard_keep_words": 5,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": 0.857,
+          "target_occurrences": 3
+        }
+      },
+      "A2+": {
+        "BENCH-38": {
+          "level": "B1+",
+          "composite": 3.66,
+          "lexical": 2.69,
+          "syntactic": 3.87,
+          "composite_without_keep": 3.63,
+          "lexical_without_keep": 2.7,
+          "words_per_sentence": 17.17,
+          "longest_sentence": 25,
+          "clauses_per_sentence": 1.92,
+          "words": 206,
+          "within_word_limit": false,
+          "hard_words": 25,
+          "hard_keep_words": 1,
+          "missing_targets": [
+            "censor"
+          ],
+          "missing_keep": [
+            "misinformation"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 2,
+          "content_words_in_base": 0.986,
+          "target_occurrences": 4
+        },
+        "BENCH-06": {
+          "level": "B1+",
+          "composite": 3.49,
+          "lexical": 2.39,
+          "syntactic": 3.9,
+          "composite_without_keep": 3.4,
+          "lexical_without_keep": 2.32,
+          "words_per_sentence": 18.64,
+          "longest_sentence": 45,
+          "clauses_per_sentence": 1.91,
+          "words": 204,
+          "within_word_limit": false,
+          "hard_words": 16,
+          "hard_keep_words": 2,
+          "missing_targets": [
+            "adjustment"
+          ],
+          "missing_keep": [
+            "urban"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": 0.962,
+          "target_occurrences": 2
+        },
+        "BENCH-02": {
+          "level": "B1",
+          "composite": 3.09,
+          "lexical": 2.09,
+          "syntactic": 3.35,
+          "composite_without_keep": 3.04,
+          "lexical_without_keep": 2.09,
+          "words_per_sentence": 16.17,
+          "longest_sentence": 31,
+          "clauses_per_sentence": 1.67,
+          "words": 193,
+          "within_word_limit": false,
+          "hard_words": 11,
+          "hard_keep_words": 0,
+          "missing_targets": [
+            "hazard"
+          ],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": 0.966,
+          "target_occurrences": 2
+        },
+        "BENCH-09": {
+          "level": "B1+",
+          "composite": 3.31,
+          "lexical": 2.98,
+          "syntactic": 2.56,
+          "composite_without_keep": 3.14,
+          "lexical_without_keep": 2.74,
+          "words_per_sentence": 11.0,
+          "longest_sentence": 16,
+          "clauses_per_sentence": 1.14,
+          "words": 153,
+          "within_word_limit": false,
+          "hard_words": 24,
+          "hard_keep_words": 4,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 2
+          },
+          "vague_new": 1,
+          "content_words_in_base": 0.898,
+          "target_occurrences": 3
+        },
+        "BENCH-08": {
+          "level": "B1+",
+          "composite": 3.7,
+          "lexical": 3.28,
+          "syntactic": 3.09,
+          "composite_without_keep": 3.6,
+          "lexical_without_keep": 3.2,
+          "words_per_sentence": 13.64,
+          "longest_sentence": 18,
+          "clauses_per_sentence": 1.64,
+          "words": 150,
+          "within_word_limit": false,
+          "hard_words": 25,
+          "hard_keep_words": 4,
+          "missing_targets": [
+            "vulnerable"
+          ],
+          "missing_keep": [
+            "populations"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 0,
+          "content_words_in_base": 0.949,
+          "target_occurrences": 2
+        },
+        "BENCH-41": {
+          "level": "B2",
+          "composite": 3.97,
+          "lexical": 3.51,
+          "syntactic": 3.4,
+          "composite_without_keep": 3.9,
+          "lexical_without_keep": 3.47,
+          "words_per_sentence": 15.09,
+          "longest_sentence": 22,
+          "clauses_per_sentence": 1.91,
+          "words": 165,
+          "within_word_limit": false,
+          "hard_words": 39,
+          "hard_keep_words": 5,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": 0.906,
+          "target_occurrences": 3
+        }
+      },
+      "E0 A2": {
+        "BENCH-38": {
+          "level": "A2",
+          "composite": 2.23,
+          "lexical": 1.86,
+          "syntactic": 1.96,
+          "composite_without_keep": 2.23,
+          "lexical_without_keep": 1.86,
+          "words_per_sentence": 7.92,
+          "longest_sentence": 12,
+          "clauses_per_sentence": 0.38,
+          "words": 206,
+          "within_word_limit": false,
+          "hard_words": 11,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "social media platforms",
+            "human reviewers",
+            "culture",
+            "elections",
+            "misinformation"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 2
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 4
+        },
+        "BENCH-06": {
+          "level": "B1+",
+          "composite": 3.35,
+          "lexical": 2.97,
+          "syntactic": 2.67,
+          "composite_without_keep": 3.3,
+          "lexical_without_keep": 2.93,
+          "words_per_sentence": 12.23,
+          "longest_sentence": 21,
+          "clauses_per_sentence": 0.65,
+          "words": 317,
+          "within_word_limit": false,
+          "hard_words": 44,
+          "hard_keep_words": 3,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "BENCH-02": {
+          "level": "A2+",
+          "composite": 2.5,
+          "lexical": 1.82,
+          "syntactic": 2.47,
+          "composite_without_keep": 2.44,
+          "lexical_without_keep": 1.81,
+          "words_per_sentence": 11.41,
+          "longest_sentence": 18,
+          "clauses_per_sentence": 0.73,
+          "words": 251,
+          "within_word_limit": true,
+          "hard_words": 12,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "information"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 3,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "BENCH-09": {
+          "level": "B1",
+          "composite": 3.05,
+          "lexical": 2.18,
+          "syntactic": 3.11,
+          "composite_without_keep": 3.0,
+          "lexical_without_keep": 2.08,
+          "words_per_sentence": 15.13,
+          "longest_sentence": 22,
+          "clauses_per_sentence": 1.07,
+          "words": 227,
+          "within_word_limit": true,
+          "hard_words": 17,
+          "hard_keep_words": 2,
+          "missing_targets": [],
+          "missing_keep": [
+            "community gardens",
+            "soil",
+            "residents"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 1
+          },
+          "vague_new": 5,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "BENCH-08": {
+          "level": "B1",
+          "composite": 2.9,
+          "lexical": 2.45,
+          "syntactic": 2.33,
+          "composite_without_keep": 2.86,
+          "lexical_without_keep": 2.4,
+          "words_per_sentence": 10.91,
+          "longest_sentence": 14,
+          "clauses_per_sentence": 0.5,
+          "words": 240,
+          "within_word_limit": true,
+          "hard_words": 22,
+          "hard_keep_words": 2,
+          "missing_targets": [],
+          "missing_keep": [
+            "habitat",
+            "populations",
+            "species"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 2,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "BENCH-41": {
+          "level": "A2+",
+          "composite": 2.41,
+          "lexical": 2.21,
+          "syntactic": 1.74,
+          "composite_without_keep": 2.37,
+          "lexical_without_keep": 2.18,
+          "words_per_sentence": 7.64,
+          "longest_sentence": 11,
+          "clauses_per_sentence": 0.36,
+          "words": 213,
+          "within_word_limit": false,
+          "hard_words": 11,
+          "hard_keep_words": 1,
+          "missing_targets": [],
+          "missing_keep": [
+            "soil",
+            "carbon",
+            "fertiliser",
+            "climate"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 4,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        }
+      },
+      "E0 A2+": {
+        "BENCH-38": {
+          "level": "A2+",
+          "composite": 2.25,
+          "lexical": 2.01,
+          "syntactic": 1.78,
+          "composite_without_keep": 2.25,
+          "lexical_without_keep": 2.01,
+          "words_per_sentence": 7.38,
+          "longest_sentence": 12,
+          "clauses_per_sentence": 0.28,
+          "words": 214,
+          "within_word_limit": true,
+          "hard_words": 12,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "social media platforms",
+            "human reviewers",
+            "culture",
+            "elections",
+            "misinformation"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 4
+        },
+        "BENCH-06": {
+          "level": "A2+",
+          "composite": 2.44,
+          "lexical": 2.1,
+          "syntactic": 1.95,
+          "composite_without_keep": 2.42,
+          "lexical_without_keep": 2.1,
+          "words_per_sentence": 8.12,
+          "longest_sentence": 12,
+          "clauses_per_sentence": 0.4,
+          "words": 203,
+          "within_word_limit": false,
+          "hard_words": 12,
+          "hard_keep_words": 0,
+          "missing_targets": [
+            "predator"
+          ],
+          "missing_keep": [
+            "species",
+            "urban",
+            "neighbourhood",
+            "insects"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 2,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 1,
+          "content_words_in_base": null,
+          "target_occurrences": 2
+        },
+        "BENCH-02": {
+          "level": "B1",
+          "composite": 2.98,
+          "lexical": 1.88,
+          "syntactic": 3.39,
+          "composite_without_keep": 2.96,
+          "lexical_without_keep": 1.89,
+          "words_per_sentence": 16.57,
+          "longest_sentence": 24,
+          "clauses_per_sentence": 1.5,
+          "words": 232,
+          "within_word_limit": true,
+          "hard_words": 12,
+          "hard_keep_words": 0,
+          "missing_targets": [],
+          "missing_keep": [
+            "attention",
+            "information"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 3,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "BENCH-09": {
+          "level": "A2+",
+          "composite": 2.29,
+          "lexical": 1.97,
+          "syntactic": 1.91,
+          "composite_without_keep": 2.22,
+          "lexical_without_keep": 1.9,
+          "words_per_sentence": 8.18,
+          "longest_sentence": 14,
+          "clauses_per_sentence": 0.43,
+          "words": 229,
+          "within_word_limit": true,
+          "hard_words": 9,
+          "hard_keep_words": 1,
+          "missing_targets": [],
+          "missing_keep": [
+            "community gardens",
+            "soil",
+            "carbon",
+            "residents"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 1
+          },
+          "vague_new": 3,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        },
+        "BENCH-08": {
+          "level": "B1",
+          "composite": 2.97,
+          "lexical": 2.59,
+          "syntactic": 2.28,
+          "composite_without_keep": 2.93,
+          "lexical_without_keep": 2.54,
+          "words_per_sentence": 9.87,
+          "longest_sentence": 14,
+          "clauses_per_sentence": 0.57,
+          "words": 227,
+          "within_word_limit": true,
+          "hard_words": 25,
+          "hard_keep_words": 2,
+          "missing_targets": [],
+          "missing_keep": [
+            "habitat",
+            "populations",
+            "species"
+          ],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 1,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 2,
+          "content_words_in_base": null,
+          "target_occurrences": 4
+        },
+        "BENCH-41": {
+          "level": "B1+",
+          "composite": 3.51,
+          "lexical": 3.38,
+          "syntactic": 2.46,
+          "composite_without_keep": 3.45,
+          "lexical_without_keep": 3.33,
+          "words_per_sentence": 11.3,
+          "longest_sentence": 18,
+          "clauses_per_sentence": 0.48,
+          "words": 304,
+          "within_word_limit": false,
+          "hard_words": 55,
+          "hard_keep_words": 5,
+          "missing_targets": [],
+          "missing_keep": [],
+          "names_numbers_lost": [],
+          "meaning_warnings": {
+            "negation": 0,
+            "numbers": 0,
+            "caution": 0
+          },
+          "vague_new": 2,
+          "content_words_in_base": null,
+          "target_occurrences": 3
+        }
+      }
+    },
+    "gates": {
+      "two_step": {
+        "1_bands": {
+          "A2_in_1.75-2.25": 0,
+          "A2+_in_2.25-2.75": 0,
+          "pass": false
+        },
+        "2_pairs": {
+          "passed": 6,
+          "pass": true
+        },
+        "3_content": {
+          "missing_targets": 8,
+          "missing_keep": 6,
+          "names_numbers_lost": 0,
+          "pass": false
+        },
+        "all_pass": false
+      },
+      "E0": {
+        "1_bands": {
+          "A2_in_1.75-2.25": 1,
+          "A2+_in_2.25-2.75": 3,
+          "pass": false
+        },
+        "2_pairs": {
+          "passed": 2,
+          "pass": false
+        },
+        "3_content": {
+          "missing_targets": 1,
+          "missing_keep": 34,
+          "names_numbers_lost": 0,
+          "pass": false
+        },
+        "all_pass": false
+      }
+    }
+  }
+}
