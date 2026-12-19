@@ -55,3 +55,12 @@ benchmarks/results/*
 !benchmarks/results/rehaul_all_i1/
 !benchmarks/results/rehaul_stage1_comparison/
 !benchmarks/results/rehaul_reading_packet/
+# Rehaul Stage 1b: the two-step pipeline, E0 on the easier passages, the report
+# and the reading for the researcher
+!benchmarks/results/rehaul_1b_base/
+!benchmarks/results/rehaul_1b_a2/
+!benchmarks/results/rehaul_1b_a2plus/
+!benchmarks/results/rehaul_1b_e0_easy_no_i1/
+!benchmarks/results/rehaul_1b_e0_easy_i1/
+!benchmarks/results/rehaul_1b_report/
+!benchmarks/results/rehaul_1b_reading/
