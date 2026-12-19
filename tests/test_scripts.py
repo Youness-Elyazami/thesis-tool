@@ -39,6 +39,7 @@ def stress(monkeypatch, tmp_path):
             raise AssertionError
 
         _verify = _ask = _rewrite
+        _client = None  # the chat client that watch_prompts records replies from
 
     monkeypatch.setattr(run_stress, "run_passage", run_passage)
     monkeypatch.setattr(run_stress, "get_profiler", lambda: None)

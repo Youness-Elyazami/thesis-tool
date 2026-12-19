@@ -2541,11 +2541,9 @@ class Adapter:
         overlap = _overlap(source, adapted)
         # E4: when lowering, sentences kept hard replace both whole-text copy checks.
         rule = self.experiments.copy_rule and _steps_down(before.overall_level, target) > 0
-        if rule:
-            pass
-        elif overlap > ceiling:
+        if not rule and overlap > ceiling:
             failures["copy"] = "it copied the source nearly verbatim, so paraphrase"
-        elif _steps_down(before.overall_level, target) and overlap > (
+        elif not rule and _steps_down(before.overall_level, target) and overlap > (
             ceiling * NEAR_COPY_SHARE
         ):  # only a text being lowered must move away from the source wording
             failures["near_copy"] = (
